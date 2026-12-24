@@ -1,0 +1,28 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d6d59da629e0e7b4cad3dbaa3deddbc3, type: 3}
+  m_Name: TrainingAthlete
+  m_EditorClassIdentifier: Assembly-CSharp::ProjectVolley.AthleteProfile
+  height: 1.82
+  armSpan: 1.86
+  standingReach: 2.36
+  quickRise: 0.25
+  standingRise: 0.52
+  runningRise: 0.67
+  tapSeconds: 0.1
+  fullSeconds: 0.32
+  forwardSpeed: 3.2
+  sprintSpeed: 6.8
+  lateralSpeed: 4.5
+  backwardSpeed: 3.6
+  acceleration: 8
+  braking: 11
