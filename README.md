@@ -14,7 +14,7 @@
 
 **保存一球**　按 B 记录反馈，同时在本机保存球路、按键和人物姿态。重新启动后按 L 进入本版反馈存档。Enter 打开逐帧回放，T 按当时的参数重新喂球。详见[存档与数据读取](Docs/Feedback.md)。
 
-[真人资料索引](Video/README.md)收录 18 组动作的比赛片段、参考时刻和二维关节估计。视频文件留在本地项目目录，仓库保存索引、量化数据与处理代码。
+[动作标注台](Video/Review/README.md)按可试打项目收集候选。双击 `Video/Review/打开标注台.cmd`，挑选标准动作并记录细节。原来的 [18 组资料](Video/README.md)保留。视频文件留在本地项目目录，仓库保存索引、量化数据与处理代码。
 
 [垫球触球帧](Docs/Images/Replay-contact.png) · [环绕球体看手臂](Docs/Images/Replay-orbit.png) · [鱼跃](Docs/Images/Replay-Dive.png) · [扣球](Docs/Images/Replay-Spike.png)
 

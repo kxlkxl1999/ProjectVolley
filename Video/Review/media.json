@@ -1,0 +1,1482 @@
+{
+ "atk/a002.mp4": {
+  "fps": 25.0,
+  "frames": 98,
+  "sha256": "21bc0729f73080d3ed9c37a60326e6d37bff15e9023300f7e3dca4543fd370ea"
+ },
+ "atk/a004.mp4": {
+  "fps": 25.0,
+  "frames": 98,
+  "sha256": "205b5afd477f234dd7512c500490d3b0fbb4ff4010b5c69971d1a46047ce95e6"
+ },
+ "atk/a006.mp4": {
+  "fps": 25.0,
+  "frames": 98,
+  "sha256": "65219941fb8459d468236db0d0fc0a9b44c3611342c226c470029be87265d1b6"
+ },
+ "atk/a007.mp4": {
+  "fps": 25.0,
+  "frames": 98,
+  "sha256": "b2cebc9571e3bc25dda40976a5d1e4a54330a11c76753684f2f44b4edb60de4e"
+ },
+ "atk/a010.mp4": {
+  "fps": 25.0,
+  "frames": 98,
+  "sha256": "2e6865ea3eed7535a08ba4f7661dfec63c78fc7fadfcc09c4bf064399dc286da"
+ },
+ "atk/a013.mp4": {
+  "fps": 25.0,
+  "frames": 98,
+  "sha256": "53e8d64d634b4d30ff9a5ca40764b492fcf71d0e6778b8cf50bbb4da1f3bc149"
+ },
+ "atk/a016.mp4": {
+  "fps": 25.0,
+  "frames": 98,
+  "sha256": "1f0f7e0955bb86e86d9f20d38ef62d87ecdd5fcfb73709c6c5fc3c03b6102aaf"
+ },
+ "atk/a018.mp4": {
+  "fps": 25.0,
+  "frames": 98,
+  "sha256": "d78e27c67696007a80f97b9a8aacbb6f54f8663c948f564964885527fc3e9645"
+ },
+ "atk/a021.mp4": {
+  "fps": 25.0,
+  "frames": 98,
+  "sha256": "891da68098f5c6fbf9c978ce54bce0736dc4cc5efaa717a4f4f184d7c0434f73"
+ },
+ "atk/a024.mp4": {
+  "fps": 25.0,
+  "frames": 98,
+  "sha256": "6b3a8d65dbd4c81a3bd592a9ba58564a7846e5bec4155e75c7d8cf05c0662277"
+ },
+ "atk/a025.mp4": {
+  "fps": 25.0,
+  "frames": 98,
+  "sha256": "b075647624f4a04b4077a24d690d075932154abedb26d3c5eba8a4f554672bc3"
+ },
+ "atk/a029.mp4": {
+  "fps": 25.0,
+  "frames": 98,
+  "sha256": "89a06618a1bb216b5c934905758351ae19a9f10fcda367de0fc1d15265cef79f"
+ },
+ "atk/a030.mp4": {
+  "fps": 25.0,
+  "frames": 98,
+  "sha256": "70cf145c30d50272f86644e6a60803f8473cbb02d154c6cad183dc4b757b1392"
+ },
+ "atk/a031.mp4": {
+  "fps": 25.0,
+  "frames": 98,
+  "sha256": "b07a1d6b53418bbe7dc45b6a7c34f4adfdb3b67c281459847c4cb0d05947dc80"
+ },
+ "atk/a032.mp4": {
+  "fps": 25.0,
+  "frames": 98,
+  "sha256": "005aca3f54af02c78381fe00d4a07ea8aa2daa2e49f4f1399006808b2bb66a76"
+ },
+ "atk/a035.mp4": {
+  "fps": 25.0,
+  "frames": 98,
+  "sha256": "785cbe66cea8c6a1f8dc0aebff6253dfa17a5cd76215c5bcfedf877e1effc8b0"
+ },
+ "atk/a037.mp4": {
+  "fps": 25.0,
+  "frames": 98,
+  "sha256": "18a16b2118645af4b2914dc24a5b262ddb73767bfb9832b0ef9d51bf52dbfbe3"
+ },
+ "atk/a040.mp4": {
+  "fps": 25.0,
+  "frames": 98,
+  "sha256": "5546ecad919704fe5e9322b1abb71d5d33c6aa70558ff696f1fb6bfeb509fbc1"
+ },
+ "atk/a041.mp4": {
+  "fps": 25.0,
+  "frames": 98,
+  "sha256": "530baf6afecb41a9421828440291edf5779cf96b9ed0976a18127c3bb1a36971"
+ },
+ "atk/a042.mp4": {
+  "fps": 25.0,
+  "frames": 98,
+  "sha256": "b20ab2731641e4bd928015d35fd641215f240626081e1897c50428dbd1ae39fb"
+ },
+ "atk/a046.mp4": {
+  "fps": 25.0,
+  "frames": 98,
+  "sha256": "1d5fd941ece83c2495608075df396c5fb029dcb19b87eae89a1886a0ddb0be73"
+ },
+ "atk/a047.mp4": {
+  "fps": 25.0,
+  "frames": 98,
+  "sha256": "7940d7e78570ee6f6d287a7f7dbe5f296b113f769d74ee356d0583c4a4acb6bb"
+ },
+ "atk/a049.mp4": {
+  "fps": 25.0,
+  "frames": 98,
+  "sha256": "9d20f47a043dc73fb2346f7b1dfc92835a3a883ac7414f6cfe787cc90d00378d"
+ },
+ "atk/a052.mp4": {
+  "fps": 25.0,
+  "frames": 98,
+  "sha256": "9141db4b5b4a33367d36e051cd06a3227c63c7b80818b8af243d65b418838eb5"
+ },
+ "atk/a054.mp4": {
+  "fps": 25.0,
+  "frames": 98,
+  "sha256": "7786d379821b262b60972086500b1e0735fada57d5371f3d2ae764f9de04c198"
+ },
+ "atk/a056.mp4": {
+  "fps": 25.0,
+  "frames": 98,
+  "sha256": "18505bba228db3d057138e6537946407dba2ae4283a77b36156b83374142e204"
+ },
+ "atk/a057.mp4": {
+  "fps": 25.0,
+  "frames": 98,
+  "sha256": "d81f26b8f8e3017440434625e4e061934fd207cea4c0db36a720aa58f16efa6e"
+ },
+ "atk/a058.mp4": {
+  "fps": 25.0,
+  "frames": 98,
+  "sha256": "6ea4a9d02e2766e598b8512a47e954d9698d47052f3e2524dc3f654199493f1e"
+ },
+ "atk/a062.mp4": {
+  "fps": 25.0,
+  "frames": 98,
+  "sha256": "7a0d71d3decb09db24c11e9d3c95978cce130369185c3bb209ffb1d1b8084b53"
+ },
+ "atk/a065.mp4": {
+  "fps": 25.0,
+  "frames": 98,
+  "sha256": "d9bbb492307dce1e923112dcc9d977c412eeb141e5ff80a61c8a0e4767a7c913"
+ },
+ "atk/a067.mp4": {
+  "fps": 25.0,
+  "frames": 98,
+  "sha256": "4efe4b1b2b24128f84cb23a52ec073b205c246cc2e490b1ae667ca74ebf48f6a"
+ },
+ "atk/a068.mp4": {
+  "fps": 25.0,
+  "frames": 98,
+  "sha256": "a19f36c7aab98862742808ed1900c6a1c3f92b7773080971387bb13d025e36a1"
+ },
+ "atk/a070.mp4": {
+  "fps": 25.0,
+  "frames": 98,
+  "sha256": "094b3e5ce812d263b69301939de5602b551c85e9a120626fff3eeda66a5163c5"
+ },
+ "atk/a071.mp4": {
+  "fps": 25.0,
+  "frames": 98,
+  "sha256": "f0a4f1e66a4a49eacf73f79bdc69059b47a3776b3374a42a950c2a2322cf863e"
+ },
+ "atk/a072.mp4": {
+  "fps": 25.0,
+  "frames": 98,
+  "sha256": "9612ee211f55b46ce316f0b478efd5262a7b28a73d5d8c90a57d5b9b62066b4f"
+ },
+ "atk/a076.mp4": {
+  "fps": 25.0,
+  "frames": 98,
+  "sha256": "b1ae82b077ce9366b1895e3f942b639e7cc690a1193f4025f71ba55eb9f30443"
+ },
+ "atk/a078.mp4": {
+  "fps": 25.0,
+  "frames": 98,
+  "sha256": "e29d53230003851118d2bea6cedc0b27d2f65e3cd0dbf5d1639698a33f669723"
+ },
+ "atk/a080.mp4": {
+  "fps": 25.0,
+  "frames": 98,
+  "sha256": "d118faa45dd0ce19f4ec9c2c1b586c7a4ebb0167cc280d1c5ae234ea879f38c4"
+ },
+ "atk/a084.mp4": {
+  "fps": 25.0,
+  "frames": 98,
+  "sha256": "45bee67621783b6c30423bc2f9c08eb4c6eeb2db2a09d6386e456b1506e50c9c"
+ },
+ "atk/a088.mp4": {
+  "fps": 25.0,
+  "frames": 98,
+  "sha256": "cf6cb8c9cc8c9e92f36990c94bde18346ce8e6182617d1b1a198bc37803b0b80"
+ },
+ "atk/a090.mp4": {
+  "fps": 25.0,
+  "frames": 98,
+  "sha256": "0bf13405821d1582b29142fc332f50193e5caa15b5e032348df66d47bf4f3ec3"
+ },
+ "atk/a093.mp4": {
+  "fps": 25.0,
+  "frames": 98,
+  "sha256": "e7f8bdc0f49193ee3926c5e76c56d22fbbb3a158d2814f22053c908d06406d90"
+ },
+ "atk/a097.mp4": {
+  "fps": 25.0,
+  "frames": 98,
+  "sha256": "d1d9a4743cbc2b78356b08843860ea377930fdc7c14a5b5d24c612358e46b350"
+ },
+ "atk/a100.mp4": {
+  "fps": 25.0,
+  "frames": 98,
+  "sha256": "05adb6ed70c70b23ddb4f24fb09cf9c05f6eacef905ee636670efdc494fdfd62"
+ },
+ "atk/a101.mp4": {
+  "fps": 25.0,
+  "frames": 98,
+  "sha256": "db99b8dd5044f8825c027b990f74bc7d2dda327a1b121f00003b94aea5a249cf"
+ },
+ "atk/a103.mp4": {
+  "fps": 25.0,
+  "frames": 98,
+  "sha256": "4b1c655d50cbff137fe313cb3d4dc41d2be7ff9dd28721edaddf992c7750a411"
+ },
+ "atk/a107.mp4": {
+  "fps": 25.0,
+  "frames": 98,
+  "sha256": "c1a51114d34bfe640ba2939d783f9e1d787b2fb33efbfdb35c27ce32713d25dc"
+ },
+ "atk/a109.mp4": {
+  "fps": 25.0,
+  "frames": 98,
+  "sha256": "fe69a3c771d1694c1c2d804e41b6b067dbaea9566eacdb69111fd00d21632144"
+ },
+ "atk/a110.mp4": {
+  "fps": 25.0,
+  "frames": 98,
+  "sha256": "b41f0b966b927195a8efd2536b80ddf4d176d20c40ff24383b8167d82b59ed58"
+ },
+ "atk/a117.mp4": {
+  "fps": 25.0,
+  "frames": 98,
+  "sha256": "1847ab6fdf678b1ac04cf025a7f9a8c1635718a6fe023adf600f2feebbce0a2d"
+ },
+ "atk/k001.mp4": {
+  "fps": 30.0,
+  "frames": 116,
+  "sha256": "2010608f93c6089945956b7c6e1646e2370e076f92bfa32ffe7242581a292b89"
+ },
+ "atk/k003.mp4": {
+  "fps": 30.0,
+  "frames": 117,
+  "sha256": "688beada10952bba3a26e74c7dcb92a80e6ad5096d660e827a028d6f7513a343"
+ },
+ "atk/k006.mp4": {
+  "fps": 30.0,
+  "frames": 117,
+  "sha256": "0cb254608b4672f357ec2e38864302d1ce9bcbf620ce68f90d9d294aeaf80f89"
+ },
+ "atk/k007.mp4": {
+  "fps": 30.0,
+  "frames": 116,
+  "sha256": "383e393e40c505ce026e43de567117acd5eb9594e3ff9ddbe7dfc682209b658c"
+ },
+ "atk/k010.mp4": {
+  "fps": 30.0,
+  "frames": 116,
+  "sha256": "56702a20bdfceb60d4339b318a282a616032a4410ee2e6efed7b899a0dc2e210"
+ },
+ "atk/k012.mp4": {
+  "fps": 30.0,
+  "frames": 117,
+  "sha256": "8d49456e3829582ded1193f3ca8f93c422564ef76ea6930270d04f9ec7e45ae3"
+ },
+ "atk/k015.mp4": {
+  "fps": 30.0,
+  "frames": 117,
+  "sha256": "1ca4278255f9483bea608bbd72c4743d70874dba63e6d22fa87b3715af81f713"
+ },
+ "atk/k017.mp4": {
+  "fps": 30.0,
+  "frames": 117,
+  "sha256": "0b0a42f5c89ba956c63e41cbeeb812f8a1cdd2216245868b97639c82ac92b7d2"
+ },
+ "atk/k018.mp4": {
+  "fps": 30.0,
+  "frames": 117,
+  "sha256": "357d579226d288699cd1fc3819f6d080ffe8c0a89672833cf328d5d6aec01533"
+ },
+ "atk/k020.mp4": {
+  "fps": 30.0,
+  "frames": 116,
+  "sha256": "fa0b4f3315959161966dab804c192090f7d68510e278a1f5d074df35fce4ce93"
+ },
+ "atk/k021.mp4": {
+  "fps": 30.0,
+  "frames": 116,
+  "sha256": "c6090e09664c36c31fc0af069e20965be6847630927e5d57c111c78098671765"
+ },
+ "atk/k025.mp4": {
+  "fps": 30.0,
+  "frames": 117,
+  "sha256": "cdc4c4ecd016234954eb876fe3e7a4d1722bd00dd40b335b4964740d1217eae3"
+ },
+ "atk/k028.mp4": {
+  "fps": 30.0,
+  "frames": 117,
+  "sha256": "7f112e1bc67d6e8ff1f76a6cc97f4a18a3daab427b501de22e016768ae96a969"
+ },
+ "atk/k037.mp4": {
+  "fps": 30.0,
+  "frames": 116,
+  "sha256": "42669d2dc4cc6ae05723fbcb8bacbf69e73cce9707bcf9f87eb8cad17d2bc4d3"
+ },
+ "atk/k040.mp4": {
+  "fps": 30.0,
+  "frames": 116,
+  "sha256": "73417f18a7e3b40a99b02e979d325460aa6507231aa5de82d386c79f4b96cea7"
+ },
+ "atk/k043.mp4": {
+  "fps": 30.0,
+  "frames": 116,
+  "sha256": "18c2bbbd3dfd710bcc88a5b6df89290ae8ba29545afbb333445f18fe56ee550e"
+ },
+ "atk/k044.mp4": {
+  "fps": 30.0,
+  "frames": 117,
+  "sha256": "359a243bbc80a9f53c6e99d972e7182e8fd53d89ce1b837ce442428dc8762d0e"
+ },
+ "atk/k050.mp4": {
+  "fps": 30.0,
+  "frames": 117,
+  "sha256": "d5623a8a17cdc30379ec6128622ebc54e745198f0e87391a2c22e3dfd7a8a352"
+ },
+ "atk/k052.mp4": {
+  "fps": 30.0,
+  "frames": 117,
+  "sha256": "161e73ad2a7fc33c1b5265a00fe9006145917b17a776928c7d33ef51498e4482"
+ },
+ "atk/k055.mp4": {
+  "fps": 30.0,
+  "frames": 117,
+  "sha256": "c00da6e48c0e51efcbaa2c3371f48e934bec01821211772d679045209e0d4040"
+ },
+ "atk/k059.mp4": {
+  "fps": 30.0,
+  "frames": 117,
+  "sha256": "118ee938aa9932bce1a062dd3250662a5299d4d9f9cd00c93e812b1900897719"
+ },
+ "atk/k060.mp4": {
+  "fps": 30.0,
+  "frames": 116,
+  "sha256": "6adfc9657074d34b81bc032e6a96b4ea2941cb73a17aba58b3eb685f37dc3fb4"
+ },
+ "atk/k069.mp4": {
+  "fps": 30.0,
+  "frames": 117,
+  "sha256": "469d34f02de3db342dfc6fc8d539646e6e94c4d4fd80ecef1f9b5fb7a4f42ad4"
+ },
+ "atk/k072.mp4": {
+  "fps": 30.0,
+  "frames": 116,
+  "sha256": "6034af9435b19a5fc2340834085dee4e174803ab9631c0ff80f8cb30f3b68cd4"
+ },
+ "atk/k077.mp4": {
+  "fps": 30.0,
+  "frames": 116,
+  "sha256": "f5f3c332d1e2ecb292a90cbac77b3684cf3c30291b99b9f0cbeba5606b6b8606"
+ },
+ "atk/k080.mp4": {
+  "fps": 30.0,
+  "frames": 116,
+  "sha256": "919d82c0d0164af8edee88c1766fa8f792b3c50df46987b78ea106877b5ffbd4"
+ },
+ "atk/k087.mp4": {
+  "fps": 30.0,
+  "frames": 116,
+  "sha256": "a4a676bd1ca0910312adcea2ae284adb6d7cbc61100af20f68c833f5cd57b67d"
+ },
+ "atk/k090.mp4": {
+  "fps": 30.0,
+  "frames": 116,
+  "sha256": "0f7e34fb3b091065bcff4bfc3cd48b5133490e1d0f9675e877aa10ccacaeca9b"
+ },
+ "atk/k092.mp4": {
+  "fps": 30.0,
+  "frames": 117,
+  "sha256": "620bf91f9c8c57983e8ecb56ee2d1b1203f64efd855eb6c070b8175670ef32d4"
+ },
+ "atk/k093.mp4": {
+  "fps": 30.0,
+  "frames": 117,
+  "sha256": "994666a7597bc9e9e6c8bd00cbb9775ab656b7a5fa8fbce8aea763e9d004e309"
+ },
+ "atk/k095.mp4": {
+  "fps": 30.0,
+  "frames": 117,
+  "sha256": "1f38770c86e78220b26609abee4b8858b2d8310e1d248f8d19e27ac1787410e6"
+ },
+ "atk/k097.mp4": {
+  "fps": 30.0,
+  "frames": 116,
+  "sha256": "1edf54195df8cb0e3921fd9a32e2d32d15cb49cff180edbcac6f6f4212a42520"
+ },
+ "atk/k099.mp4": {
+  "fps": 30.0,
+  "frames": 116,
+  "sha256": "4f732e0013048391eb00853c404626ff268b326737758c0bd0b493d23204f079"
+ },
+ "atk/k101.mp4": {
+  "fps": 30.0,
+  "frames": 116,
+  "sha256": "373c003a9bc53c2e0ed9a10aa7a056786b4dec718cdd688fef5f6789d6728d08"
+ },
+ "atk/k102.mp4": {
+  "fps": 30.0,
+  "frames": 116,
+  "sha256": "7ca15df861da14a5f78c67a25bf3e0a955993fcd222ebf282e0f6eab12d267b6"
+ },
+ "atk/k110.mp4": {
+  "fps": 30.0,
+  "frames": 117,
+  "sha256": "77fd52bad31050f7a1980a020a5eb3dcba00163db49c90c09debc08fc99925b8"
+ },
+ "atk/k114.mp4": {
+  "fps": 30.0,
+  "frames": 117,
+  "sha256": "b75718f92d1bf3c2fcfc058a8f9570729ac59b7b1a6ba7a6947add3c01840cc8"
+ },
+ "atk/k115.mp4": {
+  "fps": 30.0,
+  "frames": 117,
+  "sha256": "7632e57883442dd962ecc8c60bd027ea79048a602b9f8b67d5972fdf37ab32b6"
+ },
+ "atk/k117.mp4": {
+  "fps": 30.0,
+  "frames": 117,
+  "sha256": "cff665327334339367aeaa27ec876cd72b39dfeca163b0ac5abf764ac8cd01fa"
+ },
+ "atk/k119.mp4": {
+  "fps": 30.0,
+  "frames": 117,
+  "sha256": "158e1ee533499a3830703d9621403d7679bd836b0458be3f45fe7839b00d7464"
+ },
+ "atk/k121.mp4": {
+  "fps": 30.0,
+  "frames": 117,
+  "sha256": "89157b030c50202c0c9848446dee7b0999e1d1185c0e946c95eec90914150951"
+ },
+ "atk/k128.mp4": {
+  "fps": 30.0,
+  "frames": 116,
+  "sha256": "18972b00a0d147521c13f355a91eda386e54d18cd1561c783f2cc370ea680b0f"
+ },
+ "atk/k130.mp4": {
+  "fps": 30.0,
+  "frames": 116,
+  "sha256": "2fcd35e0e7856f9347cfcc7e0d00991e5cc5ff0039a09bb1be43269e96262469"
+ },
+ "atk/k132.mp4": {
+  "fps": 30.0,
+  "frames": 117,
+  "sha256": "f1510c094b155fe66b39caa02c263e7228cf34035a0c55c38f1d6def19010590"
+ },
+ "atk/k137.mp4": {
+  "fps": 30.0,
+  "frames": 117,
+  "sha256": "3a55e37c8093b4c695876a1fbe0eff10967f769b142b52798e471cc80b58c7d1"
+ },
+ "atk/k139.mp4": {
+  "fps": 30.0,
+  "frames": 117,
+  "sha256": "116f49f9cb7a2150c56449d8232a0e8229c7ae86c4c04b8ae0ebb490b6c3bdb0"
+ },
+ "atk/k151.mp4": {
+  "fps": 30.0,
+  "frames": 116,
+  "sha256": "0a7429977e730160cfc80ffe4b8df51cedbdca648ee89ff2570ad7dc8474f212"
+ },
+ "atk/k155.mp4": {
+  "fps": 30.0,
+  "frames": 117,
+  "sha256": "5f98a6f20bb8349b8e007c8796bba585189cc2f3a44d85addf3204a33342de93"
+ },
+ "atk/k159.mp4": {
+  "fps": 30.0,
+  "frames": 117,
+  "sha256": "2ac0620daeb3c7be2a900b8a02e0c0996794873daf1f3690819166a6c0c95e36"
+ },
+ "atk/k164.mp4": {
+  "fps": 30.0,
+  "frames": 116,
+  "sha256": "16568256cbd8d76264a45bfb31f31f5f502bca12aa7c68bcae2804e47b23b5f0"
+ },
+ "atk/k173.mp4": {
+  "fps": 30.0,
+  "frames": 116,
+  "sha256": "68f2068ea1fc88fc5555f1fcb89c2ff335e3cbb3c0f562e42c537f1974c870a9"
+ },
+ "atk/k175.mp4": {
+  "fps": 30.0,
+  "frames": 117,
+  "sha256": "2eaf91008a10155c44d7ecb0b01db04782a327282ab21f9d5b171db25589c8cd"
+ },
+ "atk/k178.mp4": {
+  "fps": 30.0,
+  "frames": 116,
+  "sha256": "e51301dd54bee7d5b86a8f6d926f7de9a45481755b0420f26bffae3ad819be3e"
+ },
+ "atk/k184.mp4": {
+  "fps": 30.0,
+  "frames": 117,
+  "sha256": "1f4bda36bd9aa8e6fe36f837fc4c1233f9388a4cdfb9de5c7961e8a5e5e9df89"
+ },
+ "atk/k185.mp4": {
+  "fps": 30.0,
+  "frames": 117,
+  "sha256": "a75d8841c1c16ead34b93e101f2836732086a98d71177c3b10cd2910bceb25cd"
+ },
+ "atk/k187.mp4": {
+  "fps": 30.0,
+  "frames": 116,
+  "sha256": "1b263a7953f39b4806541d8202e45a8a79fc9e19523f3e614ac31a1f1412a08a"
+ },
+ "atk/k189.mp4": {
+  "fps": 30.0,
+  "frames": 116,
+  "sha256": "c6cb0507b7803e3e7d87efe8ed8dd183d4967f5fb1213bd53f502bdb92161154"
+ },
+ "atk/k193.mp4": {
+  "fps": 30.0,
+  "frames": 117,
+  "sha256": "e3657298072ece74edd8d5cc137ed486bba57e7ce140df8c47747baf9541e37b"
+ },
+ "atk/k197.mp4": {
+  "fps": 30.0,
+  "frames": 117,
+  "sha256": "207ce83aa837030d3e0ff189174092b2871895e7c068d8a558c64a1834f851aa"
+ },
+ "atk/k203.mp4": {
+  "fps": 30.0,
+  "frames": 117,
+  "sha256": "62d751cfb53bc04e89340c63495f983e0e37fd4da102d423912b4d6dc617d36e"
+ },
+ "atk/k205.mp4": {
+  "fps": 30.0,
+  "frames": 117,
+  "sha256": "640678c2c6e91ebfb1cda746d0a1a341a84c6340c749eac793193acd7de662f3"
+ },
+ "atk/k210.mp4": {
+  "fps": 30.0,
+  "frames": 117,
+  "sha256": "28bd067f4f8b91b6fb7432a91e6829deae151cc57bbee36dae6ea414d9bd47fa"
+ },
+ "atk/k212.mp4": {
+  "fps": 30.0,
+  "frames": 116,
+  "sha256": "64396dab658612b30ae8d3a403be38bc9f50e5a3d9b4cdc97ce2be94aa47316b"
+ },
+ "atk/k214.mp4": {
+  "fps": 30.0,
+  "frames": 117,
+  "sha256": "e8d4fd3f5cda32f7594e2239b86225f84274813c7f0606a42a2774bf851fcd51"
+ },
+ "atk/k217.mp4": {
+  "fps": 30.0,
+  "frames": 117,
+  "sha256": "5ec5d8886542ef03561cbc49a9955a899a734315c22fc720d6a0554eedad41fb"
+ },
+ "atk/k224.mp4": {
+  "fps": 30.0,
+  "frames": 117,
+  "sha256": "26cc1fd32a23d2bce706134af97de2b0c6061f9a9e197d7995ea228cbd3e84e4"
+ },
+ "def/k101888.mp4": {
+  "fps": 30.0,
+  "frames": 92,
+  "sha256": "d54314ade39da131dda066ee0942f17abeae4edb6406998af3bff05b14e42ecc"
+ },
+ "def/k107143.mp4": {
+  "fps": 30.0,
+  "frames": 93,
+  "sha256": "5ff67b3266ed3e9c9831bbdc894d3cdfb2c34542fb6cd9df07161fbdc9178e18"
+ },
+ "def/k125388.mp4": {
+  "fps": 30.0,
+  "frames": 92,
+  "sha256": "f1cec1f986db1a8c9f5bcbe83f7259a9f5bd7ece6a848bd156c4a24743fbc847"
+ },
+ "def/k135436.mp4": {
+  "fps": 30.0,
+  "frames": 93,
+  "sha256": "ccc6add57c857f2a321e020dc357fa7df20b9f499b86eb83ba1aa6f7b790f493"
+ },
+ "def/k157739.mp4": {
+  "fps": 30.0,
+  "frames": 93,
+  "sha256": "8ed2204c89213a8900be27d3b44b8875470469e057421411f7b4fc4f766dfbee"
+ },
+ "def/k204483.mp4": {
+  "fps": 30.0,
+  "frames": 93,
+  "sha256": "519d3f562e0306cf0cc37cbfca34b3b9c22520054861b93d658f9bd738460b1e"
+ },
+ "def/k223363.mp4": {
+  "fps": 30.0,
+  "frames": 93,
+  "sha256": "fb5574d2835f9a29f5b40fef2995395d4b6415a409d54737914ac502b4658b52"
+ },
+ "def/k230336.mp4": {
+  "fps": 30.0,
+  "frames": 93,
+  "sha256": "aeb8699be13c1eb79d42883b1f3efc495486feeae9acbedf5dc034b97bd8cf4c"
+ },
+ "def/k241484.mp4": {
+  "fps": 30.0,
+  "frames": 92,
+  "sha256": "2ea156595d46d8404be166309afd5f0d3c06d30b295880b0db6dcbb0b4d48dd2"
+ },
+ "def/k258091.mp4": {
+  "fps": 30.0,
+  "frames": 92,
+  "sha256": "dc4bfa2b0a79419625d0f0797a5e63d2c89df675b7a08cf5d5b3122b73e00f16"
+ },
+ "def/k267477.mp4": {
+  "fps": 30.0,
+  "frames": 92,
+  "sha256": "504762c05b01a616d373f8382891ad775074ffc05549af50c8a68188a0e05e77"
+ },
+ "def/k267950.mp4": {
+  "fps": 30.0,
+  "frames": 93,
+  "sha256": "3f84a7b2ec3828d3fbc1557f231458303186c35a7a04778326e252cbf4f477a7"
+ },
+ "def/k289926.mp4": {
+  "fps": 30.0,
+  "frames": 93,
+  "sha256": "cb1c1f86f63dd8a167f837468eca7b58b4b2c4df9609220d75b9445379139190"
+ },
+ "def/k302794.mp4": {
+  "fps": 30.0,
+  "frames": 92,
+  "sha256": "b4698d1f65d7ce899f659d5634235cf38b80f336f214408ed8952b64904cedf0"
+ },
+ "def/k336795.mp4": {
+  "fps": 30.0,
+  "frames": 92,
+  "sha256": "cde605773f0887f16f107102a5046305b1dbf12b2b9d8a28a8d4eae01bb30588"
+ },
+ "def/k340435.mp4": {
+  "fps": 30.0,
+  "frames": 92,
+  "sha256": "026ed75cba35ed33f11529f253d170d531cdf3cf7b10992847112ea0a623f660"
+ },
+ "def/k352963.mp4": {
+  "fps": 30.0,
+  "frames": 93,
+  "sha256": "8936d2b9e143d8aa140684287dfc0545c6b1accfbb36dded8c4af5dffdf96bcd"
+ },
+ "def/k373619.mp4": {
+  "fps": 30.0,
+  "frames": 93,
+  "sha256": "3150d9e4912c4617d1f6fd0d1016b85624e413c1538c4022a1e00c2ea729d71c"
+ },
+ "def/k383691.mp4": {
+  "fps": 30.0,
+  "frames": 92,
+  "sha256": "a63462da115e9d56a86f95c4109c235c50c5e29092cdd72734cd249fee01070f"
+ },
+ "def/k408286.mp4": {
+  "fps": 30.0,
+  "frames": 93,
+  "sha256": "5f7e6b21acb651033f12692449b5aecc2bb4d280d8e874ec81c5ad44b051a2ba"
+ },
+ "def/k410461.mp4": {
+  "fps": 30.0,
+  "frames": 92,
+  "sha256": "103237cd4241730f3d926dba29989eae8dc5bff40b31a0d6b15fd7c003fad436"
+ },
+ "def/k429701.mp4": {
+  "fps": 30.0,
+  "frames": 92,
+  "sha256": "79ba768094402e6264ae67e80acf740da5c6848136ff5eaef050e00270efee6a"
+ },
+ "def/k438631.mp4": {
+  "fps": 30.0,
+  "frames": 92,
+  "sha256": "01809a577852b41a92509f7669b8f381622418d95ebc1cf5f23483250aa7cd9d"
+ },
+ "def/k443999.mp4": {
+  "fps": 30.0,
+  "frames": 93,
+  "sha256": "782e01ff3703201cee5b38fd4db1f8cf58a36a3d8fb5b904f88f53090c219b69"
+ },
+ "def/k454419.mp4": {
+  "fps": 30.0,
+  "frames": 93,
+  "sha256": "22adf4cbf0e59ef485803a253b8fa3366b632d5912c15cd5ee81f565fa4c2970"
+ },
+ "def/k71145.mp4": {
+  "fps": 30.0,
+  "frames": 92,
+  "sha256": "829a1d2d630a279698518ccc799398775937b263f9542e87713997127f390953"
+ },
+ "def/k79428.mp4": {
+  "fps": 30.0,
+  "frames": 92,
+  "sha256": "81a73d6971bbb19ace518cf302e14341bcf54ebf8b57ed6ddd6bfb8ef1de9ae0"
+ },
+ "def/s126032.mp4": {
+  "fps": 25.0,
+  "frames": 78,
+  "sha256": "d8aa6bf43cb8a81ad2722c158707b2754bfa02b3eaa860a7d31591fc1fa53930"
+ },
+ "def/s128610.mp4": {
+  "fps": 25.0,
+  "frames": 77,
+  "sha256": "a1cec6dc0decf151ec883c62b45c03fd7de2c6908f140cc7b3f39bfb0aeff02a"
+ },
+ "def/s131725.mp4": {
+  "fps": 25.0,
+  "frames": 77,
+  "sha256": "21b4469715dada9a7aee84b631d2334caf9e22d5e3a5148cd1a9d2f1d365cc72"
+ },
+ "def/s17417.mp4": {
+  "fps": 25.0,
+  "frames": 77,
+  "sha256": "e7afb8ed751a49af261ec1e49e0296989ef00aecb35b14185d3a56b4075159fe"
+ },
+ "def/s207770.mp4": {
+  "fps": 25.0,
+  "frames": 77,
+  "sha256": "7bdd51aaa4aee0960343c8ae156929d84802d30afb2dca6aaf89b866519aec88"
+ },
+ "def/s300732.mp4": {
+  "fps": 25.0,
+  "frames": 78,
+  "sha256": "ec7f6fa667e7fce7cd6a074655cbda2c8164071f545457725c400f18b19c4a4c"
+ },
+ "def/s93864.mp4": {
+  "fps": 25.0,
+  "frames": 78,
+  "sha256": "e8b42db6ce2330440c55dcc6e20f93916af1f99f17ea4f8a0b6c3e40000e76e3"
+ },
+ "rec/kusf-f101034.mp4": {
+  "fps": 30.0,
+  "frames": 83,
+  "sha256": "66d84c5b9643c8159a33f7f957a0a4a6f86f980b7ab204b224ab0624bb3d3b03"
+ },
+ "rec/kusf-f102040.mp4": {
+  "fps": 30.0,
+  "frames": 83,
+  "sha256": "f63d2dacd415135fffe9ca20e2d36a2f6854bea364eb9e8c619b404b27919c5d"
+ },
+ "rec/kusf-f102863.mp4": {
+  "fps": 30.0,
+  "frames": 83,
+  "sha256": "ba19e73ff4c85ee8c5028969c44c040d122ff02a6e49076ad7ecae1cab805032"
+ },
+ "rec/kusf-f103999.mp4": {
+  "fps": 30.0,
+  "frames": 83,
+  "sha256": "ca66032c4e92742ce7287acd34f64854b321b1945914b3249c1b03872787eb73"
+ },
+ "rec/kusf-f105797.mp4": {
+  "fps": 30.0,
+  "frames": 83,
+  "sha256": "06598a61540ca6c932fa2b92c6a16dca28743be64e17ec87d74da72c2d5cd884"
+ },
+ "rec/kusf-f109784.mp4": {
+  "fps": 30.0,
+  "frames": 83,
+  "sha256": "b52994f40161148f7ba74d6b9caa0e8fa74af4c5d3532ec269692849f821c975"
+ },
+ "rec/kusf-f114373.mp4": {
+  "fps": 30.0,
+  "frames": 83,
+  "sha256": "e177030bb00b95404154a6b5ac26a54d525867084562f17a9ccefe5db9fced87"
+ },
+ "rec/kusf-f115678.mp4": {
+  "fps": 30.0,
+  "frames": 83,
+  "sha256": "aa3bffe5fe9684598206217c184e26076ea3365d707f18c31b07f301d6b5b8ae"
+ },
+ "rec/kusf-f116840.mp4": {
+  "fps": 30.0,
+  "frames": 83,
+  "sha256": "b7a01edb46dd4f1ce336cf363dc786226a5664eae86839cecaa99e080ddec5f7"
+ },
+ "rec/kusf-f119928.mp4": {
+  "fps": 30.0,
+  "frames": 83,
+  "sha256": "966eed7e646fc21ef80ad6d68e957649695c81f0728effe1c9e0a62ab223565b"
+ },
+ "rec/kusf-f122421.mp4": {
+  "fps": 30.0,
+  "frames": 83,
+  "sha256": "ad379de913e153de1bcf41c7ded723200c28d81e8736755b4fca020a247cffcc"
+ },
+ "rec/kusf-f128807.mp4": {
+  "fps": 30.0,
+  "frames": 83,
+  "sha256": "e4db6099115bb8347c6d5e682cbb434a485e353c5847268d0a80be4a3456f639"
+ },
+ "rec/kusf-f130434.mp4": {
+  "fps": 30.0,
+  "frames": 83,
+  "sha256": "729b7caa2c2dd891304eec9809672f5228d1de0ea687165578719406ebb52945"
+ },
+ "rec/kusf-f27993.mp4": {
+  "fps": 30.0,
+  "frames": 83,
+  "sha256": "4cb09364f4df106a4e9ed5bb9476812e63100a167bf046a5fe4b68f495b59ed3"
+ },
+ "rec/kusf-f30567.mp4": {
+  "fps": 30.0,
+  "frames": 83,
+  "sha256": "5d9cfba35d2566f94c0e51885f69d5b09e07203b318d835ae0ce30333cd37910"
+ },
+ "rec/kusf-f32876.mp4": {
+  "fps": 30.0,
+  "frames": 83,
+  "sha256": "b515e74b130d2dc7f6a3729c95e41f37c6f9b4b4640207e589c57f88936825a3"
+ },
+ "rec/kusf-f34438.mp4": {
+  "fps": 30.0,
+  "frames": 83,
+  "sha256": "279e71c09e8f58629e374651cd62c9d1f6125a2fc71142785163089de2063ddc"
+ },
+ "rec/kusf-f35117.mp4": {
+  "fps": 30.0,
+  "frames": 83,
+  "sha256": "86f1b088d899d54710dc3b5e900d435e9c479d9d67459683c0dfe13d4145e665"
+ },
+ "rec/kusf-f35845.mp4": {
+  "fps": 30.0,
+  "frames": 83,
+  "sha256": "ae0416298e4f0f7a1ea48bf913b252865176b8539ff91553db6037aef6c4d342"
+ },
+ "rec/kusf-f37536.mp4": {
+  "fps": 30.0,
+  "frames": 83,
+  "sha256": "c42f5dbcaa6e66c5973e71b80026b39134a2a9391e2eca53f62c3561a9371a61"
+ },
+ "rec/kusf-f38139.mp4": {
+  "fps": 30.0,
+  "frames": 83,
+  "sha256": "c2874e014ce848062c6e6a16481da632357839640919b29d740f4848a00336c0"
+ },
+ "rec/kusf-f39864.mp4": {
+  "fps": 30.0,
+  "frames": 83,
+  "sha256": "d98fc20208d0951465fd51e6ae34262cfc00db08e99945049bee5513973dc422"
+ },
+ "rec/kusf-f46368.mp4": {
+  "fps": 30.0,
+  "frames": 83,
+  "sha256": "0ad70d6afb6d1168ec8e72b0cf96b1f3bcb6f245c1d3a9b949707a6cc71f6898"
+ },
+ "rec/kusf-f53051.mp4": {
+  "fps": 30.0,
+  "frames": 83,
+  "sha256": "ad309cb2970c88a50a8aa396f546b285f799b38a2d21ed65e0a204fbc36b543e"
+ },
+ "rec/kusf-f60632.mp4": {
+  "fps": 30.0,
+  "frames": 83,
+  "sha256": "a859fd55b6a8317ce05b31b6a6948ad64c263e70e2b5644d1983336c42919736"
+ },
+ "rec/kusf-f61243.mp4": {
+  "fps": 30.0,
+  "frames": 83,
+  "sha256": "5ea4375555824deb72cccc9e1fbad2472a2063ed32af156df6fd465009734717"
+ },
+ "rec/kusf-f61836.mp4": {
+  "fps": 30.0,
+  "frames": 83,
+  "sha256": "cc36f74cb5acaeff828203b10fb07abd7dacd6a4531b9b7d3ae2268690e13c6f"
+ },
+ "rec/kusf-f62521.mp4": {
+  "fps": 30.0,
+  "frames": 83,
+  "sha256": "16c2646d8e3857ca717c8652d0668ace72d5c4cb413fd85d57b0ba888e991d1b"
+ },
+ "rec/kusf-f63167.mp4": {
+  "fps": 30.0,
+  "frames": 83,
+  "sha256": "3b7059304b9e1e06c5b1b7ac53ab28708555b6a81179e6bc3c54c5e6169a006c"
+ },
+ "rec/kusf-f68007.mp4": {
+  "fps": 30.0,
+  "frames": 83,
+  "sha256": "f9a1f475bb70294e628dffbc0c33f49330e6f6d4b1ffebbfcf8ea83a75dafa70"
+ },
+ "rec/kusf-f69740.mp4": {
+  "fps": 30.0,
+  "frames": 83,
+  "sha256": "5dbbc8cab268112a85c3ae5d085f08a44e0bec666f71134717a147c5f0d94387"
+ },
+ "rec/kusf-f70350.mp4": {
+  "fps": 30.0,
+  "frames": 83,
+  "sha256": "5b14ffdfb22a473583e81fbbf634d8bd7d4407ad5fad6e872e332a742f0023f6"
+ },
+ "rec/kusf-f70548.mp4": {
+  "fps": 30.0,
+  "frames": 83,
+  "sha256": "30892acbbb5d5277f974a1743d2f1d02827c7aae7308e445f528efa05b543e36"
+ },
+ "rec/kusf-f75360.mp4": {
+  "fps": 30.0,
+  "frames": 83,
+  "sha256": "7a43824f16e448b35a4f4450065ba1de596aa9118ef8df61f87f71b36db700a0"
+ },
+ "rec/kusf-f79992.mp4": {
+  "fps": 30.0,
+  "frames": 83,
+  "sha256": "9b6cb0e3ab79f1694c9b66703a0d7132319ba03651eff5660867f23c93a611d3"
+ },
+ "rec/kusf-f81701.mp4": {
+  "fps": 30.0,
+  "frames": 83,
+  "sha256": "a7fe57f05e148031f6121766f06a8658642eca79386ffe9185a52e770c4be1af"
+ },
+ "rec/kusf-f84676.mp4": {
+  "fps": 30.0,
+  "frames": 83,
+  "sha256": "2d032cea5e92785d90a62941285c706dfa50a24c74feddbd0e63ec5f9c08ff7d"
+ },
+ "rec/kusf-f90759.mp4": {
+  "fps": 30.0,
+  "frames": 83,
+  "sha256": "1c3117380407214864504e5f16ce0746b52f5a8670b1574381667696c3a30737"
+ },
+ "rec/kusf-f93114.mp4": {
+  "fps": 30.0,
+  "frames": 83,
+  "sha256": "72c93f9ab994ba4c35a189fc3c67e4ead02e6603de07f0001c09f2e24e0f7812"
+ },
+ "rec/kusf-f93743.mp4": {
+  "fps": 30.0,
+  "frames": 83,
+  "sha256": "ae215bb5d1ac2fd0be03e09f79ce6b05b7e15cb4b464bc1f198e6bbc4ca22758"
+ },
+ "rec/slo-f10624.mp4": {
+  "fps": 25.0,
+  "frames": 70,
+  "sha256": "78bdd228ac498e054651c3caf6d22a01add8ed4d12a0e6c5e9c0389734c05913"
+ },
+ "rec/slo-f10799.mp4": {
+  "fps": 25.0,
+  "frames": 70,
+  "sha256": "a9375da7af14ab813f48538b2eb826b93c841b7e047285e2b313b2628d463a5a"
+ },
+ "rec/slo-f12493.mp4": {
+  "fps": 25.0,
+  "frames": 70,
+  "sha256": "6b8e5fc8184266a03013fc22a05cde0689aee45bf4be7216f1869353d4549484"
+ },
+ "rec/slo-f1305.mp4": {
+  "fps": 25.0,
+  "frames": 70,
+  "sha256": "10db4b5cd2ae084b054d27c9911f3e728e2db58aa0ede3387357ec088f9905f7"
+ },
+ "rec/slo-f13210.mp4": {
+  "fps": 25.0,
+  "frames": 70,
+  "sha256": "5261f0b2abae63609ef810c86e55afd5140219030c983cdc684129bd1c5751ac"
+ },
+ "rec/slo-f14192.mp4": {
+  "fps": 25.0,
+  "frames": 70,
+  "sha256": "0444b94db522ddfab8dfd0d43b891a30ce71b3ac8b259d591e6d81967304d819"
+ },
+ "rec/slo-f16430.mp4": {
+  "fps": 25.0,
+  "frames": 70,
+  "sha256": "8695ac6a191e75e6a8cc7acced90e6843bfbc94a1eadd3f9a3f174c6bfe533b4"
+ },
+ "rec/slo-f21574.mp4": {
+  "fps": 25.0,
+  "frames": 70,
+  "sha256": "c883810b316fe956cc086d16ed02ff9d2fe66973827c8bbd24177ab52173ab33"
+ },
+ "rec/slo-f22736.mp4": {
+  "fps": 25.0,
+  "frames": 70,
+  "sha256": "4fecc14962c557548012084c50e145ce238aad43b8150cdc3d3642757866a309"
+ },
+ "rec/slo-f24080.mp4": {
+  "fps": 25.0,
+  "frames": 70,
+  "sha256": "22ae70fa14774b57a73522aeffe701870b2a2f4ef7a937ce1cf867abb0b4d4aa"
+ },
+ "rec/slo-f25302.mp4": {
+  "fps": 25.0,
+  "frames": 70,
+  "sha256": "b5e164345572af49cce70747a41a6a500b322baf858ba3a4b42c4f24b9f03d02"
+ },
+ "rec/slo-f25344.mp4": {
+  "fps": 25.0,
+  "frames": 70,
+  "sha256": "dd32ed749cdf8abf2300dad3e3228afc30f373497c0a990de39a3b3bef0339a5"
+ },
+ "rec/slo-f26341.mp4": {
+  "fps": 25.0,
+  "frames": 70,
+  "sha256": "6401f061b026a0236afb51d9ef19c8bd604daae7c3a5fc5d091db40c63c70534"
+ },
+ "rec/slo-f29906.mp4": {
+  "fps": 25.0,
+  "frames": 70,
+  "sha256": "485daa5c57ec2a740da3c69398791c2fa1e25a1def80ca6699f2a10434142431"
+ },
+ "rec/slo-f31128.mp4": {
+  "fps": 25.0,
+  "frames": 70,
+  "sha256": "429005777038cbfb3fe9bdaf396606792418e87592773c306cbac538585fafe4"
+ },
+ "rec/slo-f31502.mp4": {
+  "fps": 25.0,
+  "frames": 70,
+  "sha256": "3ed3bd5ddd6f50781d36069b1780e9b00f2458e7e46c0f3364c40481e2b56d29"
+ },
+ "rec/slo-f32150.mp4": {
+  "fps": 25.0,
+  "frames": 70,
+  "sha256": "da2f07e40e3dd72ad289c4e6cb453f2d28559bb9619cdb7641da51a75028d9d7"
+ },
+ "rec/slo-f33404.mp4": {
+  "fps": 25.0,
+  "frames": 70,
+  "sha256": "afd4716cb9bd5070524ecf8f257dff5311762184bb887d3c759e0147be738b33"
+ },
+ "rec/slo-f38522.mp4": {
+  "fps": 25.0,
+  "frames": 70,
+  "sha256": "b0aad9ffdf0a3f04103b6b1c796c207d68819086551c270982f5c3cf0d479b7e"
+ },
+ "rec/slo-f39162.mp4": {
+  "fps": 25.0,
+  "frames": 70,
+  "sha256": "17021b3fbda5da1226ffcac7ec5c2f477bc52b937c4f2224387e11c4139724ab"
+ },
+ "rec/slo-f40686.mp4": {
+  "fps": 25.0,
+  "frames": 70,
+  "sha256": "f4b1b9ab34063d8c6d9a92687dcff183ae5003a6bd1b3a629e44dd12b7dc1e9b"
+ },
+ "rec/slo-f42620.mp4": {
+  "fps": 25.0,
+  "frames": 70,
+  "sha256": "bc9cd8de583721f669a4981b90e705efcc4ce90afe14a1fb97601d035342618e"
+ },
+ "rec/slo-f44310.mp4": {
+  "fps": 25.0,
+  "frames": 70,
+  "sha256": "53bdb15173f8e4b432226fd18ed1a441871bc5e1837f2f9a36d5012038029a01"
+ },
+ "rec/slo-f45756.mp4": {
+  "fps": 25.0,
+  "frames": 70,
+  "sha256": "acbf42212f023ac658d0cdbf61e49ff0a08e3b6d2bb43e3d2eab8fb9f5bb5ebc"
+ },
+ "rec/slo-f51095.mp4": {
+  "fps": 25.0,
+  "frames": 70,
+  "sha256": "86efcc3dc8cac38d67d97d4d0d3af3010d2fbee9350f46dc63046602a9f0cea3"
+ },
+ "rec/slo-f53223.mp4": {
+  "fps": 25.0,
+  "frames": 70,
+  "sha256": "1cdb40c8e80c8fbd9bfff96900ad2726454501f82c7f25fe114a67171880133d"
+ },
+ "rec/slo-f56121.mp4": {
+  "fps": 25.0,
+  "frames": 70,
+  "sha256": "a070ae6e233322869187eb73555f2e860df646d71fa5728718ad55c4fd93c1a5"
+ },
+ "rec/slo-f579.mp4": {
+  "fps": 25.0,
+  "frames": 70,
+  "sha256": "f376c662ec17f596eebdd837b996d18266917b334cd0a5abce25e007e705d654"
+ },
+ "rec/slo-f63804.mp4": {
+  "fps": 25.0,
+  "frames": 70,
+  "sha256": "643a32caa603195216cc071f7a2e07af865466bf7ee66b788a4d139f76e46577"
+ },
+ "rec/slo-f66892.mp4": {
+  "fps": 25.0,
+  "frames": 70,
+  "sha256": "c5bcc311d672bac0460780dd324afe4af9d97611bde7cdda243485fbc796965e"
+ },
+ "rec/slo-f68060.mp4": {
+  "fps": 25.0,
+  "frames": 70,
+  "sha256": "a10cf43e684bcc98f08f885901235c72029b72c02ebad3a64537b09f52526135"
+ },
+ "rec/slo-f68596.mp4": {
+  "fps": 25.0,
+  "frames": 70,
+  "sha256": "f00c1ce3e778782ae77e9e791ce13ac12142e0e303503b1c869a0bc2d7738d6e"
+ },
+ "rec/slo-f7114.mp4": {
+  "fps": 25.0,
+  "frames": 70,
+  "sha256": "2774fc28e3d0f16db7d77b6cb506aa2bfa48e753c8d7610cdbdc6e3fda4f5fcf"
+ },
+ "rec/slo-f72047.mp4": {
+  "fps": 25.0,
+  "frames": 70,
+  "sha256": "4d919b36f5b2fa01826f1dbb730fc8e45c4d2f83555ffd75fbb7eff3e50303c7"
+ },
+ "rec/slo-f75181.mp4": {
+  "fps": 25.0,
+  "frames": 70,
+  "sha256": "682063dce15159a19cb73467341246cc92ed37b5e8022de1794f39f461fc0e6b"
+ },
+ "rec/slo-f76480.mp4": {
+  "fps": 25.0,
+  "frames": 70,
+  "sha256": "9f4f76badeaddfd843024614a03dd72d2c488732c9292740b7c336c95e4951db"
+ },
+ "rec/slo-f7787.mp4": {
+  "fps": 25.0,
+  "frames": 70,
+  "sha256": "ea32e5b53d1b95fc4411a23b0c02214d70bdf3f5e12c34ff08d57778156421f9"
+ },
+ "rec/slo-f80235.mp4": {
+  "fps": 25.0,
+  "frames": 70,
+  "sha256": "9a6e2124c6f9a20bb623f15df6b1de82b0512499e3b6bddb54838f6c130d620a"
+ },
+ "rec/slo-f84184.mp4": {
+  "fps": 25.0,
+  "frames": 70,
+  "sha256": "04eae3ba60611d0e600e8934e5f008e4a57671fe8c4abab3cd907368e4cc359c"
+ },
+ "rec/slo-f8623.mp4": {
+  "fps": 25.0,
+  "frames": 70,
+  "sha256": "a62e183f3c54df60560a6c5cf7c3a54b580683be858267a9c91b2ddca1068eed"
+ },
+ "rec/slo-f86937.mp4": {
+  "fps": 25.0,
+  "frames": 70,
+  "sha256": "9ec4501df8e217168108b3408259957ec983abc5b6f7a50cb6fe1c8edab0901e"
+ },
+ "rec/slo-f89279.mp4": {
+  "fps": 25.0,
+  "frames": 70,
+  "sha256": "c66c9624902d4e953f14c5cd6705b97169fb20501ccc2bb13183bc466f91d855"
+ },
+ "rec/slo-f89368.mp4": {
+  "fps": 25.0,
+  "frames": 70,
+  "sha256": "e9fb08b9a197aae55f21117e44296465b34debec5071a4dd9fa6a293f4c75fca"
+ },
+ "rec/slo-f90137.mp4": {
+  "fps": 25.0,
+  "frames": 70,
+  "sha256": "dc7e60bcfe63e1fcdb6952360789a95d03a5aab45c616336ecdbdc1d3baea99b"
+ },
+ "rec/slo-f9207.mp4": {
+  "fps": 25.0,
+  "frames": 70,
+  "sha256": "5c087eadc44c7783acda1473a0258a922934e05895dc5f33744e51d023184702"
+ },
+ "sk/ks002.mp4": {
+  "fps": 30.0,
+  "frames": 137,
+  "sha256": "5030342a88e54e96ea9fd6bae1b358144226ee07ac5bff2a39167a4b297212d6"
+ },
+ "sk/ks004.mp4": {
+  "fps": 30.0,
+  "frames": 136,
+  "sha256": "3a253bc7b049f3eb44cbd6d1e738b87ae071972202b28d450ba3c297956f0f20"
+ },
+ "sk/ks005.mp4": {
+  "fps": 30.0,
+  "frames": 136,
+  "sha256": "b98b2d4cf5c978a086244c21ca1cff4091813a5dcd8fbf700e7ef408a974534c"
+ },
+ "sk/ks011.mp4": {
+  "fps": 30.0,
+  "frames": 137,
+  "sha256": "d0be2ac8847843592369f4a178a262527c2c7d35fe416c49202ced285d8dfc26"
+ },
+ "sk/ks012.mp4": {
+  "fps": 30.0,
+  "frames": 136,
+  "sha256": "b0a2211cf527c905b5cd87571d94009f81502dfb34da01718a4f65a40c293a24"
+ },
+ "sk/ks018.mp4": {
+  "fps": 30.0,
+  "frames": 137,
+  "sha256": "9d1d8a3504072040e0a8c130dfefaaa847b013b19b452a62b6bb513ca73e7592"
+ },
+ "sk/ks019.mp4": {
+  "fps": 30.0,
+  "frames": 137,
+  "sha256": "ff4d07a7253fe04d7a83078509bb1074c42ad8c1825d182b2d1aef5141be675c"
+ },
+ "sk/ks020.mp4": {
+  "fps": 30.0,
+  "frames": 136,
+  "sha256": "0c1746db8c92f3874b13da41f1310f5e473d6b129fd212c5508d8bd6ad963924"
+ },
+ "sk/ks021.mp4": {
+  "fps": 30.0,
+  "frames": 136,
+  "sha256": "6fc2d70167560434c14bc43f26e9c15cacb8f8f6c9de2f7f601302f34a331560"
+ },
+ "sk/ks022.mp4": {
+  "fps": 30.0,
+  "frames": 137,
+  "sha256": "cc3763651000f912e607da4c56b3378b2d6885b5064125035d5889dd1dc913ce"
+ },
+ "sk/ks030.mp4": {
+  "fps": 30.0,
+  "frames": 136,
+  "sha256": "ac75a28451ea67282b769acd508d674ad064fe7f8eee6fda6413e9e4c3ab90e7"
+ },
+ "sk/ks042.mp4": {
+  "fps": 30.0,
+  "frames": 137,
+  "sha256": "1d41168a31c9b1437c2aad9485f08708e88fbbde3bbfe44d69e2248d50bb888b"
+ },
+ "sk/ks045.mp4": {
+  "fps": 30.0,
+  "frames": 136,
+  "sha256": "bcaffae5283092d9b29c48f54cceee516fce588de8e3e8111cfa40a72997b61a"
+ },
+ "sk/ks046.mp4": {
+  "fps": 30.0,
+  "frames": 136,
+  "sha256": "b71d9bc986458aea95bf181fff6ba41b2f3da1f9655d536acfcfda85587c5f4a"
+ },
+ "sk/ks047.mp4": {
+  "fps": 30.0,
+  "frames": 137,
+  "sha256": "57cd6d83ef026521f758772550407dae9382582c0d47cee468ffa071a7ce3022"
+ },
+ "sk/ks048.mp4": {
+  "fps": 30.0,
+  "frames": 137,
+  "sha256": "a9a7b8fde4b1a8e1076e8c35aef11a7e2005a43a560c6ff1de62a0925327ff84"
+ },
+ "sk/ks050.mp4": {
+  "fps": 30.0,
+  "frames": 136,
+  "sha256": "95219662dc02cc7f9e37725a02accbb5e4672c055fe54d0ed28e16740c827fdd"
+ },
+ "sk/ks053.mp4": {
+  "fps": 30.0,
+  "frames": 136,
+  "sha256": "4bf6b904bf1536011ec283aeaa267914eb838ffd637225cee3ccdcedf96734fe"
+ },
+ "sk/ks054.mp4": {
+  "fps": 30.0,
+  "frames": 137,
+  "sha256": "d82a9dd223b9a132aec4b58bfe0945d966f42ecf8d4df8cbb704b4e9d2dd48b1"
+ },
+ "sk/ks055.mp4": {
+  "fps": 30.0,
+  "frames": 136,
+  "sha256": "71f3f3bc454daecdf2729174ea2c2cf366d12e938f734ada0f280245db9aae21"
+ },
+ "sk/ks067.mp4": {
+  "fps": 30.0,
+  "frames": 136,
+  "sha256": "72834ed7b7efe3678c1f2be80e93efebbcd7d3a56cb9f6eee09d1f6b327d5db2"
+ },
+ "sk/ks069.mp4": {
+  "fps": 30.0,
+  "frames": 137,
+  "sha256": "05786a75204132a92241df98ccc50e3270cbbf46baf1c0a72f2d18a362401fa0"
+ },
+ "sk/ks071.mp4": {
+  "fps": 30.0,
+  "frames": 137,
+  "sha256": "86a1703778482d9b108c1cecfa3e0db016239c3a28d31a394c9b9447bbe3ddce"
+ },
+ "sk/ks074.mp4": {
+  "fps": 30.0,
+  "frames": 137,
+  "sha256": "a02ae9cbe69c3cf20aa59803ae3fdc96534f90f9e56842ea1ba9d67ac76d8914"
+ },
+ "sk/ks075.mp4": {
+  "fps": 30.0,
+  "frames": 136,
+  "sha256": "84c8a1b2db929107fa36f6ba9230b509237504fad2a5ccfee4c4663c7ba7a92d"
+ },
+ "sk/ks082.mp4": {
+  "fps": 30.0,
+  "frames": 136,
+  "sha256": "6311cbeabfbe98f63f6287eab7bac8c1149051e4bf92b12cfd9e9c2f81967f6b"
+ },
+ "sk/ks085.mp4": {
+  "fps": 30.0,
+  "frames": 136,
+  "sha256": "b0097d7e114d115ca107b72667740982627fde13afb366a7ca1a410b4389921c"
+ },
+ "sk/ks086.mp4": {
+  "fps": 30.0,
+  "frames": 136,
+  "sha256": "edea30be853ec7f93730fca29e575910ab9498b64ef64b02c4cda4c304672198"
+ },
+ "sk/ks090.mp4": {
+  "fps": 30.0,
+  "frames": 136,
+  "sha256": "7b979f10541dbc1b80658a45cda2ea2ca7e2f01e5f8950655719da67e54ae361"
+ },
+ "sk/ks097.mp4": {
+  "fps": 30.0,
+  "frames": 137,
+  "sha256": "2c3f67a374c2b6c4f926deaf1b46f4b7fb5773747ee416a582697e187e18b392"
+ },
+ "sk/ks098.mp4": {
+  "fps": 30.0,
+  "frames": 137,
+  "sha256": "fd2d56907c7befcbcf5c47ac9dd98e67736ac7052f5dbe5b83401d3e27dc6c16"
+ },
+ "sk/ks101.mp4": {
+  "fps": 30.0,
+  "frames": 136,
+  "sha256": "b95410a5c0c77142ea380193019f8ce1abdbeb9e474c9ca2dad69ea023f2e371"
+ },
+ "sk/kt000.mp4": {
+  "fps": 30.0,
+  "frames": 113,
+  "sha256": "c71793b88a5b06e68845df58225d04779be845c698e9a4c99b4745577f5c61e0"
+ },
+ "sk/kt001.mp4": {
+  "fps": 30.0,
+  "frames": 112,
+  "sha256": "0e6645e5d49d954cc83428fdc3a6e6a642d4cec3e34eb79326a4178e3a70a86d"
+ },
+ "sk/kt006.mp4": {
+  "fps": 30.0,
+  "frames": 113,
+  "sha256": "5940f3eadff9028c53b0d0e36bc44d7da431db63c3e4e23e476b4aa11d44f476"
+ },
+ "sk/kt014.mp4": {
+  "fps": 30.0,
+  "frames": 113,
+  "sha256": "32a38d0f97bb83baa176ae3eee7f9e9a9f28433a5802d475afbbb48ecb64e0c3"
+ },
+ "sk/kt020.mp4": {
+  "fps": 30.0,
+  "frames": 113,
+  "sha256": "894bddb193a14f50c860968d349178b6a0f42eb1884d7e06da80ca59f583477a"
+ },
+ "sk/kt021.mp4": {
+  "fps": 30.0,
+  "frames": 113,
+  "sha256": "5a2ee8859ea0c6748059731d554f5a9a39d67a685611dcb41e40bc15776ad6c5"
+ },
+ "sk/kt022.mp4": {
+  "fps": 30.0,
+  "frames": 113,
+  "sha256": "db37e9aa235573de61e2f3cd22f9db8634545d5f6f519239e4710b687b779f01"
+ },
+ "sk/kt024.mp4": {
+  "fps": 30.0,
+  "frames": 112,
+  "sha256": "8d98c48b0a52271719965960b9b27406ee980de10844d6785134550f144029b1"
+ },
+ "sk/kt027.mp4": {
+  "fps": 30.0,
+  "frames": 112,
+  "sha256": "069c63975b35626ee0d05bef33706cb7e041fb10409b454e3071cb7933b2d82a"
+ },
+ "sk/kt030.mp4": {
+  "fps": 30.0,
+  "frames": 112,
+  "sha256": "e6301f0fa13b02d9ad690cd250caa2e8ba19c8f1138aa456405b43abb25534d1"
+ },
+ "sk/kt039.mp4": {
+  "fps": 30.0,
+  "frames": 112,
+  "sha256": "220a89d688a8bad31d24de0c5cf1b857c070cbbab25c217bbdf2fb3b7481827d"
+ },
+ "sk/kt045.mp4": {
+  "fps": 30.0,
+  "frames": 112,
+  "sha256": "66b1e1a6ced1ffc2a18678e7cd4d08ba3adcfde2904be5031681942d2f83f1a5"
+ },
+ "sk/kt047.mp4": {
+  "fps": 30.0,
+  "frames": 113,
+  "sha256": "bc1b18682444b508146955e876b6bf51fa4dc4d57f445e3bc3b725c18e8c7f41"
+ },
+ "sk/kt048.mp4": {
+  "fps": 30.0,
+  "frames": 112,
+  "sha256": "e2b838a9ebf6b6236be0a2e43fee9f8c79ddf2b6e2667517df591017a99a7107"
+ },
+ "sk/kt052.mp4": {
+  "fps": 30.0,
+  "frames": 113,
+  "sha256": "3900662468c7fefae6c913c3c0324ffed7c2794e90861e6c2743c0bff6856c5c"
+ },
+ "sk/kt058.mp4": {
+  "fps": 30.0,
+  "frames": 113,
+  "sha256": "c00b0edbff0a43a2606df5351f29614925ce5f549c52ac27065d94e731a91f67"
+ },
+ "sk/kt059.mp4": {
+  "fps": 30.0,
+  "frames": 113,
+  "sha256": "f6bc0716d84733b3e42630f5e45d418222e3c7db0ebd940703b0d8b6878ed146"
+ },
+ "sk/kt062.mp4": {
+  "fps": 30.0,
+  "frames": 113,
+  "sha256": "1bd6e595fd464fb1da727f4fac59e3c8490d0abe554f37b95936c3f43c85ba7e"
+ },
+ "sk/kt067.mp4": {
+  "fps": 30.0,
+  "frames": 113,
+  "sha256": "14c3d03e1fd7eb6229be9aec848070fbf1a9a8bf4b204f6cc8f94ea756e93ad4"
+ },
+ "sk/kt069.mp4": {
+  "fps": 30.0,
+  "frames": 113,
+  "sha256": "9f5404c337fcf5dc42a4e28e5322085defc9fe41c81cec76fe8673e46425a00a"
+ },
+ "sk/kt070.mp4": {
+  "fps": 30.0,
+  "frames": 112,
+  "sha256": "572a143b4fd21edfd8c470e942e8a0489d1b1d7e2e88fb9007c623e410939618"
+ },
+ "sk/kt084.mp4": {
+  "fps": 30.0,
+  "frames": 113,
+  "sha256": "2795852a5a83c9cccb43bc7a5f9587d0ea0fb9bb90f581f03e5d1682d05398e2"
+ },
+ "sk/kt087.mp4": {
+  "fps": 30.0,
+  "frames": 113,
+  "sha256": "671a1551a9e8e9024a40037bebf5f61ef1124a1504f91d4a76eeead7f8366207"
+ },
+ "sk/kt090.mp4": {
+  "fps": 30.0,
+  "frames": 112,
+  "sha256": "e32fb00379cea322440606e2aaa94a5c06e932a2ec476b40ed96b8a960fd0432"
+ },
+ "sk/kt091.mp4": {
+  "fps": 30.0,
+  "frames": 113,
+  "sha256": "655fdfbfefe3a45eee4045e8350f81184f0d13f1b2dfc417a187074bd9edb298"
+ },
+ "sk/kt092.mp4": {
+  "fps": 30.0,
+  "frames": 112,
+  "sha256": "0681da68a25ae118c5a0e7838aaac87894f38f932a7f66dd8963fb129f2ebc79"
+ },
+ "sk/kt097.mp4": {
+  "fps": 30.0,
+  "frames": 112,
+  "sha256": "054a86a5a321c92e57e66c27850b07499c4d8a05edb8e76857601d892ec25209"
+ },
+ "sk/kt098.mp4": {
+  "fps": 30.0,
+  "frames": 113,
+  "sha256": "8c29cdce52e20e6467085b99d7b8a14b2ddaea1f24cb17b537b308b5fc8a6fcf"
+ },
+ "sk/kt101.mp4": {
+  "fps": 30.0,
+  "frames": 112,
+  "sha256": "8f6efd241005103917b8fc3ba60038bb28d14021fc997e95f8cdb13a04c78d73"
+ }
+}

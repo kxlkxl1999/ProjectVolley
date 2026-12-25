@@ -1,0 +1,2295 @@
+[
+ {
+  "id": "atk-a002",
+  "skills": [
+   "BLK-003"
+  ],
+  "file": "atk/a002.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:Tekma_za_3._mesto_2016-17_OK_Ho%C4%8De_0-3_OK_Triglav_Kranj.webm",
+  "at": 89.72,
+  "cue": 2.2,
+  "x": 0.36,
+  "y": 0.5,
+  "note": "红衣前排往画面左侧靠拢，两人肩并肩起跳封堵。",
+  "source": "Žan Beravs · OK Hoče 与 OK Triglav Kranj · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-a004",
+  "skills": [
+   "BLK-003"
+  ],
+  "file": "atk/a004.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:Tekma_za_3._mesto_2016-17_OK_Ho%C4%8De_0-3_OK_Triglav_Kranj.webm",
+  "at": 119.64,
+  "cue": 2.2,
+  "x": 0.34,
+  "y": 0.5,
+  "note": "近侧红衣双人向左合拢，看中间球员跨步制动。",
+  "source": "Žan Beravs · OK Hoče 与 OK Triglav Kranj · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-a006",
+  "skills": [
+   "ATK-001"
+  ],
+  "file": "atk/a006.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:Tekma_za_3._mesto_2016-17_OK_Ho%C4%8De_0-3_OK_Triglav_Kranj.webm",
+  "at": 147.4,
+  "cue": 2.2,
+  "x": 0.14,
+  "y": 0.51,
+  "note": "近侧左端红衣从边线外切入起跳，挥臂越过白衣拦网。",
+  "source": "Žan Beravs · OK Hoče 与 OK Triglav Kranj · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-a007",
+  "skills": [
+   "BLK-003"
+  ],
+  "file": "atk/a007.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:Tekma_za_3._mesto_2016-17_OK_Ho%C4%8De_0-3_OK_Triglav_Kranj.webm",
+  "at": 172.8,
+  "cue": 2.2,
+  "x": 0.66,
+  "y": 0.51,
+  "note": "红衣中间拦网人向右追到标志杆，和队友合拢。",
+  "source": "Žan Beravs · OK Hoče 与 OK Triglav Kranj · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-a010",
+  "skills": [
+   "ATK-001"
+  ],
+  "file": "atk/a010.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:Tekma_za_3._mesto_2016-17_OK_Ho%C4%8De_0-3_OK_Triglav_Kranj.webm",
+  "at": 287.4,
+  "cue": 2.2,
+  "x": 0.16,
+  "y": 0.51,
+  "note": "左侧红衣靠近标志杆起跳，观察挥臂和落地。",
+  "source": "Žan Beravs · OK Hoče 与 OK Triglav Kranj · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-a013",
+  "skills": [
+   "BLK-003"
+  ],
+  "file": "atk/a013.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:Tekma_za_3._mesto_2016-17_OK_Ho%C4%8De_0-3_OK_Triglav_Kranj.webm",
+  "at": 352.8,
+  "cue": 2.2,
+  "x": 0.66,
+  "y": 0.51,
+  "note": "近侧红衣向右并步封网，注意外侧手封线路。",
+  "source": "Žan Beravs · OK Hoče 与 OK Triglav Kranj · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-a016",
+  "skills": [
+   "BLK-001"
+  ],
+  "file": "atk/a016.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:Tekma_za_3._mesto_2016-17_OK_Ho%C4%8De_0-3_OK_Triglav_Kranj.webm",
+  "at": 367.36,
+  "cue": 2.2,
+  "x": 0.72,
+  "y": 0.51,
+  "note": "红衣右端队员在标志杆内侧迎球起跳，队友由中间补入。",
+  "source": "Žan Beravs · OK Hoče 与 OK Triglav Kranj · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-a018",
+  "skills": [
+   "BLK-001"
+  ],
+  "file": "atk/a018.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:Tekma_za_3._mesto_2016-17_OK_Ho%C4%8De_0-3_OK_Triglav_Kranj.webm",
+  "at": 430.96,
+  "cue": 2.2,
+  "x": 0.39,
+  "y": 0.5,
+  "note": "红衣中间队员在网带上方伸双手，观察起跳时点。",
+  "source": "Žan Beravs · OK Hoče 与 OK Triglav Kranj · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-a021",
+  "skills": [
+   "BLK-003"
+  ],
+  "file": "atk/a021.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:Tekma_za_3._mesto_2016-17_OK_Ho%C4%8De_0-3_OK_Triglav_Kranj.webm",
+  "at": 506.24,
+  "cue": 2.2,
+  "x": 0.71,
+  "y": 0.51,
+  "note": "近侧红衣拦网人向右并拢后落地，观察重心。",
+  "source": "Žan Beravs · OK Hoče 与 OK Triglav Kranj · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-a024",
+  "skills": [
+   "BLK-003"
+  ],
+  "file": "atk/a024.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:Tekma_za_3._mesto_2016-17_OK_Ho%C4%8De_0-3_OK_Triglav_Kranj.webm",
+  "at": 534.96,
+  "cue": 2.2,
+  "x": 0.29,
+  "y": 0.51,
+  "note": "红衣中间拦网人向画面左端追拦，与边拦形成双人封堵。",
+  "source": "Žan Beravs · OK Hoče 与 OK Triglav Kranj · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-a025",
+  "skills": [
+   "ATK-001"
+  ],
+  "file": "atk/a025.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:Tekma_za_3._mesto_2016-17_OK_Ho%C4%8De_0-3_OK_Triglav_Kranj.webm",
+  "at": 570.48,
+  "cue": 2.2,
+  "x": 0.13,
+  "y": 0.51,
+  "note": "近侧红衣从画面最左侧起跳，过网后远端白衣扑向右边。",
+  "source": "Žan Beravs · OK Hoče 与 OK Triglav Kranj · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-a029",
+  "skills": [
+   "BLK-001"
+  ],
+  "file": "atk/a029.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:Tekma_za_3._mesto_2016-17_OK_Ho%C4%8De_0-3_OK_Triglav_Kranj.webm",
+  "at": 596.2,
+  "cue": 2.2,
+  "x": 0.51,
+  "y": 0.51,
+  "note": "近侧红衣中间球员在网口正面对抗，双手找球。",
+  "source": "Žan Beravs · OK Hoče 与 OK Triglav Kranj · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-a030",
+  "skills": [
+   "BLK-003"
+  ],
+  "file": "atk/a030.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:Tekma_za_3._mesto_2016-17_OK_Ho%C4%8De_0-3_OK_Triglav_Kranj.webm",
+  "at": 605.68,
+  "cue": 2.2,
+  "x": 0.67,
+  "y": 0.51,
+  "note": "红衣前排横移到右侧，两人贴近封堵边路来球。",
+  "source": "Žan Beravs · OK Hoče 与 OK Triglav Kranj · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-a031",
+  "skills": [
+   "BLK-003"
+  ],
+  "file": "atk/a031.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:Tekma_za_3._mesto_2016-17_OK_Ho%C4%8De_0-3_OK_Triglav_Kranj.webm",
+  "at": 656.84,
+  "cue": 2.2,
+  "x": 0.66,
+  "y": 0.51,
+  "note": "近侧红衣中间球员向右追拦，观察并步和起跳高度。",
+  "source": "Žan Beravs · OK Hoče 与 OK Triglav Kranj · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-a032",
+  "skills": [
+   "BLK-003"
+  ],
+  "file": "atk/a032.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:Tekma_za_3._mesto_2016-17_OK_Ho%C4%8De_0-3_OK_Triglav_Kranj.webm",
+  "at": 665.84,
+  "cue": 2.2,
+  "x": 0.64,
+  "y": 0.51,
+  "note": "红衣前排向画面右侧移动，两人起跳时双手朝向来球。",
+  "source": "Žan Beravs · OK Hoče 与 OK Triglav Kranj · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-a035",
+  "skills": [
+   "BLK-003"
+  ],
+  "file": "atk/a035.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:Tekma_za_3._mesto_2016-17_OK_Ho%C4%8De_0-3_OK_Triglav_Kranj.webm",
+  "at": 721.48,
+  "cue": 2.2,
+  "x": 0.31,
+  "y": 0.51,
+  "note": "近侧红衣从中间靠向左端拦网，观察落地缓冲。",
+  "source": "Žan Beravs · OK Hoče 与 OK Triglav Kranj · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-a037",
+  "skills": [
+   "BLK-001"
+  ],
+  "file": "atk/a037.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:Tekma_za_3._mesto_2016-17_OK_Ho%C4%8De_0-3_OK_Triglav_Kranj.webm",
+  "at": 744.2,
+  "cue": 2.2,
+  "x": 0.4,
+  "y": 0.5,
+  "note": "红衣中间球员在原位迎击快球，双手越过网带。",
+  "source": "Žan Beravs · OK Hoče 与 OK Triglav Kranj · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-a040",
+  "skills": [
+   "BLK-001"
+  ],
+  "file": "atk/a040.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:Tekma_za_3._mesto_2016-17_OK_Ho%C4%8De_0-3_OK_Triglav_Kranj.webm",
+  "at": 790.84,
+  "cue": 2.2,
+  "x": 0.26,
+  "y": 0.5,
+  "note": "红衣左侧球员就地单人拦网，面对远侧白衣挥臂。",
+  "source": "Žan Beravs · OK Hoče 与 OK Triglav Kranj · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-a041",
+  "skills": [
+   "BLK-001"
+  ],
+  "file": "atk/a041.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:Tekma_za_3._mesto_2016-17_OK_Ho%C4%8De_0-3_OK_Triglav_Kranj.webm",
+  "at": 837.04,
+  "cue": 2.2,
+  "x": 0.23,
+  "y": 0.5,
+  "note": "红衣左侧球员在原位蹬地举臂，对手从边线进攻。",
+  "source": "Žan Beravs · OK Hoče 与 OK Triglav Kranj · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-a042",
+  "skills": [
+   "ATK-001"
+  ],
+  "file": "atk/a042.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:Tekma_za_3._mesto_2016-17_OK_Ho%C4%8De_0-3_OK_Triglav_Kranj.webm",
+  "at": 865.4,
+  "cue": 2.2,
+  "x": 0.13,
+  "y": 0.51,
+  "note": "近侧红衣在左侧助跑起跳，看击球后躯干前屈。",
+  "source": "Žan Beravs · OK Hoče 与 OK Triglav Kranj · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-a046",
+  "skills": [
+   "BLK-003"
+  ],
+  "file": "atk/a046.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:Tekma_za_3._mesto_2016-17_OK_Ho%C4%8De_0-3_OK_Triglav_Kranj.webm",
+  "at": 989.96,
+  "cue": 2.2,
+  "x": 0.65,
+  "y": 0.51,
+  "note": "红衣中间人横移向右封网，观察外侧队友站位。",
+  "source": "Žan Beravs · OK Hoče 与 OK Triglav Kranj · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-a047",
+  "skills": [
+   "BLK-001"
+  ],
+  "file": "atk/a047.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:Tekma_za_3._mesto_2016-17_OK_Ho%C4%8De_0-3_OK_Triglav_Kranj.webm",
+  "at": 1061.6,
+  "cue": 2.2,
+  "x": 0.73,
+  "y": 0.51,
+  "note": "近侧右端白衣在边线迎球起跳，观察网口双手位置。",
+  "source": "Žan Beravs · OK Hoče 与 OK Triglav Kranj · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-a049",
+  "skills": [
+   "BLK-003"
+  ],
+  "file": "atk/a049.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:Tekma_za_3._mesto_2016-17_OK_Ho%C4%8De_0-3_OK_Triglav_Kranj.webm",
+  "at": 1086.52,
+  "cue": 2.2,
+  "x": 0.67,
+  "y": 0.51,
+  "note": "白衣从中间追向右侧标志杆，双人同时落地。",
+  "source": "Žan Beravs · OK Hoče 与 OK Triglav Kranj · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-a052",
+  "skills": [
+   "BLK-001"
+  ],
+  "file": "atk/a052.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:Tekma_za_3._mesto_2016-17_OK_Ho%C4%8De_0-3_OK_Triglav_Kranj.webm",
+  "at": 1117.88,
+  "cue": 2.2,
+  "x": 0.74,
+  "y": 0.51,
+  "note": "白衣右端球员原位起跳，拦住后队友举手。",
+  "source": "Žan Beravs · OK Hoče 与 OK Triglav Kranj · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-a054",
+  "skills": [
+   "BLK-003"
+  ],
+  "file": "atk/a054.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:Tekma_za_3._mesto_2016-17_OK_Ho%C4%8De_0-3_OK_Triglav_Kranj.webm",
+  "at": 1155.2,
+  "cue": 2.2,
+  "x": 0.65,
+  "y": 0.51,
+  "note": "近侧白衣前排向画面右边并步形成双人拦网。",
+  "source": "Žan Beravs · OK Hoče 与 OK Triglav Kranj · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-a056",
+  "skills": [
+   "ATK-001"
+  ],
+  "file": "atk/a056.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:Tekma_za_3._mesto_2016-17_OK_Ho%C4%8De_0-3_OK_Triglav_Kranj.webm",
+  "at": 1166.0,
+  "cue": 2.2,
+  "x": 0.78,
+  "y": 0.5,
+  "note": "白衣右侧攻手向标志杆助跑，起跳后将球打向场内。",
+  "source": "Žan Beravs · OK Hoče 与 OK Triglav Kranj · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-a057",
+  "skills": [
+   "BLK-001"
+  ],
+  "file": "atk/a057.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:Tekma_za_3._mesto_2016-17_OK_Ho%C4%8De_0-3_OK_Triglav_Kranj.webm",
+  "at": 1171.64,
+  "cue": 2.2,
+  "x": 0.69,
+  "y": 0.51,
+  "note": "白衣前排右端队员原位封堵近网球，观察落地姿势。",
+  "source": "Žan Beravs · OK Hoče 与 OK Triglav Kranj · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-a058",
+  "skills": [
+   "ATK-001"
+  ],
+  "file": "atk/a058.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:Tekma_za_3._mesto_2016-17_OK_Ho%C4%8De_0-3_OK_Triglav_Kranj.webm",
+  "at": 1198.88,
+  "cue": 2.2,
+  "x": 0.14,
+  "y": 0.51,
+  "note": "白衣左翼迎球起跳，观察出手点相对网带的位置。",
+  "source": "Žan Beravs · OK Hoče 与 OK Triglav Kranj · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-a062",
+  "skills": [
+   "BLK-003"
+  ],
+  "file": "atk/a062.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:Tekma_za_3._mesto_2016-17_OK_Ho%C4%8De_0-3_OK_Triglav_Kranj.webm",
+  "at": 1259.4,
+  "cue": 2.2,
+  "x": 0.31,
+  "y": 0.51,
+  "note": "近侧白衣三人向左端合拢，看中间队员移动到位。",
+  "source": "Žan Beravs · OK Hoče 与 OK Triglav Kranj · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-a065",
+  "skills": [
+   "ATK-001"
+  ],
+  "file": "atk/a065.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:Tekma_za_3._mesto_2016-17_OK_Ho%C4%8De_0-3_OK_Triglav_Kranj.webm",
+  "at": 1288.64,
+  "cue": 2.2,
+  "x": 0.18,
+  "y": 0.51,
+  "note": "近侧白衣左翼跑到网边起跳，观察越过两人拦网的手臂位置。",
+  "source": "Žan Beravs · OK Hoče 与 OK Triglav Kranj · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-a067",
+  "skills": [
+   "BLK-003"
+  ],
+  "file": "atk/a067.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:Tekma_za_3._mesto_2016-17_OK_Ho%C4%8De_0-3_OK_Triglav_Kranj.webm",
+  "at": 1315.6,
+  "cue": 2.2,
+  "x": 0.62,
+  "y": 0.5,
+  "note": "白衣中间队员移向右端合拢，观察双臂上举时机。",
+  "source": "Žan Beravs · OK Hoče 与 OK Triglav Kranj · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-a068",
+  "skills": [
+   "ATK-001"
+  ],
+  "file": "atk/a068.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:Tekma_za_3._mesto_2016-17_OK_Ho%C4%8De_0-3_OK_Triglav_Kranj.webm",
+  "at": 1338.68,
+  "cue": 2.2,
+  "x": 0.76,
+  "y": 0.5,
+  "note": "近侧白衣右端进攻，起跳后向内侧挥臂。",
+  "source": "Žan Beravs · OK Hoče 与 OK Triglav Kranj · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-a070",
+  "skills": [
+   "ATK-001"
+  ],
+  "file": "atk/a070.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:Tekma_za_3._mesto_2016-17_OK_Ho%C4%8De_0-3_OK_Triglav_Kranj.webm",
+  "at": 1390.24,
+  "cue": 2.2,
+  "x": 0.1,
+  "y": 0.5,
+  "note": "白衣靠左标志杆起跳进攻，关注人球前后距离。",
+  "source": "Žan Beravs · OK Hoče 与 OK Triglav Kranj · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-a071",
+  "skills": [
+   "BLK-003"
+  ],
+  "file": "atk/a071.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:Tekma_za_3._mesto_2016-17_OK_Ho%C4%8De_0-3_OK_Triglav_Kranj.webm",
+  "at": 1393.88,
+  "cue": 2.2,
+  "x": 0.64,
+  "y": 0.5,
+  "note": "白衣中间队员向右端边拦靠拢，形成两人封网。",
+  "source": "Žan Beravs · OK Hoče 与 OK Triglav Kranj · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-a072",
+  "skills": [
+   "ATK-001"
+  ],
+  "file": "atk/a072.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:Tekma_za_3._mesto_2016-17_OK_Ho%C4%8De_0-3_OK_Triglav_Kranj.webm",
+  "at": 1397.64,
+  "cue": 2.2,
+  "x": 0.17,
+  "y": 0.5,
+  "note": "白衣左侧攻手近网跳起，击球后落在场内。",
+  "source": "Žan Beravs · OK Hoče 与 OK Triglav Kranj · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-a076",
+  "skills": [
+   "ATK-001"
+  ],
+  "file": "atk/a076.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:Tekma_za_3._mesto_2016-17_OK_Ho%C4%8De_0-3_OK_Triglav_Kranj.webm",
+  "at": 1471.88,
+  "cue": 2.2,
+  "x": 0.29,
+  "y": 0.51,
+  "note": "白衣左侧攻手切向中间扣球，留意最后一步制动。",
+  "source": "Žan Beravs · OK Hoče 与 OK Triglav Kranj · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-a078",
+  "skills": [
+   "BLK-003"
+  ],
+  "file": "atk/a078.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:Tekma_za_3._mesto_2016-17_OK_Ho%C4%8De_0-3_OK_Triglav_Kranj.webm",
+  "at": 1497.96,
+  "cue": 2.2,
+  "x": 0.28,
+  "y": 0.5,
+  "note": "白衣前排朝左移动，三人起跳，重点看靠中间一人。",
+  "source": "Žan Beravs · OK Hoče 与 OK Triglav Kranj · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-a080",
+  "skills": [
+   "ATK-001"
+  ],
+  "file": "atk/a080.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:Tekma_za_3._mesto_2016-17_OK_Ho%C4%8De_0-3_OK_Triglav_Kranj.webm",
+  "at": 1544.44,
+  "cue": 2.2,
+  "x": 0.21,
+  "y": 0.51,
+  "note": "靠左白衣助跑起跳，观察挥臂与红衣拦网相对高度。",
+  "source": "Žan Beravs · OK Hoče 与 OK Triglav Kranj · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-a084",
+  "skills": [
+   "BLK-001"
+  ],
+  "file": "atk/a084.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:Tekma_za_3._mesto_2016-17_OK_Ho%C4%8De_0-3_OK_Triglav_Kranj.webm",
+  "at": 1591.28,
+  "cue": 2.2,
+  "x": 0.7,
+  "y": 0.5,
+  "note": "白衣右端球员在边线内起跳拦网，注意向内侧调整手掌。",
+  "source": "Žan Beravs · OK Hoče 与 OK Triglav Kranj · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-a088",
+  "skills": [
+   "BLK-003"
+  ],
+  "file": "atk/a088.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:Tekma_za_3._mesto_2016-17_OK_Ho%C4%8De_0-3_OK_Triglav_Kranj.webm",
+  "at": 1656.48,
+  "cue": 2.2,
+  "x": 0.64,
+  "y": 0.5,
+  "note": "近侧白衣向右端靠拢，先移动再起跳，注意与队友手间距。",
+  "source": "Žan Beravs · OK Hoče 与 OK Triglav Kranj · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-a090",
+  "skills": [
+   "BLK-001"
+  ],
+  "file": "atk/a090.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:Tekma_za_3._mesto_2016-17_OK_Ho%C4%8De_0-3_OK_Triglav_Kranj.webm",
+  "at": 1704.44,
+  "cue": 2.2,
+  "x": 0.25,
+  "y": 0.51,
+  "note": "白衣左端单人原地起跳，观察双臂和红衣攻手的高度差。",
+  "source": "Žan Beravs · OK Hoče 与 OK Triglav Kranj · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-a093",
+  "skills": [
+   "ATK-001"
+  ],
+  "file": "atk/a093.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:Tekma_za_3._mesto_2016-17_OK_Ho%C4%8De_0-3_OK_Triglav_Kranj.webm",
+  "at": 1774.32,
+  "cue": 2.2,
+  "x": 0.51,
+  "y": 0.5,
+  "note": "白衣中间进攻球员腾空挥臂，注意落地时髋膝缓冲。",
+  "source": "Žan Beravs · OK Hoče 与 OK Triglav Kranj · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-a097",
+  "skills": [
+   "ATK-001"
+  ],
+  "file": "atk/a097.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:Tekma_za_3._mesto_2016-17_OK_Ho%C4%8De_0-3_OK_Triglav_Kranj.webm",
+  "at": 1832.96,
+  "cue": 2.2,
+  "x": 0.14,
+  "y": 0.51,
+  "note": "白衣从场地左外侧上步扣球，观察击球后的惯性。",
+  "source": "Žan Beravs · OK Hoče 与 OK Triglav Kranj · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-a100",
+  "skills": [
+   "BLK-003"
+  ],
+  "file": "atk/a100.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:Tekma_za_3._mesto_2016-17_OK_Ho%C4%8De_0-3_OK_Triglav_Kranj.webm",
+  "at": 1889.04,
+  "cue": 2.2,
+  "x": 0.64,
+  "y": 0.51,
+  "note": "白衣拦网向画面右侧贴合，观察末步起跳方向。",
+  "source": "Žan Beravs · OK Hoče 与 OK Triglav Kranj · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-a101",
+  "skills": [
+   "ATK-001"
+  ],
+  "file": "atk/a101.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:Tekma_za_3._mesto_2016-17_OK_Ho%C4%8De_0-3_OK_Triglav_Kranj.webm",
+  "at": 1894.0,
+  "cue": 2.2,
+  "x": 0.16,
+  "y": 0.5,
+  "note": "白衣左翼高点击球，观察手腕下压和落地回收。",
+  "source": "Žan Beravs · OK Hoče 与 OK Triglav Kranj · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-a103",
+  "skills": [
+   "BLK-001"
+  ],
+  "file": "atk/a103.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:Tekma_za_3._mesto_2016-17_OK_Ho%C4%8De_0-3_OK_Triglav_Kranj.webm",
+  "at": 1946.48,
+  "cue": 2.2,
+  "x": 0.18,
+  "y": 0.51,
+  "note": "白衣左端靠近标志杆原地拦网，队友随后向左追拦。",
+  "source": "Žan Beravs · OK Hoče 与 OK Triglav Kranj · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-a107",
+  "skills": [
+   "BLK-001"
+  ],
+  "file": "atk/a107.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:Tekma_za_3._mesto_2016-17_OK_Ho%C4%8De_0-3_OK_Triglav_Kranj.webm",
+  "at": 2013.92,
+  "cue": 2.2,
+  "x": 0.68,
+  "y": 0.51,
+  "note": "近侧白衣右端球员正面起跳，关注形成双人拦网的先后。",
+  "source": "Žan Beravs · OK Hoče 与 OK Triglav Kranj · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-a109",
+  "skills": [
+   "BLK-001"
+  ],
+  "file": "atk/a109.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:Tekma_za_3._mesto_2016-17_OK_Ho%C4%8De_0-3_OK_Triglav_Kranj.webm",
+  "at": 2107.92,
+  "cue": 2.2,
+  "x": 0.2,
+  "y": 0.5,
+  "note": "白衣在左侧单人拦网，观察双手伸向球路和落地。",
+  "source": "Žan Beravs · OK Hoče 与 OK Triglav Kranj · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-a110",
+  "skills": [
+   "ATK-001"
+  ],
+  "file": "atk/a110.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:Tekma_za_3._mesto_2016-17_OK_Ho%C4%8De_0-3_OK_Triglav_Kranj.webm",
+  "at": 2131.52,
+  "cue": 2.2,
+  "x": 0.14,
+  "y": 0.51,
+  "note": "近侧白衣从左端助跑起跳挥臂，注意身体前倾。",
+  "source": "Žan Beravs · OK Hoče 与 OK Triglav Kranj · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-a117",
+  "skills": [
+   "BLK-003"
+  ],
+  "file": "atk/a117.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:Tekma_za_3._mesto_2016-17_OK_Ho%C4%8De_0-3_OK_Triglav_Kranj.webm",
+  "at": 2333.28,
+  "cue": 2.2,
+  "x": 0.28,
+  "y": 0.51,
+  "note": "红衣中间人助跑封左侧，与同伴形成短距离移动后双人拦网。",
+  "source": "Žan Beravs · OK Hoče 与 OK Triglav Kranj · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-k001",
+  "skills": [
+   "BLK-001"
+  ],
+  "file": "atk/k001.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 732.8333,
+  "cue": 2.2,
+  "x": 0.41,
+  "y": 0.45,
+  "note": "网左白衣在裁判一侧拦蓝衣近体进攻，留意双手伸出的瞬间。",
+  "source": "KUSF SPORT · 2017 韩国大学排球联赛庆南科大与仁荷大学 · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-k003",
+  "skills": [
+   "ATK-001"
+  ],
+  "file": "atk/k003.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 755.1,
+  "cue": 2.2,
+  "x": 0.3,
+  "y": 0.36,
+  "note": "白衣远端从左侧起跳扣球，观察蓝衣双人拦网前的出手高度。",
+  "source": "KUSF SPORT · 2017 韩国大学排球联赛庆南科大与仁荷大学 · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-k006",
+  "skills": [
+   "ATK-003"
+  ],
+  "file": "atk/k006.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 797.0333,
+  "cue": 2.167,
+  "x": 0.15,
+  "y": 0.53,
+  "note": "左侧白衣从接近三米线的远网位置跳起，判读起跳脚与线的关系。",
+  "source": "KUSF SPORT · 2017 韩国大学排球联赛庆南科大与仁荷大学 · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-k007",
+  "skills": [
+   "ATK-003"
+  ],
+  "file": "atk/k007.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 801.1333,
+  "cue": 2.2,
+  "x": 0.69,
+  "y": 0.46,
+  "note": "右侧远端蓝衣由三米线外起跳，身体向网内飘移后落地。",
+  "source": "KUSF SPORT · 2017 韩国大学排球联赛庆南科大与仁荷大学 · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-k010",
+  "skills": [
+   "BLK-001"
+  ],
+  "file": "atk/k010.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 822.1333,
+  "cue": 2.2,
+  "x": 0.44,
+  "y": 0.45,
+  "note": "白衣中间拦网人迎着蓝衣近体进攻起跳，观察双手过网时点。",
+  "source": "KUSF SPORT · 2017 韩国大学排球联赛庆南科大与仁荷大学 · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-k012",
+  "skills": [
+   "ATK-007"
+  ],
+  "file": "atk/k012.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 845.4,
+  "cue": 2.2,
+  "x": 0.38,
+  "y": 0.54,
+  "note": "左侧近镜头白衣进攻，重点看球沿近侧通道飞向蓝衣防守。",
+  "source": "KUSF SPORT · 2017 韩国大学排球联赛庆南科大与仁荷大学 · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/",
+  "uncertain": true
+ },
+ {
+  "id": "atk-k015",
+  "skills": [
+   "ATK-006"
+  ],
+  "file": "atk/k015.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 870.5333,
+  "cue": 2.067,
+  "x": 0.18,
+  "y": 0.36,
+  "note": "白衣从左场远端向右场近侧后方挥击，观察斜向落点。",
+  "source": "KUSF SPORT · 2017 韩国大学排球联赛庆南科大与仁荷大学 · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-k017",
+  "skills": [
+   "ATK-003"
+  ],
+  "file": "atk/k017.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 889.5,
+  "cue": 2.2,
+  "x": 0.61,
+  "y": 0.35,
+  "note": "右半场蓝衣从远侧后方起跳，观察起跳脚是否在三米线后。",
+  "source": "KUSF SPORT · 2017 韩国大学排球联赛庆南科大与仁荷大学 · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/",
+  "uncertain": true
+ },
+ {
+  "id": "atk-k018",
+  "skills": [
+   "ATK-007"
+  ],
+  "file": "atk/k018.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 915.9333,
+  "cue": 2.2,
+  "x": 0.32,
+  "y": 0.32,
+  "note": "白衣远端边攻击向蓝衣远侧后场，观察出手后是否沿边线飞行。",
+  "source": "KUSF SPORT · 2017 韩国大学排球联赛庆南科大与仁荷大学 · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/",
+  "uncertain": true
+ },
+ {
+  "id": "atk-k020",
+  "skills": [
+   "ATK-001",
+   "ATK-006"
+  ],
+  "file": "atk/k020.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 935.4333,
+  "cue": 2.2,
+  "x": 0.69,
+  "y": 0.56,
+  "note": "蓝衣近侧四号位助跑后跃起，击向白衣斜后场。",
+  "source": "KUSF SPORT · 2017 韩国大学排球联赛庆南科大与仁荷大学 · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-k021",
+  "skills": [
+   "BLK-001"
+  ],
+  "file": "atk/k021.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 956.3333,
+  "cue": 2.2,
+  "x": 0.54,
+  "y": 0.45,
+  "note": "网右蓝衣原位举手起跳，白衣从中路发动快攻。",
+  "source": "KUSF SPORT · 2017 韩国大学排球联赛庆南科大与仁荷大学 · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-k025",
+  "skills": [
+   "ATK-007"
+  ],
+  "file": "atk/k025.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 1018.4667,
+  "cue": 2.2,
+  "x": 0.3,
+  "y": 0.37,
+  "note": "左侧远端白衣从标志杆内侧起跳，球沿远侧边路飞向倒地防守人。",
+  "source": "KUSF SPORT · 2017 韩国大学排球联赛庆南科大与仁荷大学 · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-k028",
+  "skills": [
+   "BLK-001"
+  ],
+  "file": "atk/k028.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 1097.4,
+  "cue": 2.2,
+  "x": 0.51,
+  "y": 0.45,
+  "note": "蓝衣中间拦网人正面跟跳，观察举臂和白衣攻手出手的先后顺序。",
+  "source": "KUSF SPORT · 2017 韩国大学排球联赛庆南科大与仁荷大学 · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-k037",
+  "skills": [
+   "ATK-002",
+   "ATK-004"
+  ],
+  "file": "atk/k037.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 1273.0333,
+  "cue": 2.2,
+  "x": 0.5,
+  "y": 0.43,
+  "note": "右场蓝衣防起后网前仓促起跳，观察横向伸臂轻处理后的球路。",
+  "source": "KUSF SPORT · 2017 韩国大学排球联赛庆南科大与仁荷大学 · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/",
+  "uncertain": true
+ },
+ {
+  "id": "atk-k040",
+  "skills": [
+   "ATK-003"
+  ],
+  "file": "atk/k040.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 1309.8333,
+  "cue": 2.2,
+  "x": 0.63,
+  "y": 0.4,
+  "note": "蓝衣右后侧助跑后扣向白方，确认起跳脚与三米线的相对位置。",
+  "source": "KUSF SPORT · 2017 韩国大学排球联赛庆南科大与仁荷大学 · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/",
+  "uncertain": true
+ },
+ {
+  "id": "atk-k043",
+  "skills": [
+   "ATK-007"
+  ],
+  "file": "atk/k043.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 1331.0333,
+  "cue": 2.2,
+  "x": 0.28,
+  "y": 0.37,
+  "note": "左场白衣远端边路进攻，右场蓝衣在同侧后方防起。",
+  "source": "KUSF SPORT · 2017 韩国大学排球联赛庆南科大与仁荷大学 · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-k044",
+  "skills": [
+   "BLK-001"
+  ],
+  "file": "atk/k044.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 1353.0667,
+  "cue": 2.2,
+  "x": 0.38,
+  "y": 0.43,
+  "note": "白衣中路原地封堵近网球，注意最高点与球的高度。",
+  "source": "KUSF SPORT · 2017 韩国大学排球联赛庆南科大与仁荷大学 · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-k050",
+  "skills": [
+   "ATK-007"
+  ],
+  "file": "atk/k050.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 1483.7667,
+  "cue": 2.2,
+  "x": 0.31,
+  "y": 0.35,
+  "note": "远侧白衣左翼沿远端边路挥击，球到蓝衣同侧防区。",
+  "source": "KUSF SPORT · 2017 韩国大学排球联赛庆南科大与仁荷大学 · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-k052",
+  "skills": [
+   "ATK-003"
+  ],
+  "file": "atk/k052.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 1548.4667,
+  "cue": 2.2,
+  "x": 0.62,
+  "y": 0.36,
+  "note": "右场远端蓝衣从三米线后起跳，面对白衣单人拦网向前挥臂。",
+  "source": "KUSF SPORT · 2017 韩国大学排球联赛庆南科大与仁荷大学 · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-k055",
+  "skills": [
+   "BLK-001"
+  ],
+  "file": "atk/k055.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 1576.7667,
+  "cue": 2.2,
+  "x": 0.44,
+  "y": 0.42,
+  "note": "白衣靠中间迎蓝衣快攻，比较双方起跳先后和双臂手型。",
+  "source": "KUSF SPORT · 2017 韩国大学排球联赛庆南科大与仁荷大学 · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-k059",
+  "skills": [
+   "ATK-007"
+  ],
+  "file": "atk/k059.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 1637.6,
+  "cue": 2.2,
+  "x": 0.36,
+  "y": 0.35,
+  "note": "白衣远端拉开进攻，沿远侧边路打向蓝衣后场。",
+  "source": "KUSF SPORT · 2017 韩国大学排球联赛庆南科大与仁荷大学 · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-k060",
+  "skills": [
+   "ATK-007"
+  ],
+  "file": "atk/k060.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 1641.9333,
+  "cue": 2.2,
+  "x": 0.68,
+  "y": 0.52,
+  "note": "右侧蓝衣近侧起跳，观察直冲白衣近端场区的下压线路。",
+  "source": "KUSF SPORT · 2017 韩国大学排球联赛庆南科大与仁荷大学 · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/",
+  "uncertain": true
+ },
+ {
+  "id": "atk-k069",
+  "skills": [
+   "ATK-006"
+  ],
+  "file": "atk/k069.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 2023.5,
+  "cue": 2.2,
+  "x": 0.35,
+  "y": 0.54,
+  "note": "左场蓝衣从近侧助跑，右方后排防守人朝斜向球路跪地。",
+  "source": "KUSF SPORT · 2017 韩国大学排球联赛庆南科大与仁荷大学 · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/",
+  "uncertain": true
+ },
+ {
+  "id": "atk-k072",
+  "skills": [
+   "ATK-005"
+  ],
+  "file": "atk/k072.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 2044.0667,
+  "cue": 2.133,
+  "x": 0.35,
+  "y": 0.35,
+  "note": "蓝衣在远端标志杆内侧扣球，观察白衣中路内侧救球点。",
+  "source": "KUSF SPORT · 2017 韩国大学排球联赛庆南科大与仁荷大学 · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/",
+  "uncertain": true
+ },
+ {
+  "id": "atk-k077",
+  "skills": [
+   "ATK-002"
+  ],
+  "file": "atk/k077.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 2108.3333,
+  "cue": 2.2,
+  "x": 0.67,
+  "y": 0.56,
+  "note": "白衣近端斜伸手臂迎球，留意离网较远时怎样找击球点。",
+  "source": "KUSF SPORT · 2017 韩国大学排球联赛庆南科大与仁荷大学 · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/",
+  "uncertain": true
+ },
+ {
+  "id": "atk-k080",
+  "skills": [
+   "ATK-001"
+  ],
+  "file": "atk/k080.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 2177.0333,
+  "cue": 2.2,
+  "x": 0.71,
+  "y": 0.52,
+  "note": "右场白衣从近端起跳，观察大幅拉臂及背弓到挥臂的衔接。",
+  "source": "KUSF SPORT · 2017 韩国大学排球联赛庆南科大与仁荷大学 · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-k087",
+  "skills": [
+   "ATK-003",
+   "ATK-006"
+  ],
+  "file": "atk/k087.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 2269.6333,
+  "cue": 2.2,
+  "x": 0.72,
+  "y": 0.41,
+  "note": "右场白衣从三米线外起跳向前飞，扣向蓝衣近侧斜后方。",
+  "source": "KUSF SPORT · 2017 韩国大学排球联赛庆南科大与仁荷大学 · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-k090",
+  "skills": [
+   "ATK-007"
+  ],
+  "file": "atk/k090.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 2347.1333,
+  "cue": 2.2,
+  "x": 0.25,
+  "y": 0.35,
+  "note": "左场蓝衣沿远侧边线进攻，观察白衣后排防起的位置。",
+  "source": "KUSF SPORT · 2017 韩国大学排球联赛庆南科大与仁荷大学 · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-k092",
+  "skills": [
+   "ATK-006"
+  ],
+  "file": "atk/k092.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 2354.0,
+  "cue": 2.2,
+  "x": 0.38,
+  "y": 0.35,
+  "note": "左场远端蓝衣边攻击入，右侧中后场两名防守人向内侧移动。",
+  "source": "KUSF SPORT · 2017 韩国大学排球联赛庆南科大与仁荷大学 · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/",
+  "uncertain": true
+ },
+ {
+  "id": "atk-k093",
+  "skills": [
+   "ATK-002",
+   "ATK-004"
+  ],
+  "file": "atk/k093.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 2358.3,
+  "cue": 2.2,
+  "x": 0.65,
+  "y": 0.52,
+  "note": "白衣近端在离网处伸手处理来球，观察长时间弧线如何越过拦网。",
+  "source": "KUSF SPORT · 2017 韩国大学排球联赛庆南科大与仁荷大学 · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/",
+  "uncertain": true
+ },
+ {
+  "id": "atk-k095",
+  "skills": [
+   "ATK-002"
+  ],
+  "file": "atk/k095.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 2390.4333,
+  "cue": 2.033,
+  "x": 0.82,
+  "y": 0.45,
+  "note": "白衣后仰伸臂将离网球击向蓝衣双拦，注意触拦后的反弹。",
+  "source": "KUSF SPORT · 2017 韩国大学排球联赛庆南科大与仁荷大学 · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/",
+  "uncertain": true
+ },
+ {
+  "id": "atk-k097",
+  "skills": [
+   "ATK-001"
+  ],
+  "file": "atk/k097.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 2413.9,
+  "cue": 2.167,
+  "x": 0.64,
+  "y": 0.56,
+  "note": "白衣从右场近侧冲向网边，出手后深度屈髋落地。",
+  "source": "KUSF SPORT · 2017 韩国大学排球联赛庆南科大与仁荷大学 · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-k099",
+  "skills": [
+   "ATK-006"
+  ],
+  "file": "atk/k099.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 2473.6333,
+  "cue": 2.2,
+  "x": 0.7,
+  "y": 0.34,
+  "note": "白衣远端迎球进攻，左场蓝衣在靠近镜头一侧伸手接球。",
+  "source": "KUSF SPORT · 2017 韩国大学排球联赛庆南科大与仁荷大学 · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-k101",
+  "skills": [
+   "ATK-002"
+  ],
+  "file": "atk/k101.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 2481.0333,
+  "cue": 2.2,
+  "x": 0.69,
+  "y": 0.55,
+  "note": "白衣近端脚下后退，身体后仰够到来球，观察如何把球回到对方场内。",
+  "source": "KUSF SPORT · 2017 韩国大学排球联赛庆南科大与仁荷大学 · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-k102",
+  "skills": [
+   "ATK-006"
+  ],
+  "file": "atk/k102.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 2484.7667,
+  "cue": 2.233,
+  "x": 0.27,
+  "y": 0.52,
+  "note": "左侧蓝衣在近端跃起，观察斜向远侧防守人的击球方向。",
+  "source": "KUSF SPORT · 2017 韩国大学排球联赛庆南科大与仁荷大学 · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/",
+  "uncertain": true
+ },
+ {
+  "id": "atk-k110",
+  "skills": [
+   "ATK-004"
+  ],
+  "file": "atk/k110.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 2580.1667,
+  "cue": 2.2,
+  "x": 0.75,
+  "y": 0.53,
+  "note": "白衣近端略收臂，越过蓝衣拦网落向中前场，后排向前扑救。",
+  "source": "KUSF SPORT · 2017 韩国大学排球联赛庆南科大与仁荷大学 · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-k114",
+  "skills": [
+   "ATK-006"
+  ],
+  "file": "atk/k114.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 2669.0667,
+  "cue": 2.2,
+  "x": 0.65,
+  "y": 0.53,
+  "note": "右场白衣近端进攻，观察左场远侧蓝衣防守人是否触及来球。",
+  "source": "KUSF SPORT · 2017 韩国大学排球联赛庆南科大与仁荷大学 · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/",
+  "uncertain": true
+ },
+ {
+  "id": "atk-k115",
+  "skills": [
+   "ATK-004"
+  ],
+  "file": "atk/k115.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 2672.1667,
+  "cue": 2.2,
+  "x": 0.57,
+  "y": 0.42,
+  "note": "白衣网前两人同时跳起，球从指尖越过对方前排，留意蓝衣向前扑救。",
+  "source": "KUSF SPORT · 2017 韩国大学排球联赛庆南科大与仁荷大学 · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/",
+  "uncertain": true
+ },
+ {
+  "id": "atk-k117",
+  "skills": [
+   "ATK-002",
+   "ATK-004"
+  ],
+  "file": "atk/k117.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 2678.8667,
+  "cue": 2.2,
+  "x": 0.71,
+  "y": 0.5,
+  "note": "右场白衣攻手后仰伸臂，球缓慢越过蓝衣双拦后落在网前。",
+  "source": "KUSF SPORT · 2017 韩国大学排球联赛庆南科大与仁荷大学 · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/",
+  "uncertain": true
+ },
+ {
+  "id": "atk-k119",
+  "skills": [
+   "ATK-006"
+  ],
+  "file": "atk/k119.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 2703.2,
+  "cue": 2.1,
+  "x": 0.33,
+  "y": 0.33,
+  "note": "蓝衣远端进攻，右场白衣近端后排下蹲伸手防守。",
+  "source": "KUSF SPORT · 2017 韩国大学排球联赛庆南科大与仁荷大学 · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-k121",
+  "skills": [
+   "ATK-006"
+  ],
+  "file": "atk/k121.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 2725.3667,
+  "cue": 2.2,
+  "x": 0.6,
+  "y": 0.36,
+  "note": "右侧白衣远端进攻，观察左侧近端防守人向边线飞扑。",
+  "source": "KUSF SPORT · 2017 韩国大学排球联赛庆南科大与仁荷大学 · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/",
+  "uncertain": true
+ },
+ {
+  "id": "atk-k128",
+  "skills": [
+   "ATK-002",
+   "ATK-004"
+  ],
+  "file": "atk/k128.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 2848.6333,
+  "cue": 2.2,
+  "x": 0.62,
+  "y": 0.55,
+  "note": "白衣近端追到离网球伸臂，观察球越过拦网后落到中前场。",
+  "source": "KUSF SPORT · 2017 韩国大学排球联赛庆南科大与仁荷大学 · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/",
+  "uncertain": true
+ },
+ {
+  "id": "atk-k130",
+  "skills": [
+   "ATK-006"
+  ],
+  "file": "atk/k130.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 2898.7333,
+  "cue": 2.2,
+  "x": 0.1,
+  "y": 0.54,
+  "note": "近端蓝衣从镜头左缘切入起跳，挥臂朝右场远端下压。",
+  "source": "KUSF SPORT · 2017 韩国大学排球联赛庆南科大与仁荷大学 · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/",
+  "uncertain": true
+ },
+ {
+  "id": "atk-k132",
+  "skills": [
+   "ATK-007"
+  ],
+  "file": "atk/k132.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 2936.5,
+  "cue": 2.133,
+  "x": 0.63,
+  "y": 0.34,
+  "note": "白衣远侧边攻面对双人拦网，观察球向左场远端飞去的方向。",
+  "source": "KUSF SPORT · 2017 韩国大学排球联赛庆南科大与仁荷大学 · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/",
+  "uncertain": true
+ },
+ {
+  "id": "atk-k137",
+  "skills": [
+   "ATK-006"
+  ],
+  "file": "atk/k137.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 3027.4,
+  "cue": 2.2,
+  "x": 0.66,
+  "y": 0.46,
+  "note": "右场白衣近侧腾空后转体，球飞向左场斜后方，蓝衣倒地防守。",
+  "source": "KUSF SPORT · 2017 韩国大学排球联赛庆南科大与仁荷大学 · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/",
+  "uncertain": true
+ },
+ {
+  "id": "atk-k139",
+  "skills": [
+   "ATK-002"
+  ],
+  "file": "atk/k139.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 3050.5,
+  "cue": 2.2,
+  "x": 0.74,
+  "y": 0.55,
+  "note": "右场白衣在队友倒地救球后临时起跳，观察后仰时如何减力回球。",
+  "source": "KUSF SPORT · 2017 韩国大学排球联赛庆南科大与仁荷大学 · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-k151",
+  "skills": [
+   "ATK-003",
+   "ATK-007"
+  ],
+  "file": "atk/k151.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 3370.6,
+  "cue": 2.067,
+  "x": 0.69,
+  "y": 0.35,
+  "note": "蓝衣从远端三米线后向前飞，沿同侧边线扣向左后区。",
+  "source": "KUSF SPORT · 2017 韩国大学排球联赛庆南科大与仁荷大学 · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-k155",
+  "skills": [
+   "ATK-003"
+  ],
+  "file": "atk/k155.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 3431.2,
+  "cue": 2.2,
+  "x": 0.65,
+  "y": 0.35,
+  "note": "右场蓝衣从远端三米线附近起跳，观察脚与线的关系。",
+  "source": "KUSF SPORT · 2017 韩国大学排球联赛庆南科大与仁荷大学 · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/",
+  "uncertain": true
+ },
+ {
+  "id": "atk-k159",
+  "skills": [
+   "ATK-006"
+  ],
+  "file": "atk/k159.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 3529.2333,
+  "cue": 2.133,
+  "x": 0.25,
+  "y": 0.36,
+  "note": "白衣远端边攻对角进攻，球飞到近侧蓝衣场区，白衣自由人倒地。",
+  "source": "KUSF SPORT · 2017 韩国大学排球联赛庆南科大与仁荷大学 · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-k164",
+  "skills": [
+   "ATK-003"
+  ],
+  "file": "atk/k164.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 3605.1333,
+  "cue": 2.2,
+  "x": 0.69,
+  "y": 0.35,
+  "note": "右场蓝衣远端由三米线附近向网前腾跃，观察起跳地点。",
+  "source": "KUSF SPORT · 2017 韩国大学排球联赛庆南科大与仁荷大学 · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/",
+  "uncertain": true
+ },
+ {
+  "id": "atk-k173",
+  "skills": [
+   "ATK-003",
+   "ATK-007"
+  ],
+  "file": "atk/k173.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 3763.6333,
+  "cue": 2.2,
+  "x": 0.68,
+  "y": 0.35,
+  "note": "蓝衣远端从三米线外起跳，直线挥臂，白衣后排在同侧迎球。",
+  "source": "KUSF SPORT · 2017 韩国大学排球联赛庆南科大与仁荷大学 · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-k175",
+  "skills": [
+   "ATK-002",
+   "ATK-003"
+  ],
+  "file": "atk/k175.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 3791.9667,
+  "cue": 2.2,
+  "x": 0.77,
+  "y": 0.46,
+  "note": "蓝衣中后场队员远离网口跳起，以较短挥臂将救回的球送过网。",
+  "source": "KUSF SPORT · 2017 韩国大学排球联赛庆南科大与仁荷大学 · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-k178",
+  "skills": [
+   "ATK-007"
+  ],
+  "file": "atk/k178.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 3835.7333,
+  "cue": 2.2,
+  "x": 0.33,
+  "y": 0.36,
+  "note": "白衣远端扣向蓝衣远侧后场，观察拦网后是否发生折射。",
+  "source": "KUSF SPORT · 2017 韩国大学排球联赛庆南科大与仁荷大学 · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/",
+  "uncertain": true
+ },
+ {
+  "id": "atk-k184",
+  "skills": [
+   "ATK-006"
+  ],
+  "file": "atk/k184.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 3921.1667,
+  "cue": 2.2,
+  "x": 0.41,
+  "y": 0.36,
+  "note": "白衣由远侧接近标志杆处扣过网，蓝衣近侧后排横向移步防守。",
+  "source": "KUSF SPORT · 2017 韩国大学排球联赛庆南科大与仁荷大学 · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/",
+  "uncertain": true
+ },
+ {
+  "id": "atk-k185",
+  "skills": [
+   "ATK-003"
+  ],
+  "file": "atk/k185.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 3950.9,
+  "cue": 2.2,
+  "x": 0.69,
+  "y": 0.36,
+  "note": "蓝衣攻手从远侧三米线后大步跳入场内，白衣双人迎拦。",
+  "source": "KUSF SPORT · 2017 韩国大学排球联赛庆南科大与仁荷大学 · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-k187",
+  "skills": [
+   "ATK-003"
+  ],
+  "file": "atk/k187.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 3976.5333,
+  "cue": 2.2,
+  "x": 0.63,
+  "y": 0.36,
+  "note": "蓝衣在右侧远端上步腾空，比较起跳位置与三米线。",
+  "source": "KUSF SPORT · 2017 韩国大学排球联赛庆南科大与仁荷大学 · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/",
+  "uncertain": true
+ },
+ {
+  "id": "atk-k189",
+  "skills": [
+   "ATK-002"
+  ],
+  "file": "atk/k189.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 4000.2333,
+  "cue": 2.2,
+  "x": 0.23,
+  "y": 0.68,
+  "note": "白衣近端追到边线，以双手上手将球高送过网，观察受限时的过渡。",
+  "source": "KUSF SPORT · 2017 韩国大学排球联赛庆南科大与仁荷大学 · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-k193",
+  "skills": [
+   "ATK-007"
+  ],
+  "file": "atk/k193.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 4016.1667,
+  "cue": 2.2,
+  "x": 0.36,
+  "y": 0.36,
+  "note": "左场远端白衣起跳，蓝衣沿远端边线后撤追球，核对是否触拦偏转。",
+  "source": "KUSF SPORT · 2017 韩国大学排球联赛庆南科大与仁荷大学 · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/",
+  "uncertain": true
+ },
+ {
+  "id": "atk-k197",
+  "skills": [
+   "ATK-002",
+   "ATK-004"
+  ],
+  "file": "atk/k197.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 4048.9,
+  "cue": 2.2,
+  "x": 0.35,
+  "y": 0.36,
+  "note": "白衣远侧攻手由较远处跃起，留意救球后的减力回球和弧度。",
+  "source": "KUSF SPORT · 2017 韩国大学排球联赛庆南科大与仁荷大学 · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/",
+  "uncertain": true
+ },
+ {
+  "id": "atk-k203",
+  "skills": [
+   "ATK-003",
+   "ATK-007"
+  ],
+  "file": "atk/k203.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 4103.8667,
+  "cue": 2.2,
+  "x": 0.66,
+  "y": 0.35,
+  "note": "蓝衣远侧在三米线外起跳，迎击远端边路球，白衣在同侧下蹲接球。",
+  "source": "KUSF SPORT · 2017 韩国大学排球联赛庆南科大与仁荷大学 · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-k205",
+  "skills": [
+   "ATK-003",
+   "ATK-006"
+  ],
+  "file": "atk/k205.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 4151.9667,
+  "cue": 2.2,
+  "x": 0.69,
+  "y": 0.34,
+  "note": "蓝衣远端从后场跳入三米线内，左侧近端白衣倒地防起斜线。",
+  "source": "KUSF SPORT · 2017 韩国大学排球联赛庆南科大与仁荷大学 · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/"
+ },
+ {
+  "id": "atk-k210",
+  "skills": [
+   "ATK-004"
+  ],
+  "file": "atk/k210.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 4269.4,
+  "cue": 2.2,
+  "x": 0.66,
+  "y": 0.51,
+  "note": "蓝衣近端收手伸向前方，球速明显放缓，观察网口触拦。",
+  "source": "KUSF SPORT · 2017 韩国大学排球联赛庆南科大与仁荷大学 · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/",
+  "uncertain": true
+ },
+ {
+  "id": "atk-k212",
+  "skills": [
+   "ATK-007"
+  ],
+  "file": "atk/k212.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 4295.9333,
+  "cue": 2.2,
+  "x": 0.24,
+  "y": 0.34,
+  "note": "白衣由远端跳起，球从远侧拦网人上方飞向蓝衣后排。",
+  "source": "KUSF SPORT · 2017 韩国大学排球联赛庆南科大与仁荷大学 · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/",
+  "uncertain": true
+ },
+ {
+  "id": "atk-k214",
+  "skills": [
+   "ATK-004"
+  ],
+  "file": "atk/k214.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 4317.5667,
+  "cue": 2.2,
+  "x": 0.56,
+  "y": 0.39,
+  "note": "蓝衣近网腾空伸手，留意球飞向白衣网前时是否碰到拦网。",
+  "source": "KUSF SPORT · 2017 韩国大学排球联赛庆南科大与仁荷大学 · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/",
+  "uncertain": true
+ },
+ {
+  "id": "atk-k217",
+  "skills": [
+   "ATK-007"
+  ],
+  "file": "atk/k217.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 4350.0,
+  "cue": 2.2,
+  "x": 0.58,
+  "y": 0.34,
+  "note": "右场远端蓝衣起跳，对比出手方向和拦网后偏折方向。",
+  "source": "KUSF SPORT · 2017 韩国大学排球联赛庆南科大与仁荷大学 · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/",
+  "uncertain": true
+ },
+ {
+  "id": "atk-k224",
+  "skills": [
+   "ATK-002"
+  ],
+  "file": "atk/k224.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 4434.6,
+  "cue": 2.2,
+  "x": 0.28,
+  "y": 0.51,
+  "note": "白衣在自由人扑救后追至近网，伸手调整把球送过网。",
+  "source": "KUSF SPORT · 2017 韩国大学排球联赛庆南科大与仁荷大学 · CC BY 3.0（静音截取） · https://creativecommons.org/licenses/by/3.0/",
+  "uncertain": true
+ },
+ {
+  "id": "atk-wA0",
+  "file": "",
+  "url": "https://www.youtube.com/watch?v=N_LL17LNZEA",
+  "at": null,
+  "skills": [
+   "ATK-002"
+  ],
+  "note": "失配时攻手如何后撤并重新找球｜Keys to hitting out of system",
+  "source": "The Art of Coaching Volleyball · YouTube · 按标题与简介筛选，仅链接，许可未核实",
+  "uncertain": true
+ },
+ {
+  "id": "atk-wA2",
+  "file": "",
+  "url": "https://www.youtube.com/watch?v=TfE1R8tgaeY",
+  "at": null,
+  "skills": [
+   "ATK-002"
+  ],
+  "note": "二传不到位时如何调整击球点｜Keys to HITTING Awesome! (with bad sets)",
+  "source": "YouTube · 按标题与简介筛选，仅链接，许可未核实",
+  "uncertain": true
+ },
+ {
+  "id": "atk-wA10",
+  "file": "",
+  "url": "https://www.youtube.com/watch?v=6ZvfAOUAIOU",
+  "at": null,
+  "skills": [
+   "ATK-002"
+  ],
+  "note": "左侧攻手如何处理偏到身后的传球｜[Volleyball] How to Hit a Set Coming from Behind You!! (Left-Side Hitter Ver.)",
+  "source": "YouTube · 按标题与简介筛选，仅链接，许可未核实",
+  "uncertain": true
+ },
+ {
+  "id": "atk-wA3",
+  "file": "",
+  "url": "https://www.youtube.com/watch?v=jgP2mXLqODc",
+  "at": null,
+  "skills": [
+   "ATK-002"
+  ],
+  "note": "坏球下通过脚步重新靠近来球｜Bad Set? How Hitters Still Score (Footwork Fix!)",
+  "source": "YouTube · 按标题与简介筛选，仅链接，许可未核实",
+  "uncertain": true
+ },
+ {
+  "id": "atk-wA6",
+  "file": "",
+  "url": "https://www.youtube.com/watch?v=h9bWTlFgarQ",
+  "at": null,
+  "skills": [
+   "ATK-002"
+  ],
+  "note": "离网太远时的进攻选择｜BEST ADVICE 💥 How to ATTACK Ball Far Away from the Net",
+  "source": "YouTube · 按标题与简介筛选，仅链接，许可未核实",
+  "uncertain": true
+ },
+ {
+  "id": "atk-wA19",
+  "file": "",
+  "url": "https://www.youtube.com/watch?v=BWvieri9g8M",
+  "at": null,
+  "skills": [
+   "ATK-002"
+  ],
+  "note": "坏球时的临场处理｜AVCA Video Tip of the Week: What Hitters Can Do With Bad Sets -- Using Their Tool Box",
+  "source": "YouTube · 按标题与简介筛选，仅链接，许可未核实",
+  "uncertain": true
+ },
+ {
+  "id": "atk-wA22",
+  "file": "",
+  "url": "https://www.youtube.com/watch?v=UVaZJm7w4_4",
+  "at": null,
+  "skills": [
+   "ATK-002"
+  ],
+  "note": "调整攻里如何保球和选择线路｜Volleyball OUT OF SYSTEM ATTACKING | Strategic Tools to Optimize Your Game Play with Karch Kiraly",
+  "source": "YouTube · 按标题与简介筛选，仅链接，许可未核实",
+  "uncertain": true
+ },
+ {
+  "id": "atk-wA23",
+  "file": "",
+  "url": "https://www.youtube.com/watch?v=pcBsnt0SPnY",
+  "at": null,
+  "skills": [
+   "ATK-002"
+  ],
+  "note": "救起后重新组织的进攻｜Out Of System Attack | Volleyball Practice",
+  "source": "YouTube · 按标题与简介筛选，仅链接，许可未核实",
+  "uncertain": true
+ },
+ {
+  "id": "atk-wB16",
+  "file": "",
+  "url": "https://www.youtube.com/watch?v=u3BtlUwc_oM",
+  "at": null,
+  "skills": [
+   "ATK-003"
+  ],
+  "note": "美国排协分通道后排起跳练习｜USAV Drill Video Back Row Hitting: A, Pipe, D",
+  "source": "USA Volleyball · YouTube · 按标题与简介筛选，仅链接，许可未核实",
+  "uncertain": true
+ },
+ {
+  "id": "atk-wB6",
+  "file": "",
+  "url": "https://www.youtube.com/watch?v=LVoPx5rWpaM",
+  "at": null,
+  "skills": [
+   "ATK-003"
+  ],
+  "note": "一号位后排的起跳点｜D BALL BACK ROW HITTING | Volleyball Tutorial",
+  "source": "YouTube · 按标题与简介筛选，仅链接，许可未核实",
+  "uncertain": true
+ },
+ {
+  "id": "atk-wB5",
+  "file": "",
+  "url": "https://www.youtube.com/watch?v=M3bfx2au9-k",
+  "at": null,
+  "skills": [
+   "ATK-003"
+  ],
+  "note": "后三进攻集锦，核对起跳脚与三米线｜MONSTER Pipe Attacks! 💯 | Best of Volleyball World | HD",
+  "source": "Volleyball World · YouTube · 按标题与简介筛选，仅链接，许可未核实",
+  "uncertain": true
+ },
+ {
+  "id": "atk-wB11",
+  "file": "",
+  "url": "https://www.youtube.com/watch?v=pK3ahfh2XdA",
+  "at": null,
+  "skills": [
+   "ATK-003"
+  ],
+  "note": "石川祐希对巴西的后攻｜【石川祐希】リベロを吹っ飛ばす強烈バックアタック // 解説 福澤達哉【世界バレー 2022】第2戦 日本 vs ブラジル",
+  "source": "YouTube · 按标题与简介筛选，仅链接，许可未核实",
+  "uncertain": true
+ },
+ {
+  "id": "atk-wB12",
+  "file": "",
+  "url": "https://www.youtube.com/watch?v=Ne4BGY05xAs",
+  "at": null,
+  "skills": [
+   "ATK-003"
+  ],
+  "note": "后排进攻的六步练习｜後排攻擊必備觀念！6步驟輕鬆把握後排攻擊 Volleyball Back Row Spike Basic Tutorial 【攻擊篇#15】｜Ming's 排球小教室",
+  "source": "YouTube · 按标题与简介筛选，仅链接，许可未核实",
+  "uncertain": true
+ },
+ {
+  "id": "atk-wC59",
+  "file": "",
+  "url": "https://www.youtube.com/watch?v=NomRl30VgEU",
+  "at": 27,
+  "skills": [
+   "ATK-004"
+  ],
+  "note": "石川祐希第二局左翼轻吊｜【連続サービスエース】石川祐希が17得点の活躍 フルセットで勝利｜セリエA プレーオフ準々決勝第1戦 ミラノvs ピアツェンツァ 好プレー集",
+  "source": "日テレスポーツ 公式 · YouTube · 按原片章节定位，仅链接，许可未核实",
+  "uncertain": true
+ },
+ {
+  "id": "atk-wC60",
+  "file": "",
+  "url": "https://www.youtube.com/watch?v=v2IU9mBuls4",
+  "at": 101,
+  "skills": [
+   "ATK-004"
+  ],
+  "note": "石川祐希第三局右翼轻吊｜【スパイク＆ブロック攻守に活躍】石川祐希が15得点もチームは敗れ3位決定戦へ｜バレーボールセリエAプレーオフ準決勝第4戦 ミラノvsペルージャ プレー集",
+  "source": "日テレスポーツ 公式 · YouTube · 按原片章节定位，仅链接，许可未核实",
+  "uncertain": true
+ },
+ {
+  "id": "atk-wC62",
+  "file": "",
+  "url": "https://www.youtube.com/watch?v=zFY2_QusUYc",
+  "at": 70,
+  "skills": [
+   "ATK-004"
+  ],
+  "note": "高桥蓝第三局左翼变扣为吊｜【第3セットから出場】高橋藍5得点 チームの4連勝に貢献｜セリエA第21節 パドヴァvsモンツァ プレー集",
+  "source": "日テレスポーツ 公式 · YouTube · 按原片章节定位，仅链接，许可未核实",
+  "uncertain": true
+ },
+ {
+  "id": "atk-wC63",
+  "file": "",
+  "url": "https://www.youtube.com/watch?v=fOSKGpSthV0",
+  "at": 0,
+  "skills": [
+   "ATK-004"
+  ],
+  "note": "高桥蓝首局右翼轻吊｜【チーム一丸で守る】高橋藍が9得点の活躍 守備でも好プレー見せる｜バレーボールセリエAプレーオフ準決勝第1戦 モンツァvsトレンティーノ プレー集",
+  "source": "日テレスポーツ 公式 · YouTube · 按原片章节定位，仅链接，许可未核实",
+  "uncertain": true
+ },
+ {
+  "id": "atk-wC61",
+  "file": "",
+  "url": "https://www.youtube.com/watch?v=PZOecLkB0o4",
+  "at": null,
+  "skills": [
+   "ATK-004"
+  ],
+  "note": "强扣和近网轻吊的选择练习｜判断力を磨く『スパイクorフェイント』　@hapikan",
+  "source": "はるかぜハピ監チャンネル · YouTube · 按标题与简介筛选，仅链接，许可未核实",
+  "uncertain": true
+ },
+ {
+  "id": "atk-wC0",
+  "file": "",
+  "url": "https://www.youtube.com/watch?v=QflStN-Q68s",
+  "at": null,
+  "skills": [
+   "ATK-004"
+  ],
+  "note": "指尖轻吊示范｜Volleyball : How to Tip or Dink a Volleyball",
+  "source": "eHowSports · YouTube · 按标题与简介筛选，仅链接，许可未核实",
+  "uncertain": true
+ },
+ {
+  "id": "atk-wC1",
+  "file": "",
+  "url": "https://www.youtube.com/watch?v=jnEA9sV834s",
+  "at": null,
+  "skills": [
+   "ATK-004"
+  ],
+  "note": "比较轻吊与搓球的手型｜How to TIP and ROLL / CUT SHOT - How to SPIKE a Volleyball Tutorial",
+  "source": "YouTube · 按标题与简介筛选，仅链接，许可未核实",
+  "uncertain": true
+ },
+ {
+  "id": "atk-wC3",
+  "file": "",
+  "url": "https://www.youtube.com/watch?v=3aABWdWapKo",
+  "at": null,
+  "skills": [
+   "ATK-004"
+  ],
+  "note": "比较轻吊与推球出手｜バレーボール フェイントとプッシュのやり方",
+  "source": "YouTube · 按标题与简介筛选，仅链接，许可未核实",
+  "uncertain": true
+ },
+ {
+  "id": "atk-wC4",
+  "file": "",
+  "url": "https://www.youtube.com/watch?v=VESCV-9WW80",
+  "at": null,
+  "skills": [
+   "ATK-004"
+  ],
+  "note": "轻吊球时的末端控制｜How To Tip 12% Better In Volleyball",
+  "source": "YouTube · 按标题与简介筛选，仅链接，许可未核实",
+  "uncertain": true
+ },
+ {
+  "id": "atk-wC5",
+  "file": "",
+  "url": "https://www.youtube.com/watch?v=uRD-eIX8WzA",
+  "at": null,
+  "skills": [
+   "ATK-004"
+  ],
+  "note": "女排轻吊集锦，寻找攻手变速镜头｜Women's Smartest Volleyball Dinks! | Best of Volleyball World | HD",
+  "source": "Volleyball World · YouTube · 按标题与简介筛选，仅链接，许可未核实",
+  "uncertain": true
+ },
+ {
+  "id": "atk-wC8",
+  "file": "",
+  "url": "https://www.youtube.com/watch?v=FQyexQgkFx0",
+  "at": null,
+  "skills": [
+   "ATK-004"
+  ],
+  "note": "进攻中的轻吊时机｜【バレーボール】フェイント攻撃のコツ！【スパイク】",
+  "source": "S&Dバレーボール教室 · YouTube · 按标题与简介筛选，仅链接，许可未核实",
+  "uncertain": true
+ },
+ {
+  "id": "atk-wD69",
+  "file": "",
+  "url": "https://www.youtube.com/watch?v=Nl-XA7SJsgo",
+  "at": null,
+  "skills": [
+   "ATK-005"
+  ],
+  "note": "石川真佑对巴西短斜线｜【石川真佑】凄まじいコースの超インナー【バレーボールネーションズリーグ2024】第5戦 日本 vs ブラジル // 解説 迫田さおり",
+  "source": "TBS sports · YouTube · 按标题与简介筛选，仅链接，许可未核实",
+  "uncertain": true
+ },
+ {
+  "id": "atk-wD70",
+  "file": "",
+  "url": "https://www.youtube.com/watch?v=RWIU6wSqubI",
+  "at": null,
+  "skills": [
+   "ATK-005"
+  ],
+  "note": "古贺纱理那对德国短斜线｜【古賀紗理那】絶対的エースの超インナー【バレーボールネーションズリーグ2024】第3戦 日本 vs ドイツ // 解説 新鍋理沙",
+  "source": "TBS sports · YouTube · 按标题与简介筛选，仅链接，许可未核实",
+  "uncertain": true
+ },
+ {
+  "id": "atk-wD74",
+  "file": "",
+  "url": "https://www.youtube.com/watch?v=5xh4TIfZNsA",
+  "at": null,
+  "skills": [
+   "ATK-005"
+  ],
+  "note": "高桥蓝网前小斜线｜#髙橋藍 選手のインナーを打ち抜くスパイク💥　#エムットマッチ2025 Powered by ＭＵＦＧバレーボール男子世界選手権壮行試合🏐",
+  "source": "Channel JVA · YouTube · 按标题与简介筛选，仅链接，许可未核实",
+  "uncertain": true
+ },
+ {
+  "id": "atk-wD84",
+  "file": "",
+  "url": "https://www.youtube.com/watch?v=ns7Q25I1KZo",
+  "at": null,
+  "skills": [
+   "ATK-005"
+  ],
+  "note": "小川智大防起后石川祐希扣小斜线｜守護神・小川智大の超絶ディグからの石川祐希のインナースパイク【バレーボールネーションズリーグ2026】#小川智大 #石川祐希 #Shorts",
+  "source": "TBS sports · YouTube · 按标题与简介筛选，仅链接，许可未核实",
+  "uncertain": true
+ },
+ {
+  "id": "rv-RcryXDGKmFI",
+  "file": "",
+  "url": "https://www.youtube.com/watch?v=RcryXDGKmFI",
+  "at": null,
+  "skills": [
+   "ATK-005"
+  ],
+  "note": "石川兄妹小斜线集锦，挑选能完整看到上步、起跳与落点的回合。",
+  "source": "TBS 体育 · 原站视频，待核对",
+  "uncertain": true
+ },
+ {
+  "id": "atk-wD63",
+  "file": "",
+  "url": "https://www.youtube.com/watch?v=RzN5-j1-UYc",
+  "at": null,
+  "skills": [
+   "ATK-005"
+  ],
+  "note": "石川真佑讲解小斜线发力｜#石川真佑 選手のインナーに強く打つコツ💡 #shorts",
+  "source": "Channel JVA · YouTube · 按标题与简介筛选，仅链接，许可未核实",
+  "uncertain": true
+ },
+ {
+  "id": "atk-wD77",
+  "file": "",
+  "url": "https://www.youtube.com/watch?v=9Rb_yvjX2RQ",
+  "at": null,
+  "skills": [
+   "ATK-005"
+  ],
+  "note": "边攻击向内侧短斜线｜【バレーボールクラッカー】ナイストスからインナーに打ち込むスパイク#バレクラ #バレーボール #volleyball #shorts #スパイク",
+  "source": "バレーボールクラッカー［VB CraCker］ · YouTube · 按标题与简介筛选，仅链接，许可未核实",
+  "uncertain": true
+ },
+ {
+  "id": "atk-wD82",
+  "file": "",
+  "url": "https://www.youtube.com/watch?v=TLdDJv9SzIE",
+  "at": null,
+  "skills": [
+   "ATK-005"
+  ],
+  "note": "Kamila锐角进攻｜🫡 SHE DESTROYED IT! 💥 Kamila's Sharp Angle Spike Too Fast to Stop! #9Kamila #like #share #spike #fy",
+  "source": "Volleyball Acers · YouTube · 按标题与简介筛选，仅链接，许可未核实",
+  "uncertain": true
+ },
+ {
+  "id": "atk-wD83",
+  "file": "",
+  "url": "https://www.youtube.com/watch?v=zAdXu0hDHio",
+  "at": null,
+  "skills": [
+   "ATK-005"
+  ],
+  "note": "观察短距离下压角度｜Such insane power with such a sharp angle #volleyball #volleyballshorts #volleyballworld #coachdonny",
+  "source": "Elevate Yourself · YouTube · 按标题与简介筛选，仅链接，许可未核实",
+  "uncertain": true
+ },
+ {
+  "id": "atk-wD58",
+  "file": "",
+  "url": "https://www.youtube.com/watch?v=sKbtKGzkBR8",
+  "at": null,
+  "skills": [
+   "ATK-005"
+  ],
+  "note": "小斜线出手技术｜【バレーボール】インナースパイクの打ち方を徹底解説！　#バレーボール #バレー #スパイク",
+  "source": "V-Chita volleyball channel · YouTube · 按标题与简介筛选，仅链接，许可未核实",
+  "uncertain": true
+ },
+ {
+  "id": "atk-wD13",
+  "file": "",
+  "url": "https://www.youtube.com/watch?v=Mit4o63TF-8",
+  "at": null,
+  "skills": [
+   "ATK-005"
+  ],
+  "note": "左侧三种内线进攻练习｜全３種!!【バレーボール】レフトからインナースパイクを打つ練習法・コツ紹介!!",
+  "source": "YouTube · 按标题与简介筛选，仅链接，许可未核实",
+  "uncertain": true
+ },
+ {
+  "id": "atk-wD0",
+  "file": "",
+  "url": "https://www.youtube.com/watch?v=znYGPAncEoM",
+  "at": null,
+  "skills": [
+   "ATK-005"
+  ],
+  "note": "教练讲解小斜线｜Volleyball Hitting - How to Spike at a Sharp Angle - Coach Santiago Restrepo",
+  "source": "SportVideos · YouTube · 按标题与简介筛选，仅链接，许可未核实",
+  "uncertain": true
+ },
+ {
+  "id": "atk-wD1",
+  "file": "",
+  "url": "https://www.youtube.com/watch?v=0NSkh8fcivQ",
+  "at": null,
+  "skills": [
+   "ATK-005"
+  ],
+  "note": "小斜线连续扣球练习｜Spiking Sharp Angle | Volleyball Practice (11-23-20)",
+  "source": "Elevate Yourself · YouTube · 按标题与简介筛选，仅链接，许可未核实",
+  "uncertain": true
+ },
+ {
+  "id": "atk-wD72",
+  "file": "",
+  "url": "https://www.youtube.com/watch?v=mFot6YeMytM",
+  "at": null,
+  "skills": [
+   "ATK-005"
+  ],
+  "note": "甲斐优斗示范长线与小斜线的差别｜【甲斐優斗選手】スパイク受けてみた（ロングとインナー）",
+  "source": "VB_TOKYO バレーボールスキルアップチャンネル · YouTube · 按标题与简介筛选，仅链接，许可未核实",
+  "uncertain": true
+ },
+ {
+  "id": "atk-wD59",
+  "file": "",
+  "url": "https://www.youtube.com/watch?v=GQM70OLn8JU",
+  "at": null,
+  "skills": [
+   "ATK-005"
+  ],
+  "note": "观察极小角度的斜线进攻｜【バレーボール】ありえないほどの超インナースパイクに衝撃【スーパープレイ】Volleyball Crazy Angle Of Attack",
+  "source": "KNOCK5 · YouTube · 按标题与简介筛选，仅链接，许可未核实",
+  "uncertain": true
+ },
+ {
+  "id": "atk-wD78",
+  "file": "",
+  "url": "https://www.youtube.com/watch?v=9-kLBBicsE0",
+  "at": null,
+  "skills": [
+   "ATK-005"
+  ],
+  "note": "观察短斜线与网前拦网的间距｜【バレーボール】なんだそのアタックコースは...　超インナースパイクに手も足も出ない【スーパープレイ】Volleyball Crazy Angle Of Attack",
+  "source": "KNOCK5 · YouTube · 按标题与简介筛选，仅链接，许可未核实",
+  "uncertain": true
+ },
+ {
+  "id": "atk-wD15",
+  "file": "",
+  "url": "https://www.youtube.com/watch?v=xGAkK1WSz1o",
+  "at": null,
+  "skills": [
+   "ATK-005"
+  ],
+  "note": "进攻角度集锦，找短斜线落在三米附近的回合｜Top 20 Incredible Angle Of Attack | Super Volleyball Spikes | 3rd Meter Spike",
+  "source": "Titans Volleyball · YouTube · 按标题与简介筛选，仅链接，许可未核实",
+  "uncertain": true
+ },
+ {
+  "id": "atk-wD20",
+  "file": "",
+  "url": "https://www.youtube.com/watch?v=EugO_ogF40Q",
+  "at": null,
+  "skills": [
+   "ATK-005"
+  ],
+  "note": "锐角进攻集锦，核对球是否落在前区｜Craziest Angles Of Attack | Super Volleyball Spikes",
+  "source": "YouTube · 按标题与简介筛选，仅链接，许可未核实",
+  "uncertain": true
+ },
+ {
+  "id": "atk-wD90",
+  "file": "",
+  "url": "https://www.youtube.com/watch?v=umgabAinyKs",
+  "at": null,
+  "skills": [
+   "ATK-005"
+  ],
+  "note": "扣球角度集锦，挑选拦网未碰球的短斜线｜TOP 20 Crazy Angle Of Attacks That Break the Laws of Physics !!!",
+  "source": "Power Volleyball · YouTube · 按标题与简介筛选，仅链接，许可未核实",
+  "uncertain": true
+ },
+ {
+  "id": "atk-wE0",
+  "file": "",
+  "url": "https://www.youtube.com/watch?v=926DIXWI2oE",
+  "at": null,
+  "skills": [
+   "ATK-006"
+  ],
+  "note": "从边线攻击远端对角｜DEEP CROSS CORNER - Volleyball Tip Of The Week #8",
+  "source": "Elevate Yourself · YouTube · 按标题与简介筛选，仅链接，许可未核实",
+  "uncertain": true
+ },
+ {
+  "id": "atk-wE2",
+  "file": "",
+  "url": "https://www.youtube.com/watch?v=MpnaXM-AAOc",
+  "at": null,
+  "skills": [
+   "ATK-006"
+  ],
+  "note": "左翼斜线击球练习，核对落点深度｜【バレーボール】全国トップレベルのスパイク練習　レフト攻撃クロスの打ち方",
+  "source": "YouTube · 按标题与简介筛选，仅链接，许可未核实",
+  "uncertain": true
+ },
+ {
+  "id": "atk-wE4",
+  "file": "",
+  "url": "https://www.youtube.com/watch?v=c7r930Jha8k",
+  "at": null,
+  "skills": [
+   "ATK-006"
+  ],
+  "note": "左侧斜线训练，核对底线附近落点｜[Easy Technique] How to Practice Hitting Cross-Court Spikes from the Left Side [Volleyball]",
+  "source": "YouTube · 按标题与简介筛选，仅链接，许可未核实",
+  "uncertain": true
+ },
+ {
+  "id": "atk-wH0",
+  "file": "",
+  "url": "https://www.youtube.com/watch?v=GN7TcUuHO8U",
+  "at": 0,
+  "skills": [
+   "ATK-006"
+  ],
+  "note": "石川祐希首局左翼对角进攻，核对深度｜【エースの活躍で4強入り】石川祐希が両チーム最多18得点！｜バレーボールセリエAプレーオフ準々決勝第5試合 ミラノvsピアツェンツァ プレー集",
+  "source": "日テレスポーツ 公式 · YouTube · 按原片章节定位，仅链接，许可未核实",
+  "uncertain": true
+ },
+ {
+  "id": "atk-wH6",
+  "file": "",
+  "url": "https://www.youtube.com/watch?v=-Obfxes-8o0",
+  "at": null,
+  "skills": [
+   "ATK-006"
+  ],
+  "note": "高桥蓝对中国队的斜线进攻，核对深度｜【髙橋藍】アイドル級の大声援に応える超絶クロス【バレーボールネーションズリーグ2023】日本 vs 中国 // 解説 青山繁",
+  "source": "TBS sports · YouTube · 按标题与简介筛选，仅链接，许可未核实",
+  "uncertain": true
+ },
+ {
+  "id": "atk-wF0",
+  "file": "",
+  "url": "https://www.youtube.com/watch?v=6gLfM2zXYgI",
+  "at": null,
+  "skills": [
+   "ATK-007"
+  ],
+  "note": "左翼沿同侧边线挥臂的连续练习｜Spiking Line from Left Side | Volleyball Practice (12-11-20)",
+  "source": "Elevate Yourself · YouTube · 按标题与简介筛选，仅链接，许可未核实",
+  "uncertain": true
+ },
+ {
+  "id": "atk-wF3",
+  "file": "",
+  "url": "https://www.youtube.com/watch?v=9lNrVJi7l7s",
+  "at": null,
+  "skills": [
+   "ATK-007"
+  ],
+  "note": "左翼扣直线的发力与转肩｜ストレートスパイクのコツ！レフト編【バレーボール】",
+  "source": "YouTube · 按标题与简介筛选，仅链接，许可未核实",
+  "uncertain": true
+ },
+ {
+  "id": "atk-wF18",
+  "file": "",
+  "url": "https://www.bilibili.com/video/BV1N14UzcEbh",
+  "at": null,
+  "skills": [
+   "ATK-007"
+  ],
+  "note": "第一视角看直线进攻｜〖排球第一视角〗暴扣直线！",
+  "source": "MrTim不冬眠 · 哔哩哔哩 · 按标题与简介筛选，仅链接，许可未核实",
+  "uncertain": true
+ },
+ {
+  "id": "atk-wF14",
+  "file": "",
+  "url": "https://www.youtube.com/watch?v=qM4sIRtmxjg",
+  "at": null,
+  "skills": [
+   "ATK-007"
+  ],
+  "note": "直线进攻练习，注意击球点与肩膀关系｜HOW TO ATTACK LINE... #volleyball #attack #training",
+  "source": "YouTube · 按标题与简介筛选，仅链接，许可未核实",
+  "uncertain": true
+ }
+]

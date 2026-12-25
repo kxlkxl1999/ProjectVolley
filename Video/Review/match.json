@@ -1,0 +1,920 @@
+[
+ {
+  "id": "ks030",
+  "skills": [
+   "SRV-004"
+  ],
+  "file": "sk/ks030.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 2083.05,
+  "cue": 2.6,
+  "x": 0.89,
+  "y": 0.48,
+  "note": "右侧发球员。看短抛、并步起跳和手掌触球。转播画面难以确认球的旋转。",
+  "source": "KUSF SPORT · 2017 大学联赛 · CC BY 3.0 · 无声节选",
+  "uncertain": true
+ },
+ {
+  "id": "ks045",
+  "skills": [
+   "SRV-004"
+  ],
+  "file": "sk/ks045.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 2510.81,
+  "cue": 2.6,
+  "x": 0.19,
+  "y": 0.48,
+  "note": "左侧发球员。看短抛、并步起跳和手掌触球。转播画面难以确认球的旋转。",
+  "source": "KUSF SPORT · 2017 大学联赛 · CC BY 3.0 · 无声节选",
+  "uncertain": true
+ },
+ {
+  "id": "ks047",
+  "skills": [
+   "SRV-004"
+  ],
+  "file": "sk/ks047.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 2576.79,
+  "cue": 2.6,
+  "x": 0.18,
+  "y": 0.48,
+  "note": "左侧发球员。看短抛、并步起跳和手掌触球。转播画面难以确认球的旋转。",
+  "source": "KUSF SPORT · 2017 大学联赛 · CC BY 3.0 · 无声节选",
+  "uncertain": true
+ },
+ {
+  "id": "ks074",
+  "skills": [
+   "SRV-004"
+  ],
+  "file": "sk/ks074.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 3601.19,
+  "cue": 2.6,
+  "x": 0.18,
+  "y": 0.48,
+  "note": "左侧发球员。看短抛、并步起跳和手掌触球。转播画面难以确认球的旋转。",
+  "source": "KUSF SPORT · 2017 大学联赛 · CC BY 3.0 · 无声节选",
+  "uncertain": true
+ },
+ {
+  "id": "ks090",
+  "skills": [
+   "SRV-004"
+  ],
+  "file": "sk/ks090.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 4041.64,
+  "cue": 2.6,
+  "x": 0.18,
+  "y": 0.48,
+  "note": "左侧发球员。看短抛、并步起跳和手掌触球。转播画面难以确认球的旋转。",
+  "source": "KUSF SPORT · 2017 大学联赛 · CC BY 3.0 · 无声节选",
+  "uncertain": true
+ },
+ {
+  "id": "ks042",
+  "skills": [
+   "SRV-004"
+  ],
+  "file": "sk/ks042.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 2410.72,
+  "cue": 2.6,
+  "x": 0.13,
+  "y": 0.48,
+  "note": "左侧发球员。看短抛、并步起跳和手掌触球。转播画面难以确认球的旋转。",
+  "source": "KUSF SPORT · 2017 大学联赛 · CC BY 3.0 · 无声节选",
+  "uncertain": true
+ },
+ {
+  "id": "ks046",
+  "skills": [
+   "SRV-004"
+  ],
+  "file": "sk/ks046.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 2535.74,
+  "cue": 2.6,
+  "x": 0.17,
+  "y": 0.48,
+  "note": "左侧发球员。看短抛、并步起跳和手掌触球。转播画面难以确认球的旋转。",
+  "source": "KUSF SPORT · 2017 大学联赛 · CC BY 3.0 · 无声节选",
+  "uncertain": true
+ },
+ {
+  "id": "ks048",
+  "skills": [
+   "SRV-004"
+  ],
+  "file": "sk/ks048.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 2597.96,
+  "cue": 2.6,
+  "x": 0.21,
+  "y": 0.48,
+  "note": "左侧发球员。看短抛、并步起跳和手掌触球。转播画面难以确认球的旋转。",
+  "source": "KUSF SPORT · 2017 大学联赛 · CC BY 3.0 · 无声节选",
+  "uncertain": true
+ },
+ {
+  "id": "ks018",
+  "skills": [
+   "SRV-004"
+  ],
+  "file": "sk/ks018.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 1371.23,
+  "cue": 2.6,
+  "x": 0.81,
+  "y": 0.48,
+  "note": "左侧发球员。看短抛、并步起跳和手掌触球。转播画面难以确认球的旋转。",
+  "source": "KUSF SPORT · 2017 大学联赛 · CC BY 3.0 · 无声节选",
+  "uncertain": true
+ },
+ {
+  "id": "ks050",
+  "skills": [
+   "SRV-004"
+  ],
+  "file": "sk/ks050.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 2665.41,
+  "cue": 2.6,
+  "x": 0.19,
+  "y": 0.48,
+  "note": "左侧发球员。看短抛、并步起跳和手掌触球。转播画面难以确认球的旋转。",
+  "source": "KUSF SPORT · 2017 大学联赛 · CC BY 3.0 · 无声节选",
+  "uncertain": true
+ },
+ {
+  "id": "ks082",
+  "skills": [
+   "SRV-004"
+  ],
+  "file": "sk/ks082.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 3854.58,
+  "cue": 2.6,
+  "x": 0.19,
+  "y": 0.48,
+  "note": "左侧发球员。看短抛、并步起跳和手掌触球。转播画面难以确认球的旋转。",
+  "source": "KUSF SPORT · 2017 大学联赛 · CC BY 3.0 · 无声节选",
+  "uncertain": true
+ },
+ {
+  "id": "ks075",
+  "skills": [
+   "SRV-004"
+  ],
+  "file": "sk/ks075.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 3658.31,
+  "cue": 2.6,
+  "x": 0.18,
+  "y": 0.48,
+  "note": "左侧发球员。看短抛、并步起跳和手掌触球。转播画面难以确认球的旋转。",
+  "source": "KUSF SPORT · 2017 大学联赛 · CC BY 3.0 · 无声节选",
+  "uncertain": true
+ },
+ {
+  "id": "ks005",
+  "skills": [
+   "SRV-004"
+  ],
+  "file": "sk/ks005.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 1009.54,
+  "cue": 2.6,
+  "x": 0.75,
+  "y": 0.48,
+  "note": "左侧发球员。看短抛、并步起跳和手掌触球。转播画面难以确认球的旋转。",
+  "source": "KUSF SPORT · 2017 大学联赛 · CC BY 3.0 · 无声节选",
+  "uncertain": true
+ },
+ {
+  "id": "ks019",
+  "skills": [
+   "SRV-004"
+  ],
+  "file": "sk/ks019.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 1412.09,
+  "cue": 2.6,
+  "x": 0.86,
+  "y": 0.48,
+  "note": "右侧发球员。看短抛、并步起跳和手掌触球。转播画面难以确认球的旋转。",
+  "source": "KUSF SPORT · 2017 大学联赛 · CC BY 3.0 · 无声节选",
+  "uncertain": true
+ },
+ {
+  "id": "ks020",
+  "skills": [
+   "SRV-004"
+  ],
+  "file": "sk/ks020.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 1479.97,
+  "cue": 2.6,
+  "x": 0.82,
+  "y": 0.48,
+  "note": "右侧发球员。看短抛、并步起跳和手掌触球。转播画面难以确认球的旋转。",
+  "source": "KUSF SPORT · 2017 大学联赛 · CC BY 3.0 · 无声节选",
+  "uncertain": true
+ },
+ {
+  "id": "ks021",
+  "skills": [
+   "SRV-005"
+  ],
+  "file": "sk/ks021.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 1544.31,
+  "cue": 2.6,
+  "x": 0.16,
+  "y": 0.48,
+  "note": "左侧发球员。看抛球高度、助跑制动和挥臂随动。",
+  "source": "KUSF SPORT · 2017 大学联赛 · CC BY 3.0 · 无声节选",
+  "uncertain": true
+ },
+ {
+  "id": "ks053",
+  "skills": [
+   "SRV-005"
+  ],
+  "file": "sk/ks053.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 2748.28,
+  "cue": 2.6,
+  "x": 0.84,
+  "y": 0.48,
+  "note": "左侧发球员。看抛球高度、助跑制动和挥臂随动。",
+  "source": "KUSF SPORT · 2017 大学联赛 · CC BY 3.0 · 无声节选",
+  "uncertain": false
+ },
+ {
+  "id": "ks055",
+  "skills": [
+   "SRV-005"
+  ],
+  "file": "sk/ks055.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 2801.97,
+  "cue": 2.6,
+  "x": 0.21,
+  "y": 0.48,
+  "note": "左侧发球员。看抛球高度、助跑制动和挥臂随动。",
+  "source": "KUSF SPORT · 2017 大学联赛 · CC BY 3.0 · 无声节选",
+  "uncertain": false
+ },
+ {
+  "id": "ks067",
+  "skills": [
+   "SRV-005"
+  ],
+  "file": "sk/ks067.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 3366.68,
+  "cue": 2.6,
+  "x": 0.21,
+  "y": 0.48,
+  "note": "左侧发球员。看抛球高度、助跑制动和挥臂随动。",
+  "source": "KUSF SPORT · 2017 大学联赛 · CC BY 3.0 · 无声节选",
+  "uncertain": false
+ },
+ {
+  "id": "ks069",
+  "skills": [
+   "SRV-005"
+  ],
+  "file": "sk/ks069.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 3427.42,
+  "cue": 2.6,
+  "x": 0.2,
+  "y": 0.48,
+  "note": "左侧发球员。看抛球高度、助跑制动和挥臂随动。",
+  "source": "KUSF SPORT · 2017 大学联赛 · CC BY 3.0 · 无声节选",
+  "uncertain": false
+ },
+ {
+  "id": "ks085",
+  "skills": [
+   "SRV-005"
+  ],
+  "file": "sk/ks085.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 3946.54,
+  "cue": 2.6,
+  "x": 0.18,
+  "y": 0.48,
+  "note": "左侧发球员。看抛球高度、助跑制动和挥臂随动。",
+  "source": "KUSF SPORT · 2017 大学联赛 · CC BY 3.0 · 无声节选",
+  "uncertain": false
+ },
+ {
+  "id": "ks086",
+  "skills": [
+   "SRV-005"
+  ],
+  "file": "sk/ks086.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 3972.45,
+  "cue": 2.6,
+  "x": 0.16,
+  "y": 0.48,
+  "note": "左侧发球员。看抛球高度、助跑制动和挥臂随动。",
+  "source": "KUSF SPORT · 2017 大学联赛 · CC BY 3.0 · 无声节选",
+  "uncertain": false
+ },
+ {
+  "id": "ks097",
+  "skills": [
+   "SRV-005"
+  ],
+  "file": "sk/ks097.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 4314.53,
+  "cue": 2.6,
+  "x": 0.19,
+  "y": 0.48,
+  "note": "左侧发球员。看抛球高度、助跑制动和挥臂随动。",
+  "source": "KUSF SPORT · 2017 大学联赛 · CC BY 3.0 · 无声节选",
+  "uncertain": false
+ },
+ {
+  "id": "ks098",
+  "skills": [
+   "SRV-005"
+  ],
+  "file": "sk/ks098.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 4346.26,
+  "cue": 2.6,
+  "x": 0.2,
+  "y": 0.48,
+  "note": "左侧发球员。看抛球高度、助跑制动和挥臂随动。",
+  "source": "KUSF SPORT · 2017 大学联赛 · CC BY 3.0 · 无声节选",
+  "uncertain": false
+ },
+ {
+  "id": "ks101",
+  "skills": [
+   "SRV-005"
+  ],
+  "file": "sk/ks101.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 4430.44,
+  "cue": 2.6,
+  "x": 0.86,
+  "y": 0.48,
+  "note": "右侧发球员。看抛球高度、助跑制动和挥臂随动。",
+  "source": "KUSF SPORT · 2017 大学联赛 · CC BY 3.0 · 无声节选",
+  "uncertain": false
+ },
+ {
+  "id": "ks022",
+  "skills": [
+   "SRV-005"
+  ],
+  "file": "sk/ks022.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 1573.7,
+  "cue": 2.6,
+  "x": 0.2,
+  "y": 0.48,
+  "note": "左侧发球员。看抛球高度、助跑制动和挥臂随动。",
+  "source": "KUSF SPORT · 2017 大学联赛 · CC BY 3.0 · 无声节选",
+  "uncertain": true
+ },
+ {
+  "id": "ks054",
+  "skills": [
+   "SRV-005"
+  ],
+  "file": "sk/ks054.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 2765.6,
+  "cue": 2.6,
+  "x": 0.14,
+  "y": 0.48,
+  "note": "右侧发球员。看抛球高度、助跑制动和挥臂随动。",
+  "source": "KUSF SPORT · 2017 大学联赛 · CC BY 3.0 · 无声节选",
+  "uncertain": false
+ },
+ {
+  "id": "ks002",
+  "skills": [
+   "SRV-005"
+  ],
+  "file": "sk/ks002.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 953.93,
+  "cue": 2.6,
+  "x": 0.49,
+  "y": 0.48,
+  "note": "右侧发球员。看抛球高度、助跑制动和挥臂随动。",
+  "source": "KUSF SPORT · 2017 大学联赛 · CC BY 3.0 · 无声节选",
+  "uncertain": false
+ },
+ {
+  "id": "ks004",
+  "skills": [
+   "SRV-005"
+  ],
+  "file": "sk/ks004.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 989.78,
+  "cue": 2.6,
+  "x": 0.49,
+  "y": 0.48,
+  "note": "右侧发球员。看抛球高度、助跑制动和挥臂随动。",
+  "source": "KUSF SPORT · 2017 大学联赛 · CC BY 3.0 · 无声节选",
+  "uncertain": false
+ },
+ {
+  "id": "ks011",
+  "skills": [
+   "SRV-005"
+  ],
+  "file": "sk/ks011.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 1169.6,
+  "cue": 2.6,
+  "x": 0.46,
+  "y": 0.48,
+  "note": "右侧发球员。看抛球高度、助跑制动和挥臂随动。",
+  "source": "KUSF SPORT · 2017 大学联赛 · CC BY 3.0 · 无声节选",
+  "uncertain": true
+ },
+ {
+  "id": "ks012",
+  "skills": [
+   "SRV-005"
+  ],
+  "file": "sk/ks012.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 1193.64,
+  "cue": 2.6,
+  "x": 0.17,
+  "y": 0.48,
+  "note": "左侧发球员。看抛球高度、助跑制动和挥臂随动。",
+  "source": "KUSF SPORT · 2017 大学联赛 · CC BY 3.0 · 无声节选",
+  "uncertain": true
+ },
+ {
+  "id": "ks071",
+  "skills": [
+   "SRV-005"
+  ],
+  "file": "sk/ks071.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 3525.32,
+  "cue": 2.6,
+  "x": 0.83,
+  "y": 0.48,
+  "note": "右侧发球员。看抛球高度、助跑制动和挥臂随动。",
+  "source": "KUSF SPORT · 2017 大学联赛 · CC BY 3.0 · 无声节选",
+  "uncertain": true
+ },
+ {
+  "id": "kt087",
+  "skills": [
+   "SET-006"
+  ],
+  "file": "sk/kt087.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 3998.7,
+  "cue": 1.8,
+  "x": 0.55,
+  "y": 0.48,
+  "note": "左侧二传。看传球出手与攻手上步的相对时机。",
+  "source": "KUSF SPORT · 2017 大学联赛 · CC BY 3.0 · 无声节选",
+  "uncertain": false
+ },
+ {
+  "id": "kt091",
+  "skills": [
+   "SET-006"
+  ],
+  "file": "sk/kt091.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 4081.83,
+  "cue": 1.8,
+  "x": 0.62,
+  "y": 0.48,
+  "note": "左侧二传。看传球出手与攻手上步的相对时机。",
+  "source": "KUSF SPORT · 2017 大学联赛 · CC BY 3.0 · 无声节选",
+  "uncertain": false
+ },
+ {
+  "id": "kt069",
+  "skills": [
+   "SET-006"
+  ],
+  "file": "sk/kt069.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 3430.02,
+  "cue": 1.8,
+  "x": 0.52,
+  "y": 0.48,
+  "note": "右侧二传。看传球出手与攻手上步的相对时机。",
+  "source": "KUSF SPORT · 2017 大学联赛 · CC BY 3.0 · 无声节选",
+  "uncertain": false
+ },
+ {
+  "id": "kt020",
+  "skills": [
+   "SET-006"
+  ],
+  "file": "sk/kt020.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 1482.72,
+  "cue": 1.8,
+  "x": 0.6,
+  "y": 0.48,
+  "note": "左侧二传。看传球出手与攻手上步的相对时机。",
+  "source": "KUSF SPORT · 2017 大学联赛 · CC BY 3.0 · 无声节选",
+  "uncertain": false
+ },
+ {
+  "id": "kt070",
+  "skills": [
+   "SET-006"
+  ],
+  "file": "sk/kt070.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 3467.55,
+  "cue": 1.8,
+  "x": 0.69,
+  "y": 0.48,
+  "note": "左侧二传。看传球出手与攻手上步的相对时机。",
+  "source": "KUSF SPORT · 2017 大学联赛 · CC BY 3.0 · 无声节选",
+  "uncertain": false
+ },
+ {
+  "id": "kt000",
+  "skills": [
+   "SET-006"
+  ],
+  "file": "sk/kt000.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 914.79,
+  "cue": 1.8,
+  "x": 0.53,
+  "y": 0.48,
+  "note": "左侧二传。看传球出手与攻手上步的相对时机。",
+  "source": "KUSF SPORT · 2017 大学联赛 · CC BY 3.0 · 无声节选",
+  "uncertain": true
+ },
+ {
+  "id": "kt022",
+  "skills": [
+   "SET-006"
+  ],
+  "file": "sk/kt022.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 1576.16,
+  "cue": 1.8,
+  "x": 0.36,
+  "y": 0.48,
+  "note": "右侧二传。看传球出手与攻手上步的相对时机。",
+  "source": "KUSF SPORT · 2017 大学联赛 · CC BY 3.0 · 无声节选",
+  "uncertain": true
+ },
+ {
+  "id": "kt047",
+  "skills": [
+   "SET-006"
+  ],
+  "file": "sk/kt047.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 2579.12,
+  "cue": 1.8,
+  "x": 0.46,
+  "y": 0.48,
+  "note": "右侧二传。看传球出手与攻手上步的相对时机。",
+  "source": "KUSF SPORT · 2017 大学联赛 · CC BY 3.0 · 无声节选",
+  "uncertain": true
+ },
+ {
+  "id": "kt052",
+  "skills": [
+   "SET-006"
+  ],
+  "file": "sk/kt052.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 2724.7,
+  "cue": 1.8,
+  "x": 0.39,
+  "y": 0.48,
+  "note": "右侧二传。看传球出手与攻手上步的相对时机。",
+  "source": "KUSF SPORT · 2017 大学联赛 · CC BY 3.0 · 无声节选",
+  "uncertain": false
+ },
+ {
+  "id": "kt059",
+  "skills": [
+   "SET-006"
+  ],
+  "file": "sk/kt059.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 2935.36,
+  "cue": 1.8,
+  "x": 0.48,
+  "y": 0.48,
+  "note": "右侧二传。看传球出手与攻手上步的相对时机。",
+  "source": "KUSF SPORT · 2017 大学联赛 · CC BY 3.0 · 无声节选",
+  "uncertain": true
+ },
+ {
+  "id": "kt014",
+  "skills": [
+   "SET-006"
+  ],
+  "file": "sk/kt014.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 1252.23,
+  "cue": 1.8,
+  "x": 0.58,
+  "y": 0.48,
+  "note": "左侧二传。看传球出手与攻手上步的相对时机。",
+  "source": "KUSF SPORT · 2017 大学联赛 · CC BY 3.0 · 无声节选",
+  "uncertain": false
+ },
+ {
+  "id": "kt097",
+  "skills": [
+   "SET-006"
+  ],
+  "file": "sk/kt097.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 4317.05,
+  "cue": 1.8,
+  "x": 0.39,
+  "y": 0.48,
+  "note": "右侧二传。看传球出手与攻手上步的相对时机。",
+  "source": "KUSF SPORT · 2017 大学联赛 · CC BY 3.0 · 无声节选",
+  "uncertain": false
+ },
+ {
+  "id": "kt024",
+  "skills": [
+   "SET-006"
+  ],
+  "file": "sk/kt024.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 1712.97,
+  "cue": 1.8,
+  "x": 0.39,
+  "y": 0.48,
+  "note": "左侧二传。看传球出手与攻手上步的相对时机。",
+  "source": "KUSF SPORT · 2017 大学联赛 · CC BY 3.0 · 无声节选",
+  "uncertain": true
+ },
+ {
+  "id": "kt021",
+  "skills": [
+   "SET-006"
+  ],
+  "file": "sk/kt021.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 1547.02,
+  "cue": 1.8,
+  "x": 0.4,
+  "y": 0.48,
+  "note": "右侧二传。看传球出手与攻手上步的相对时机。",
+  "source": "KUSF SPORT · 2017 大学联赛 · CC BY 3.0 · 无声节选",
+  "uncertain": true
+ },
+ {
+  "id": "kt045",
+  "skills": [
+   "SET-007",
+   "SET-001"
+  ],
+  "file": "sk/kt045.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 2513.28,
+  "cue": 1.8,
+  "x": 0.45,
+  "y": 0.48,
+  "note": "右侧二传。观察二传起跳、双手出球和传球弧线。",
+  "source": "KUSF SPORT · 2017 大学联赛 · CC BY 3.0 · 无声节选",
+  "uncertain": false
+ },
+ {
+  "id": "kt001",
+  "skills": [
+   "SET-007",
+   "SET-001"
+  ],
+  "file": "sk/kt001.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 934.34,
+  "cue": 1.8,
+  "x": 0.33,
+  "y": 0.48,
+  "note": "右侧二传。观察二传起跳、双手出球和传球弧线。",
+  "source": "KUSF SPORT · 2017 大学联赛 · CC BY 3.0 · 无声节选",
+  "uncertain": false
+ },
+ {
+  "id": "kt084",
+  "skills": [
+   "SET-007",
+   "SET-001"
+  ],
+  "file": "sk/kt084.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 3920.0,
+  "cue": 1.8,
+  "x": 0.57,
+  "y": 0.48,
+  "note": "左侧二传。观察二传起跳、双手出球和传球弧线。",
+  "source": "KUSF SPORT · 2017 大学联赛 · CC BY 3.0 · 无声节选",
+  "uncertain": false
+ },
+ {
+  "id": "kt092",
+  "skills": [
+   "SET-007"
+  ],
+  "file": "sk/kt092.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 4102.35,
+  "cue": 1.8,
+  "x": 0.39,
+  "y": 0.48,
+  "note": "右侧二传。观察离地、额前触球和落地的先后顺序。",
+  "source": "KUSF SPORT · 2017 大学联赛 · CC BY 3.0 · 无声节选",
+  "uncertain": false
+ },
+ {
+  "id": "kt098",
+  "skills": [
+   "SET-007"
+  ],
+  "file": "sk/kt098.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 4348.76,
+  "cue": 1.8,
+  "x": 0.3,
+  "y": 0.48,
+  "note": "右侧二传。观察离地、额前触球和落地的先后顺序。",
+  "source": "KUSF SPORT · 2017 大学联赛 · CC BY 3.0 · 无声节选",
+  "uncertain": false
+ },
+ {
+  "id": "kt101",
+  "skills": [
+   "SET-007"
+  ],
+  "file": "sk/kt101.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 4432.85,
+  "cue": 1.8,
+  "x": 0.59,
+  "y": 0.48,
+  "note": "左侧二传。观察离地、额前触球和落地的先后顺序。",
+  "source": "KUSF SPORT · 2017 大学联赛 · CC BY 3.0 · 无声节选",
+  "uncertain": false
+ },
+ {
+  "id": "kt027",
+  "skills": [
+   "SET-007"
+  ],
+  "file": "sk/kt027.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 2022.31,
+  "cue": 1.8,
+  "x": 0.67,
+  "y": 0.48,
+  "note": "左侧二传。观察离地、额前触球和落地的先后顺序。",
+  "source": "KUSF SPORT · 2017 大学联赛 · CC BY 3.0 · 无声节选",
+  "uncertain": false
+ },
+ {
+  "id": "kt030",
+  "skills": [
+   "SET-007"
+  ],
+  "file": "sk/kt030.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 2085.34,
+  "cue": 1.8,
+  "x": 0.53,
+  "y": 0.48,
+  "note": "左侧二传。观察离地、额前触球和落地的先后顺序。",
+  "source": "KUSF SPORT · 2017 大学联赛 · CC BY 3.0 · 无声节选",
+  "uncertain": false
+ },
+ {
+  "id": "kt067",
+  "skills": [
+   "SET-007"
+  ],
+  "file": "sk/kt067.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 3368.99,
+  "cue": 1.8,
+  "x": 0.4,
+  "y": 0.48,
+  "note": "右侧二传。观察离地、额前触球和落地的先后顺序。",
+  "source": "KUSF SPORT · 2017 大学联赛 · CC BY 3.0 · 无声节选",
+  "uncertain": false
+ },
+ {
+  "id": "kt058",
+  "skills": [
+   "SET-007"
+  ],
+  "file": "sk/kt058.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 2897.32,
+  "cue": 1.8,
+  "x": 0.54,
+  "y": 0.48,
+  "note": "左侧二传。观察离地、额前触球和落地的先后顺序。",
+  "source": "KUSF SPORT · 2017 大学联赛 · CC BY 3.0 · 无声节选",
+  "uncertain": false
+ },
+ {
+  "id": "kt039",
+  "skills": [
+   "SET-007"
+  ],
+  "file": "sk/kt039.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 2351.94,
+  "cue": 1.8,
+  "x": 0.66,
+  "y": 0.48,
+  "note": "左侧二传。观察离地、额前触球和落地的先后顺序。",
+  "source": "KUSF SPORT · 2017 大学联赛 · CC BY 3.0 · 无声节选",
+  "uncertain": true
+ },
+ {
+  "id": "kt062",
+  "skills": [
+   "SET-007"
+  ],
+  "file": "sk/kt062.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 3026.13,
+  "cue": 1.8,
+  "x": 0.34,
+  "y": 0.48,
+  "note": "右侧二传。观察离地、额前触球和落地的先后顺序。",
+  "source": "KUSF SPORT · 2017 大学联赛 · CC BY 3.0 · 无声节选",
+  "uncertain": true
+ },
+ {
+  "id": "kt006",
+  "skills": [
+   "SET-001"
+  ],
+  "file": "sk/kt006.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 1016.56,
+  "cue": 1.8,
+  "x": 0.48,
+  "y": 0.48,
+  "note": "左侧二传。观察双手举球、蹬伸送出和传球弧线。",
+  "source": "KUSF SPORT · 2017 大学联赛 · CC BY 3.0 · 无声节选",
+  "uncertain": true
+ },
+ {
+  "id": "kt048",
+  "skills": [
+   "SET-001"
+  ],
+  "file": "sk/kt048.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 2600.91,
+  "cue": 1.8,
+  "x": 0.45,
+  "y": 0.48,
+  "note": "右侧二传。观察双手举球、蹬伸送出和传球弧线。",
+  "source": "KUSF SPORT · 2017 大学联赛 · CC BY 3.0 · 无声节选",
+  "uncertain": true
+ },
+ {
+  "id": "kt090",
+  "skills": [
+   "SET-001"
+  ],
+  "file": "sk/kt090.mp4",
+  "url": "https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm",
+  "at": 4044.57,
+  "cue": 1.8,
+  "x": 0.35,
+  "y": 0.48,
+  "note": "右侧二传。观察双手举球、蹬伸送出和传球弧线。",
+  "source": "KUSF SPORT · 2017 大学联赛 · CC BY 3.0 · 无声节选",
+  "uncertain": true
+ }
+]

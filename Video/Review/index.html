@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>动作标注台 · Project Volley</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><div class="logo"><svg viewBox="0 0 44 44" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="22" cy="22" r="19"/><path d="M6 12q11-3 16 10q0 12-12 15M22 22q10-7 19-1M14 5q19 6 15 34M3 24q8 6 17 2"/></svg>PROJECT VOLLEY<span>动作标注台</span></div><div id="counter"></div><button id="download">导出已选</button></header>
+<main><aside><div class="navtitle"><b>训练项目</b><span id="total"></span></div>
+<input type="search" id="search" placeholder="按名称或编号查找" aria-label="查找训练项目"><div id="nav"></div></aside>
+<section id="workspace">
+<div id="banner" role="alert">正在读取素材…</div>
+<div class="topline"><div><small id="sub"></small><h1 id="name"></h1></div>
+<div><button id="prev" title="上一条 ←">←</button><strong id="pos"></strong><button id="next" title="下一条 →">→</button></div></div>
+<div class="deck">
+<article>
+<div id="stage"><video muted loop playsinline></video><div id="web"><div id="webtext"></div><button id="embed">在这里播放</button></div></div>
+<div id="tools"><button id="play" title="播放或暂停 空格">暂停</button><input id="seek" aria-label="进度" type="range" min="0" max="1" value="0" step=".001">
+<output id="time"></output><button id="cue">动作点</button><button id="zoom">放大</button>
+<select id="speed" aria-label="播放速度"><option value=".25">0.25×</option><option value=".5" selected>0.5×</option><option value="1">1×</option></select></div>
+<div class="caption"><a id="source" href="#" target="_blank" rel="noopener noreferrer">打开原站 ↗</a><b id="kind"></b><span id="hint"></span></div>
+<div class="sourceinfo" id="credit"></div>
+</article>
+<section id="rating">
+<small>本条评价</small><p id="focus"></p>
+<div id="grades"><button data-g="good">✓ 标准参考 <kbd>1</kbd></button><button data-g="maybe">待定 <kbd>2</kbd></button><button data-g="no">不采用 <kbd>3</kbd></button></div>
+<b class="small">关注细节</b><div id="tags"></div>
+<div class="marktime"><label for="moment">参考秒数</label><input type="number" min="0" max="86399" step=".01" id="moment" placeholder="可选"><button id="now">取当前帧</button></div>
+<textarea id="note" maxlength="800" placeholder="可选备注，例如选的是蓝衣 8 号的最后一步" aria-label="这条素材的备注"></textarea>
+<div class="actions"><button id="clear">清除评价</button><button id="save">保存并看下一条 ↵</button></div>
+<div id="state" role="status"></div>
+</section></div>
+<div class="batch"><b id="progress"></b><span id="stats"></span><button id="unmarked">下个未标注</button></div>
+<div id="slots"></div><div class="legend">← → 换片　空格暂停　逗号 / 句号逐帧　1 / 2 / 3 评价　回车继续　·　标注仅保存在本机</div>
+</section></main><script src="review.js"></script>
+</body></html>
