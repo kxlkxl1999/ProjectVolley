@@ -6,12 +6,12 @@ using UnityEngine;
 
 namespace ProjectVolley
 {
-    // Application.buildGUID is part of the player and survives moving or unzipping it.
+    // Unity may reuse a player GUID in incremental builds. Each release has its own ID.
     // Never infer a release from the newest folder or from another player's files.
     [Serializable]
     public sealed class ReleaseInfo
     {
-        public string version, buildId, sourceCommit, codeSha256;
+        public string version, buildId, playerGuid, sourceCommit, codeSha256;
         public bool modified;
         public int hz;
 
@@ -19,7 +19,7 @@ namespace ProjectVolley
             Path.Combine(root, "Releases", "v" + version, buildId);
 
         internal static string Root => RootFor(Application.persistentDataPath, Application.version,
-            Application.isEditor ? "Editor" : Application.buildGUID);
+            Current.buildId);
 
         internal static string Digest(string value)
         {
@@ -38,14 +38,15 @@ namespace ProjectVolley
                 {
                     var path = Path.Combine(Application.dataPath, "..", "ProjectVolley.build.json");
                     var stamp = JsonUtility.FromJson<ReleaseInfo>(File.ReadAllText(path));
-                    if (stamp.buildId == Application.buildGUID && stamp.version == Application.version)
+                    if (stamp.playerGuid == Application.buildGUID && stamp.version == Application.version &&
+                        Guid.TryParseExact(stamp.buildId, "N", out _))
                         return stamp;
                     Debug.LogWarning("Build manifest mismatch. Using player ID.");
                 }
                 catch (Exception e) { Debug.LogWarning("Build manifest: " + e.Message); }
             }
-            return new ReleaseInfo { version = Application.version,
-                buildId = Application.isEditor ? "Editor" : Application.buildGUID, hz = 120 };
+            return new ReleaseInfo { version = Application.version, playerGuid = Application.buildGUID,
+                buildId = Application.isEditor ? "Editor" : "unidentified-" + Application.buildGUID, hz = 120 };
         }
     }
 }

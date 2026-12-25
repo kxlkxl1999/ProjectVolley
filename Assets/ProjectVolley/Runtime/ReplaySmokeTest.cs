@@ -94,7 +94,8 @@ namespace ProjectVolley
             var before = Directory.GetFiles(folder,"*.json");
             string original = before.Length == 1 ? File.ReadAllText(before[0]) : "";
             var r = replay.Report;
-            Check(r.buildId == Application.buildGUID && r.codeSha256?.Length == 64 &&
+            Check(ReleaseInfo.Current.playerGuid == Application.buildGUID &&
+                System.Guid.TryParseExact(r.buildId,"N",out _) && r.codeSha256?.Length == 64 &&
                 r.sourceCommit?.Length == 40 && r.profileSha256?.Length == 64 &&
                 r.physicsHz == 120 && original.Contains(r.buildId), "release identity");
             var copy = ReleaseInfo.RootFor(Scratch, Application.version, r.buildId);
