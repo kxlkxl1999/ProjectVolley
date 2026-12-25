@@ -1,8 +1,8 @@
 # 开发环境与复查
 
-**0.4.0 · 分项训练、单球回放与多轮复查**
+**0.6.0 · 肩臂手型、单球回放与多轮复查**
 
-启动 `Builds/Calibration/ProjectVolley.exe` 或在 Unity 中打开 [TrainingLab.unity](../Assets/Scenes/TrainingLab.unity) 后按 Play。独立程序需要先在本机构建。旧的 `Builds\Skills` 对应 0.3.0，未提供回放。更早的 `Builds\Phase1` 和 `Builds\Windows` 不含分项清单。
+启动 `Builds/v0.6.0/ProjectVolley.exe` 或在 Unity 中打开 [TrainingLab.unity](../Assets/Scenes/TrainingLab.unity) 后按 Play。独立程序需要先在本机构建。旧的 `Builds\Skills` 对应 0.3.0，未提供回放。更早的 `Builds\Phase1` 和 `Builds\Windows` 不含分项清单。
 
 启动后显示技术清单，左右键换组，上下键或滚轮选项目，Enter 试打。查看右栏的来球、操作、观察重点与反馈数。标为“未开放”的项目可查看说明，不能开始试打。按 B 给单球留意见，按 **M** 回到清单重新选择。换轮需要鼠标点击“开始下一轮”并再次确认，未完成试打也可以主动换轮。详见[训练场操作](TrainingLab.md)与[反馈方法](Feedback.md)。
 
@@ -43,7 +43,7 @@ dotnet run --project Tools/CalibrationChecks -c Release
 
 ## Windows 本地构建
 
-关掉同一项目的编辑器实例，再执行下面命令。构建入口自动打开 TrainingLab 并执行上述 Unity 检查。输出在 `Builds\Calibration`。分发时保留程序、数据目录和运行库，排除 Unity 自动生成的 `*_BackUpThisFolder_ButDontShipItWithYourGame` 目录。
+关掉同一项目的编辑器实例，再执行下面命令。构建入口自动打开 TrainingLab 并执行上述 Unity 检查。输出在 `Builds\v0.6.0`。分发时保留程序、ProjectVolley.build.json、数据目录和运行库，排除 Unity 自动生成的 `*_BackUpThisFolder_ButDontShipItWithYourGame` 目录。
 
 ```powershell
 $editor = 'D:\Unity\Hub\Editor\6000.7.1f1\Editor\Unity.exe'
@@ -57,12 +57,14 @@ if ($build.ExitCode -ne 0) { throw '请查看 build.log' }
 在同一个 PowerShell 终端执行以下命令。保留图形设备，勿向独立程序传 `-nographics`。
 
 ```powershell
-$player = Join-Path $PWD 'Builds\Calibration\ProjectVolley.exe'
+$player = Join-Path $PWD 'Builds\v0.6.0\ProjectVolley.exe'
 $log = Join-Path $PWD 'volley-check.log'
 $run = Start-Process -FilePath $player -ArgumentList "-volleyCheck -logFile `"$log`"" -WindowStyle Hidden -PassThru -Wait
 Select-String -LiteralPath $log -Pattern 'Saved frame','Smoke pass','Smoke text feedback','Smoke approach jump','Exception'
 if ($run.ExitCode -ne 0) { throw "图形检查失败，退出码 $($run.ExitCode)，请查看 $log" }
 ```
+
+需要检查手部时，在 `-volleyCheck` 后加 `-rigPreview D:/VolleyChecks/Hands`，指定一个独立的输出目录。程序会把实况和回放中同一帧的 49 个节点逐个比对，输出正面垫球、传球、拦网、扣吊和扑救的近景。追加 `-rigMotion` 会在其下的 `motion` 生成连续 PNG。每个物理步采一张图，触球帧另停留 9 张。按 24 fps 编码时，运动段为五分之一速。同名图片会被覆盖。
 
 [PreviewSmokeTest](../Assets/ProjectVolley/Runtime/PreviewSmokeTest.cs) 在独立临时目录复查以下行为。
 
@@ -97,7 +99,7 @@ if ($run.ExitCode -ne 0) { throw "图形检查失败，退出码 $($run.ExitCode
 .\Tools\PackageWindows.ps1
 ```
 
-脚本从 `Builds\Calibration` 取得程序、数据和运行库，附上[试玩说明](试玩说明.txt)和[技术清单](技术清单.html)，读取工程版本并生成 `Artifacts\ProjectVolley-v0.4.0-Windows-x64.zip`。它会核对关键文件、排查意外打包的反馈目录并输出 SHA-256。已有同名包时可加 `-Suffix '-r2'` 以保留旧版。分发前建议换一个空目录解压，再对解压出的程序运行上述检查。复查脚本保留在源码仓库中。
+脚本从 `Builds\v0.6.0` 取得程序、数据和运行库，附上[试玩说明](试玩说明.txt)和[技术清单](技术清单.html)，读取工程版本并生成 `Artifacts\ProjectVolley-v0.6.0-Windows-x64.zip`。它会核对关键文件、排查意外打包的反馈目录并输出 SHA-256。已有同名包时可加 `-Suffix '-r2'` 以保留旧版。分发前建议换一个空目录解压，再对解压出的程序运行上述检查。复查脚本保留在源码仓库中。
 
 ## 编辑器与版本控制
 

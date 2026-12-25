@@ -180,6 +180,7 @@ namespace ProjectVolley
                 else ServePose();
             }
             else PassPose();
+            Body.LookAtBall(Ball.Position, Diving);
             ArmPose a;
             Body.ArmPoints(out a.l0, out a.l1, out a.r0, out a.r1);
             return a;

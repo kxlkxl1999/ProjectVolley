@@ -219,7 +219,8 @@ namespace ProjectVolley
                 handWeight = blockLift;
                 twoHands = true;
                 float offset = Report.mouseAdjustment.x * 0.18f;
-                if (blockLift > 0) Body.RaiseArms(blockLift, blockLift, 0.215f, offset, 0.74f);
+                if (blockLift > 0) Body.RaiseArms(blockLift, blockLift, .215f, offset, .74f,
+                    HandShape.Block, ContactPulse());
                 return;
             }
 
@@ -248,8 +249,13 @@ namespace ProjectVolley
                 y = Mathf.Lerp(y, -0.18f, follow);
                 x = Mathf.Lerp(x, leftReach ? 0.28f : -0.28f, follow);
             }
+            HandShape shape = lowReach ? (twoHands ? HandShape.Platform : HandShape.Reach) :
+                setter && NetTarget != 7 ? HandShape.Set :
+                setter || stretch || isRightAction ? HandShape.Tip : HandShape.Spike;
+            float pulse = shape == HandShape.Spike || shape == HandShape.Tip
+                ? Mathf.SmoothStep(0,1,(age-.119f)/.10f) : ContactPulse();
             Body.RaiseArms(twoHands || leftReach ? handWeight : 0,
-                twoHands || !leftReach ? handWeight : 0, f, x, y);
+                twoHands || !leftReach ? handWeight : 0, f, x, y, shape, pulse);
         }
 
         // Intersect the moving ball and moving palm in their relative frame.
@@ -532,7 +538,8 @@ namespace ProjectVolley
                 float f = Mathf.Lerp(Mathf.Lerp(-.54f, .45f, carry), hitting ? -.35f : .34f, up);
                 float y = Mathf.Lerp(Mathf.Lerp(-.36f, -.21f, carry), hitting ? .46f : .65f, up);
                 float w = load * recover;
-                RaiseArms(i == 0 ? w : 0, i == 1 ? w : 0, f, side * .10f, y);
+                RaiseArms(i == 0 ? w : 0, i == 1 ? w : 0, f, side * .10f, y,
+                    hitting ? HandShape.Windup : HandShape.Reach, up);
             }
         }
     }

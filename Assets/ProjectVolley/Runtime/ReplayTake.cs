@@ -34,15 +34,14 @@ namespace ProjectVolley
 
             public void Capture(Transform node)
             {
-                position = node.localPosition;
-                rotation = node.localRotation;
+                node.GetLocalPositionAndRotation(out position,out rotation);
                 scale = node.localScale;
             }
 
             public void Apply(Transform node, in Pose next, float weight)
             {
-                node.localPosition = Vector3.Lerp(position,next.position,weight);
-                node.localRotation = Quaternion.Slerp(rotation,next.rotation,weight);
+                node.SetLocalPositionAndRotation(Vector3.Lerp(position,next.position,weight),
+                    Quaternion.Slerp(rotation,next.rotation,weight));
                 node.localScale = Vector3.Lerp(scale,next.scale,weight);
             }
         }

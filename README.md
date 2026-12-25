@@ -4,9 +4,11 @@
 
 玩家始终控制场上的一名运动员。左键处理当前最自然的动作，右键表达特殊意图，Pro 额外提供鼠标微调。先通过可重复的单机训练，逐个验证接球、进攻和扑救的手感。
 
-## 试打与回放 · 0.5.0
+## 试打与回放 · 0.6.0
 
-完整解压 `ProjectVolley-v0.5.0-Windows-x64.zip` 后双击 `ProjectVolley.exe`。本机最新构建位于 `Builds/v0.5.0/`。新的发行包各自保存训练进度与反馈，0.4 版仍在 `Builds/Calibration/` 读取原有记录。
+完整解压 `ProjectVolley-v0.6.0-Windows-x64.zip` 后双击 `ProjectVolley.exe`。本机最新构建位于 `Builds/v0.6.0/`。新包独立保存进度和反馈。0.5.0 的原始记录仍由原包读取。
+
+**看垫球手型**　正面垫起一球，按 **V → C → G**，用左右方向键逐帧看双手包握、拇指靠拢、伸肘和触球缓冲。滚轮调距离，按住右键旋转，按 G 返回原机位看肩部前送。再试上手传球、拦网和手背救球，比较手指弯曲和掌面朝向。手型随动作自动变化，Easy 和 Pro 沿用原来的操作。
 
 左边选分组，中间选项目，右边看场景、操作和观察重点。按 Enter 试打，用 R 重发，比较不同站位和出手时机。B 记录本球，M 查看本轮进度，P / N 依次试打，自动跳过未开放项目。
 
@@ -16,7 +18,7 @@
 
 [动作标注台](Video/Review/README.md)按可试打项目收集候选。双击 `Video/Review/打开标注台.cmd`，挑选标准动作并记录细节。原来的 [18 组资料](Video/README.md)保留。视频文件留在本地项目目录，仓库保存索引、量化数据与处理代码。
 
-[垫球触球帧](Docs/Images/Replay-contact.png) · [环绕球体看手臂](Docs/Images/Replay-orbit.png) · [鱼跃](Docs/Images/Replay-Dive.png) · [扣球](Docs/Images/Replay-Spike.png)
+[垫球触球帧](Docs/Images/Receive-shoulder.png) · [垫球手部特写](Docs/Images/Receive-grip.png) · [双手传球](Docs/Images/Set-hands.png) · [拦网](Docs/Images/Block-hands.png)
 
 ## 技术清单
 
@@ -34,9 +36,9 @@
 
 当前共 41 项单球原型。需要双方同时触球、队友跑位、连续触球或特殊救球的 13 项保留说明，清单内标注待开发。所有动作都需要实测校准。目前不计分，不消耗体力。
 
-![鱼跃触球的侧面机位](Docs/Images/Dive.png)
+![贴地救球的手型](Docs/Images/Pancake.png)
 
-[正面垫球](Docs/Images/Reception.png) · [攻手视角](Docs/Images/Spike-pov.png) · [双手传球](Docs/Images/SetHigh-pov.png) · [拦网](Docs/Images/Block-pov.png)
+[第一人称垫球](Docs/Images/Receive-pov.png) · [攻手挥臂](Docs/Images/Spike-hand.png) · [双手传球](Docs/Images/SetHigh-pov.png) · [拦网](Docs/Images/Block-pov.png)
 
 ## 打开工程
 

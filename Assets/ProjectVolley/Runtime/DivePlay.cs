@@ -9,8 +9,8 @@ namespace ProjectVolley
     {
         internal void SaveFingers(out Vector3 left, out Vector3 right)
         {
-            left = limbs[0].fingers.TransformPoint(Vector3.forward * .082f);
-            right = limbs[1].fingers.TransformPoint(Vector3.forward * .082f);
+            left = limbs[0].grip.FingerPad;
+            right = limbs[1].grip.FingerPad;
         }
 
         private static float SaveBlend(float time, float begin, float end) =>
@@ -74,7 +74,8 @@ namespace ProjectVolley
                 var limb = limbs[i];
                 int side = i * 2 - 1;
                 bool reaching = hand == 0 || hand == side;
-                var shoulder = trunk.localPosition + trunk.localRotation * new Vector3(side * .201f, .483f, 0);
+                var shoulder = MoveShoulder(limb, side, (reaching ? .036f : .008f)*weight,
+                    (.022f+.024f*brace)*weight, .013f*weight);
                 var support = heading * new Vector3(side * .275f, .049f, .465f - .12f * rise);
                 var wrist = support;
                 var handRotation = heading;
@@ -105,13 +106,11 @@ namespace ProjectVolley
                     pole = Vector3.Lerp(pole, new Vector3(side * .74f, 1.20f, -.87f),
                         SaveBlend(afterReach, .22f, .34f) * (1 - SaveBlend(afterReach, .52f, .7f)));
                 var elbow = Vector3.Lerp(limb.fore.localPosition, SaveJoint(shoulder, wrist, pole, .314f, .061f), weight);
-                Segment(limb.upper, shoulder, elbow);
-                Segment(limb.fore, elbow, wrist);
+                PlaceArm(limb, shoulder, elbow, wrist);
                 limb.hand.localPosition = wrist;
                 limb.hand.localRotation = Quaternion.Slerp(limb.hand.localRotation,
                     Quaternion.Slerp(handRotation, heading, brace), weight);
-                limb.fingers.localPosition = wrist + limb.hand.localRotation * Vector3.forward * .081f;
-                limb.fingers.localRotation = Quaternion.Slerp(limb.fingers.localRotation, limb.hand.localRotation, weight);
+                limb.grip.Pose(HandShape.Floor, weight, tuck*(1-unfold));
 
                 var hip = hips.localPosition + hips.localRotation * new Vector3(side * .094f, 0, 0);
                 // Only the long dive pushes off both feet. The heels rise highest

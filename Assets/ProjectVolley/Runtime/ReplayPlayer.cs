@@ -44,13 +44,9 @@ namespace ProjectVolley
         internal Vector3 DisplayBall => replayBall.position;
         internal Transform DisplayBody => ghost[0];
 
-        private static Transform[] Parts(Transform root)
-        {
-            var parts = new Transform[root.childCount+1];
-            parts[0] = root;
-            for (int i=1; i<parts.Length; i++) parts[i] = root.GetChild(i-1);
-            return parts;
-        }
+        // Cache the same depth-first order on both rigs once. Hands have three
+        // nested joints per finger, including nodes hidden by the current view.
+        private static Transform[] Parts(Transform root) => root.GetComponentsInChildren<Transform>(true);
 
         public ReplayPlayer(AthleteView athlete, Transform ball, Camera view, Font font)
         {
@@ -68,7 +64,7 @@ namespace ProjectVolley
             root.gameObject.SetActive(false);
             replayBall.gameObject.SetActive(false);
             camera = view;
-            rig = new ReplayCamera(view);
+            rig = new ReplayCamera(view, root);
             hud = new ReplayHud(font);
         }
 
@@ -134,7 +130,7 @@ namespace ProjectVolley
             clean = false;
             cursor = Mathf.Max(0,watching.Launch - 24);
             frame = watching.Display(cursor,ghost,replayBall);
-            rig.Reset(frame.center,frame.ball,frame.yaw);
+            rig.Reset(frame.center,frame.ball,frame.yaw,watching);
             Playing = true;
             return true;
         }
@@ -163,6 +159,7 @@ namespace ProjectVolley
 
         internal void ToEvent() => SeekFrame(watching.Contact >= 0 ? watching.Contact : watching.Landing);
         internal void CycleCamera() => rig.Cycle();
+        internal void ToggleHands() => rig.ToggleHands();
 
         internal void Update(float dt)
         {
@@ -193,8 +190,10 @@ namespace ProjectVolley
             {
                 cursor = Mathf.Min(cursor + Mathf.Min(dt,.10f)*Speed*ReplayTake.Rate, watching.Count-1);
                 if (cursor >= watching.Count-1) Playing = false;
+                frame = watching.Display(cursor,ghost,replayBall);
             }
-            frame = watching.Display(cursor,ghost,replayBall);
+            // SeekFrame already applied the pose. A paused camera can orbit the
+            // same hand without rewriting every transform on every render.
             rig.Update(frame.center,frame.ball,dt,!scrub);
         }
 

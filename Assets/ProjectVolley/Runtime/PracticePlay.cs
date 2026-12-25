@@ -67,6 +67,13 @@ namespace ProjectVolley
             return d + v * (t * (1 - drag * t)) - Vector3.up * (4.905f * t * t);
         }
 
+        private float ContactPulse()
+        {
+            if (!Report.contacted) return 0;
+            float age = Clock - Report.contactTime;
+            return Mathf.SmoothStep(0,1,age/.032f) * Mathf.SmoothStep(1,0,(age-.032f)/.097f);
+        }
+
         private void PassPose()
         {
             var p = Player;
@@ -101,7 +108,7 @@ namespace ProjectVolley
             float height = Mathf.Clamp(handHeight - .16f, .66f, 1.19f) + .17f * extend;
             Body.Pose(p.Feet, p.Yaw, p.Velocity, p.Grounded, p.Crouch + passBend,
                 platform ? w : 0, p.Stride, CameraIndex == 0, step * load,
-                height, Mathf.Clamp(handSide, -.25f, .25f));
+                height, Mathf.Clamp(handSide, -.25f, .25f), impact: platform ? ContactPulse() : 0);
             if (w < .01f || Clock < 0 || platform) return;
             float shoulder = 1.365f - .32f * (p.Crouch + passBend);
             if (overhead)
@@ -110,14 +117,14 @@ namespace ProjectVolley
                 float push = Mathf.SmoothStep(0,1,(age-.032f)/.125f);
                 float high = Mathf.Clamp(handHeight - shoulder - .13f, .22f, .58f);
                 Body.RaiseArms(w, w, .39f - recoil*.044f + push*.046f, handSide*.72f,
-                    high - recoil*.055f + push*.12f, recoil);
+                    high - recoil*.055f + push*.12f, HandShape.Set, recoil);
             }
             else
             {
                 bool left = passType == "左手";
                 Body.RaiseArms(left ? w : 0, left ? 0 : w, .39f,
                     Mathf.Clamp(handSide - Mathf.Sign(handSide)*.2f, -.58f, .58f),
-                    Mathf.Clamp(handHeight - shoulder - .095f, -.47f, .44f) + .1f * extend);
+                    Mathf.Clamp(handHeight - shoulder - .095f, -.47f, .44f) + .1f * extend, HandShape.Reach);
             }
         }
 
@@ -181,9 +188,15 @@ namespace ProjectVolley
 
         private void ServePose()
         {
-            if (WaitingServe) Body.RaiseArms(0,1,.4f,-.05f,-.28f);
+            if (WaitingServe || (Clock < .32f && ServeWeight <= 0))
+            {
+                float toss = WaitingServe ? 0 : Mathf.SmoothStep(0,1,Clock/.19f);
+                float w = WaitingServe ? 1 : Mathf.SmoothStep(1,0,(Clock-.145f)/.175f);
+                Body.RaiseArms(0,w,.36f+toss*.1f,-.05f,-.35f+toss*.49f,HandShape.Toss);
+            }
             else if (ServeWeight > 0)
-                Body.RaiseArms(0,ServeWeight, Underhand ? .48f : .28f,0,Underhand ? -.34f : .715f);
+                Body.RaiseArms(0,ServeWeight, Underhand ? .48f : .28f,0,Underhand ? -.34f : .715f,
+                    Underhand ? HandShape.Reach : HandShape.Spike, Mathf.SmoothStep(0,1,(serveAge-.10f)/.1f));
         }
 
         private void ServeContact(Vector3 start, ArmPose now)

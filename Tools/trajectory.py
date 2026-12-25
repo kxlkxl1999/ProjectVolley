@@ -21,6 +21,11 @@ def load(path):
         if (h["format"] != "ProjectVolley/1" or h["trialId"] != note["trialId"]
                 or not 0 < h["count"] <= 1440):
             raise ValueError("Wrong trial or format")
+        if "parents" in h:
+            parents = h["parents"]
+            if (len(parents) != len(h["nodes"]) or not parents or parents[0] != -1 or
+                    any(not isinstance(p, int) or not 0 <= p < i for i, p in enumerate(parents[1:], 1))):
+                raise ValueError("Invalid rig hierarchy")
         t = note["telemetry"]
         for key in ("build", "buildId", "codeSha256", "sourceCommit", "profileSha256", "drill", "randomSeed"):
             if key in t and t[key] != h["report"].get(key):
@@ -54,6 +59,26 @@ def measures(row):
     return out
 
 
+def joint_point(header, row, name, offset=(0, 0, 0)):
+    """Project a local joint offset to court coordinates (metres), from v0.6."""
+    i = header["nodes"].index(name)
+    if header["nodes"].count(name) != 1:
+        raise ValueError("Ambiguous joint: " + name)
+    point = offset
+    while i >= 0:
+        pose = row["local"][i]
+        x, y, z = (v * pose["scale"][k] for v, k in zip(point, "xyz"))
+        a, b, c, w = (pose["rotation"][k] for k in "xyzw")
+        # Rotate the scaled vector by q, then translate into its parent's axes.
+        u, v, t = 2*(b*z-c*y), 2*(c*x-a*z), 2*(a*y-b*x)
+        p = pose["position"]
+        point = (x + w*u + b*t - c*v + p["x"],
+                 y + w*v + c*u - a*t + p["y"],
+                 z + w*t + a*v - b*u + p["z"])
+        i = header["parents"][i]
+    return point
+
+
 def report(path, csv_path=None):
     note, h, rows = load(path)
     t = note["telemetry"]
@@ -66,6 +91,15 @@ def report(path, csv_path=None):
         result["status"] = "legacy snapshot only"
         return result
     result.update({k: h[k] for k in ("hz", "launch", "contact", "landing", "bookmark")})
+    if "parents" in h and h["contact"] >= 0:
+        contact = rows[h["contact"]]
+        result["rigNodes"] = len(h["nodes"])
+        result["contactJoints"] = {
+            side: {part: joint_point(h, contact, side+" "+part)
+                   for part in ("shoulder", "hand", "thumb 3", "index 3", "middle 3", "ring 3", "little 3")}
+            for side in ("Left", "Right")}
+        result["thumbJointGapMetres"] = math.dist(
+            *(j["thumb 3"] for j in result["contactJoints"].values()))
     result["commands"] = [
         dict(tick=r["tick"], seconds=round(r["state"]["clock"], 5), command=key)
         for r in rows for key in ("JumpDown", "JumpUp", "Pass", "RightClick")

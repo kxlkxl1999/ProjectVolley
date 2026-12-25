@@ -9,16 +9,17 @@ namespace ProjectVolley
     {
         private const int Ink = 0x18233D, Navy = 0x263859, Coral = 0xE55036, Gold = 0xFFB749,
             White = 0xFFF4DF, Skin = 0xD98C63, Blush = 0xB6654E, Hair = 0x241C32, Lock = 0x433046;
-        private readonly Transform root, trunk, hips, head;
+        private readonly Transform root, trunk, hips, head, neckBone;
         internal Transform Root => root;
         internal Vector3 ViewCenter => trunk.TransformPoint(Vector3.up * .23f);
-        private readonly MeshRenderer headRenderer;
+        private readonly MeshRenderer headRenderer, neckRenderer;
         private readonly Limb[] limbs = { new Limb(), new Limb() };
         private readonly Shader shader;
         private readonly Dictionary<int, Material> colours = new Dictionary<int, Material>();
         private sealed class Limb
         {
-            public Transform thigh, calf, shoe, upper, fore, hand, fingers;
+            public Transform thigh, calf, shoe, shoulder, upper, fore, hand;
+            public HandRig grip;
         }
 
         public AthleteView(Transform parent, Shader litShader)
@@ -27,104 +28,41 @@ namespace ProjectVolley
             root = new GameObject("Athlete 11").transform;
             root.SetParent(parent, false);
             hips = Part("Shorts");
-            Form(Navy, R(-.085f,.167f,.11f), R(.02f,.18f,.129f), R(.128f,.148f,.107f));
-            Oval(Navy, 0,-.065f,0,.168f,.076f,.119f);
-            Form(Ink, R(.084f,.162f,.115f), R(.12f,.154f,.112f));
+            BuildShorts();
             trunk = Part("Raglan jersey");
-            Form(Coral, R(.10f,.159f,.118f), R(.14f,.177f,.129f), R(.22f,.157f,.113f),
-                R(.373f,.192f,.141f), R(.46f,.214f,.134f), R(.516f,.194f,.108f), R(.56f,.081f,.083f));
-            Form(Gold, R(.105f,.164f,.122f), R(.119f,.17f,.126f));
-            Form(Ink, R(.546f,.114f,.094f), R(.565f,.088f,.084f), R(.574f,.073f,.071f));
-            for (int s = -1; s <= 1; s += 2)
-            {
-                Oval(Navy, s*.179f,.49f,0,.093f,.061f,.103f);
-                Oval(Gold, s*.171f,.51f,.066f,.074f,.018f,.029f);
-                // Follow the curved chest and back instead of floating a flat decal.
-                for (int f = -1; f <= 1; f += 2)
-                {
-                    Form(White, R(.279f,.014f,.005f), R(.373f,.014f,.005f,.016f*f),
-                        R(.441f,.014f,.005f,.011f*f), s*.032f, f*.122f);
-                    Oval(White, s*.032f+.01f*f,.429f,.135f*f,.024f,.011f,.006f,-26*f);
-                }
-            }
-            head = Part("Head and neck");
-            Form(Skin,R(-.211f,.068f,.063f,-.02f),R(-.045f,.057f,.059f));
-            Form(Skin,R(-.12f,.035f,.047f,.051f),R(-.097f,.068f,.085f,.021f),
-                R(-.041f,.093f,.106f,.011f),R(.039f,.103f,.112f),R(.116f,.091f,.097f),R(.16f,.041f,.05f));
-            Oval(Skin,0,-.032f,.115f,.012f,.016f,.01f);
-            Oval(Blush,0,-.067f,.112f,.022f,.003f,.003f);
-            Oval(Hair,0,.042f,-.046f,.121f,.14f,.105f);
-            Oval(Hair,0,.102f,0,.122f,.092f,.134f);
-            for (int s = -1; s <= 1; s+=2)
-            {
-                Oval(Skin,s*.1f,-.027f,0,.02f,.032f,.018f);
-                Oval(White,s*.043f,0,.103f,.023f,.014f,.008f);
-                Oval(Hair,s*.041f,.001f,.11f,.01f,.014f,.005f);
-                Oval(White,s*.039f,.006f,.115f,.003f,.003f,.002f);
-                Oval(Hair,s*.044f,.023f,.106f,.029f,.005f,.005f,s*12);
-                Oval(Hair,s*.099f,.043f,.038f,.019f,.064f,.047f);
-            }
-            for (int i = -3; i <= 3; i++)
-                Oval(i%3 == 0 ? Lock : Hair,i*.03f,.106f+.008f*Mathf.Sin(i*3.7f),
-                    .107f-i*i*.0058f,.029f,.068f+.01f*Mathf.Cos(i*4),.024f,25-i*5);
-
+            BuildJersey();
+            neckBone = Part("Neck");
+            Form(Skin,R(-.27f,.077f,.077f),R(.12f,.072f,.072f),R(.54f,.059f,.059f),
+                R(.87f,.059f,.059f),R(1.31f,.066f,.066f));
+            head = Part("Head");
+            BuildHead();
             for (int i = 0; i < 2; i++)
             {
                 int side = 2*i-1;
                 Limb leg = limbs[i];
-                // Segment meshes use a unit longitudinal axis, scaled to the joint distance.
                 leg.thigh = Part("Thigh");
-                Form(Skin,R(.29f,.089f,.102f),R(.71f,.078f,.079f),R(1,.063f,.066f));
-                Form(Navy,R(-.08f,.092f,.114f),R(.34f,.105f,.115f),R(.62f,.1f,.103f));
-                Form(Coral,R(.55f,.104f,.111f),R(.592f,.103f,.108f));
-                Form(Ink,R(.75f,.081f,.081f),R(1.08f,.077f,.079f));
+                BuildThigh(side);
                 leg.calf = Part("Calf and knee pad");
-                Form(Skin,R(.11f,.064f,.063f),R(.37f,.069f,.072f),R(.8f,.041f,.044f));
-                Form(Ink,R(-.1f,.076f,.079f),R(.12f,.074f,.075f),R(.22f,.071f,.073f));
-                Oval(Navy,0,0,0,.082f,.18f,.09f);
-                Form(White,R(.595f,.059f,.064f),R(.83f,.045f,.052f),R(1.1f,.047f,.05f));
-                Form(Coral,R(.615f,.06f,.065f),R(.65f,.059f,.064f));
-                Form(Ink,R(.67f,.058f,.063f),R(.692f,.057f,.062f));
+                BuildCalf(side);
                 leg.shoe = Part("Court shoe");
-                Form(Ink,R(0,.058f,.138f,.053f),R(.016f,.065f,.145f,.053f));
-                Form(White,R(.016f,.065f,.145f,.053f),R(.061f,.068f,.139f,.055f),
-                    R(.078f,.062f,.132f,.055f),R(.107f,.056f,.088f,.013f),R(.125f,.052f,.064f,0));
-                Oval(Coral,0,.068f,-.029f,.066f,.04f,.061f);
-                for(int j=0;j<3;j++)
-                    Oval(Navy,0,.103f-j*.008f,.065f+j*.019f,.039f,.005f,.009f);
-                leg.upper = Part("Sleeve and upper arm");
-                Form(Skin,R(.32f,.069f,.071f),R(.64f,.064f,.067f),R(1,.047f,.049f));
-                Form(Navy,R(-.13f,.056f,.067f),R(.04f,.098f,.101f),R(.39f,.091f,.092f),R(.51f,.085f,.084f));
-                Form(Gold,R(.39f,.093f,.094f),R(.433f,.091f,.091f));
-                leg.fore = Part("Forearm");
-                Oval(Skin,0,0,0,.05f,.147f,.05f);
-                Form(Skin,R(0,.049f,.05f),R(.22f,.057f,.055f),R(.58f,.045f,.044f),R(1,.034f,.034f));
-                Form(White,R(.797f,.042f,.041f),R(.922f,.038f,.039f));
-                Form(Coral,R(.82f,.043f,.042f),R(.852f,.042f,.042f));
-                leg.hand = Part("Hand");
-                Oval(Skin,0,0,.043f,.052f,.032f,.074f);
-                Oval(Skin,-side*.032f,.022f,.072f,.021f,.022f,.061f,side*12);
-                leg.fingers = Part("Fingers");
-                for (int f=0;f<4;f++)
-                {
-                    float z = .044f-.003f*(f-1)*(f-1);
-                    float x = side*(f-1.5f)*.022f;
-                    Oval(Skin,x,-.006f,z,.0124f,.016f,z+.012f);
-                    Oval(Skin,x,-.021f,2*z,.0114f,.022f,.016f);
-                }
+                BuildShoe(side);
+                BuildArm(leg, side);
             }
             Flush();
             headRenderer = head.GetComponent<MeshRenderer>();
+            neckRenderer = neckBone.GetComponent<MeshRenderer>();
             Pose(Vector3.zero, 0, Vector3.zero, true, 0, 0, 0, false);
         }
 
         public void Pose(Vector3 feet, float yawDegrees, Vector3 velocity, bool grounded,
             float crouch, float receive, float stridePhase, bool firstPerson,
-            float lateralPlant = 0, float platformHeight = -1, float platformSide = 0, float extendedKnee = 0)
+            float lateralPlant = 0, float platformHeight = -1, float platformSide = 0, float extendedKnee = 0,
+            float impact = 0)
         {
             root.SetPositionAndRotation(feet, Quaternion.Euler(0, yawDegrees, 0));
             palmOffset[0] = palmOffset[1] = Vector3.zero;
             headRenderer.shadowCastingMode = firstPerson ? ShadowCastingMode.ShadowsOnly : ShadowCastingMode.On;
+            neckRenderer.shadowCastingMode = headRenderer.shadowCastingMode;
             Vector3 motion = root.InverseTransformDirection(new Vector3(velocity.x, 0, velocity.z));
             float run = Mathf.Clamp01(motion.magnitude / 4.5f);
             float c = Mathf.Clamp01(crouch), r = Mathf.Clamp01(receive);
@@ -134,10 +72,11 @@ namespace ProjectVolley
             Vector3 centre = new Vector3(.024f*sway, .896f-drop-.035f*Mathf.Abs(sway), -.036f-.166f*c);
             hips.localPosition = trunk.localPosition = centre;
             hips.localRotation = Quaternion.Euler(0, -sway*10,0);
-            trunk.localRotation = Quaternion.Euler(11+17*c+run*7+r*13, sway*11*(1-r), -sway*3);
+            trunk.localRotation = Quaternion.Euler(11+17*c+run*7+r*6, sway*11*(1-r), -sway*3);
             Vector3 neck = centre + trunk.localRotation * new Vector3(0,.533f,0);
             head.localPosition = neck + new Vector3(0,.185f,.058f);
             head.localRotation = Quaternion.Euler(-9*fall+6*r,0,-sway*3);
+            PlaceNeck();
             for (int i=0;i<2;i++)
             {
                 int side = i*2-1;
@@ -180,7 +119,9 @@ namespace ProjectVolley
                 limb.shoe.localPosition = foot;
                 limb.shoe.localRotation = Quaternion.Euler(lift*58,side*9,0);
 
-                Vector3 shoulder = centre+trunk.localRotation*new Vector3(side*.201f,.483f,0);
+                float reach = Mathf.SmoothStep(0,1,r);
+                Vector3 shoulder = MoveShoulder(limb, side, .061f*reach - .013f*impact - .009f*stride,
+                    .065f*reach - .018f*stride, .032f*reach);
                 float swing = -stride*.22f;
                 Vector3 elbow = shoulder+new Vector3(side*.068f,-.317f,.025f+swing);
                 Vector3 wrist = elbow+new Vector3(-side*.078f,-.082f+swing*.59f,.282f+.037f*run);
@@ -189,59 +130,54 @@ namespace ProjectVolley
                     elbow += new Vector3(side*.045f,.21f,.16f)*(1-fall);
                     wrist += new Vector3(side*.04f,.48f,.055f)*(1-fall);
                 }
-                if (platformHeight > 0)
+                // Join the palms before the elbows finish extending. The grip stays
+                // together through contact, including with an off-centre pass.
+                float join = Mathf.SmoothStep(0, 1, r * 1.34f);
+                var target = new Vector3(platformSide, platformHeight > 0 ? platformHeight : .93f-drop, .74f);
+                Vector3 joint = target + GripOffset(side, platformSide);
+                if (r > 0)
                 {
-                    // The joined wrists and both forearms form one sloping plane.
-                    // Keep the elbows almost straight even when stepping sideways.
-                    var joint = new Vector3(platformSide + side*.04f, platformHeight, .74f);
-                    var locked = Vector3.Lerp(shoulder, joint, .51f) + Vector3.down * .012f;
-                    elbow = Vector3.Lerp(elbow, locked, r);
-                    wrist = Vector3.Lerp(wrist, joint, r);
+                    // Close sideways first, then extend the joined hands. A
+                    // straight lerp of elbow and wrist would stretch the forearm.
+                    float depth = Mathf.Lerp(wrist.z,joint.z,reach);
+                    wrist = Vector3.Lerp(wrist,joint,join);
+                    wrist.z = depth;
+                    elbow = BendArm(shoulder,wrist,elbow,Vector3.down,reach,.012f+.008f*impact);
                 }
-                else
-                {
-                    elbow = Vector3.Lerp(elbow,new Vector3(side*.12f,.904f-drop,.415f),r);
-                    wrist = Vector3.Lerp(wrist,new Vector3(side*.053f,.93f-drop,.74f),r);
-                }
-                Segment(limb.upper,shoulder,elbow);
-                Segment(limb.fore,elbow,wrist);
+                PlaceArm(limb, shoulder, elbow, wrist);
                 limb.hand.localPosition = wrist;
-                limb.hand.localRotation = Quaternion.LookRotation(wrist-elbow) *
-                    Quaternion.Euler(0,side*10*r,side*(35-29*r));
-                limb.fingers.localPosition = wrist + limb.hand.localRotation * new Vector3(0,0,.081f);
-                limb.fingers.localRotation = limb.hand.localRotation * Quaternion.Euler(14+110*r,0,0);
+                var ready = Quaternion.LookRotation(wrist-elbow) * Quaternion.Euler(7+3*stride,0,-side*49);
+                limb.hand.localRotation = Quaternion.Slerp(ready, GripRotation(side, platformSide, impact), join);
+                limb.grip.Pose(HandShape.Ready, 1, stride);
+                if (r > 0) limb.grip.Pose(HandShape.Platform, join, impact);
             }
+        }
+
+        private void PlaceNeck()
+        {
+            var collar = trunk.localPosition + trunk.localRotation*new Vector3(0,.526f,0);
+            var skull = head.localPosition + head.localRotation * new Vector3(0,-.068f,-.025f);
+            Segment(neckBone,collar,skull);
+        }
+
+        // Anatomical gaze for the visible rig only. The player's camera and the
+        // collision proxies remain independent, including during a shoulder roll.
+        internal void LookAtBall(Vector3 worldBall, bool saving)
+        {
+            if (!saving)
+            {
+                Vector3 d = root.InverseTransformPoint(worldBall) - head.localPosition;
+                float ahead = Mathf.Max(.21f,d.z);
+                float pitch = -Mathf.Atan2(d.y, Mathf.Sqrt(ahead*ahead+d.x*d.x))*Mathf.Rad2Deg;
+                float yaw = Mathf.Atan2(d.x,ahead)*Mathf.Rad2Deg;
+                var look = Quaternion.Euler(Mathf.Clamp(pitch*.73f,-48,32),Mathf.Clamp(yaw*.75f,-53,53),0);
+                float track = Mathf.SmoothStep(0,1,(d.z+.42f)/.52f);
+                head.localRotation = Quaternion.Slerp(head.localRotation,look,track);
+            }
+            PlaceNeck();
         }
 
         private readonly Vector3[] palmOffset = new Vector3[2];
-
-        internal void RaiseArms(float left, float right, float forward, float lateral, float overhead,
-            float wristFlex = 0)
-        {
-            for (int i = 0; i < 2; ++i)
-            {
-                float w = i == 0 ? left : right;
-                if (w <= 0) continue;
-                var limb = limbs[i];
-                int side = i*2-1;
-                Vector3 shoulder = trunk.localPosition + trunk.localRotation * new Vector3(side*.201f,.483f,0);
-                float close = Mathf.Min(left,right) > .01f ? .09f : 0;
-                Vector3 aim = Vector3.ClampMagnitude(new Vector3(lateral - side*close,overhead,forward),.79f);
-                Vector3 palm = Vector3.Lerp(limb.hand.localPosition, shoulder + aim, w);
-                Vector3 axis = palm - shoulder;
-                Vector3 bend = Vector3.ProjectOnPlane(new Vector3(side*.55f,-.7f,-.55f),axis).normalized;
-                Vector3 elbow = shoulder + axis*.46f + bend*Mathf.Sqrt(Mathf.Max(.0002f,.39f*.39f-.25f*axis.sqrMagnitude));
-                var direction = (palm-elbow).normalized;
-                Segment(limb.upper,shoulder,elbow);
-                Segment(limb.fore,elbow,palm-direction*.065f);
-                limb.hand.localPosition = palm-direction*.065f;
-                limb.hand.localRotation = Quaternion.LookRotation(direction,Vector3.back + Vector3.up*.4f)
-                    * Quaternion.Euler(-24f*wristFlex, 0, 0);
-                limb.fingers.localPosition = limb.hand.localPosition + limb.hand.localRotation * Vector3.forward * .081f;
-                limb.fingers.localRotation = limb.hand.localRotation * Quaternion.Euler(8+17f*wristFlex,0,0);
-                palmOffset[i] = root.TransformDirection(direction*.065f);
-            }
-        }
 
         public void ArmPoints(out Vector3 leftElbow, out Vector3 leftWrist,
             out Vector3 rightElbow, out Vector3 rightWrist)
@@ -275,32 +211,42 @@ namespace ProjectVolley
         private void Flush()
         {
             if (!current) return;
-            var mats = new List<Material>();
             var mesh = new Mesh { name = current.name };
+            FillMesh(mesh, current.gameObject.AddComponent<MeshRenderer>());
+            mesh.UploadMeshData(true);
+            current.gameObject.AddComponent<MeshFilter>().sharedMesh = mesh;
+            current = null;
+        }
+
+        private void FillMesh(Mesh mesh, Renderer renderer)
+        {
+            var mats = new List<Material>();
             mesh.SetVertices(vertices);
             mesh.subMeshCount = indices.Count;
             foreach (var p in indices)
             {
-                int rgb = p.Key;
-                if(!colours.TryGetValue(rgb,out Material m))
-                {
-                    m = new Material(shader);
-                    Color colour = new Color32((byte)(rgb>>16),(byte)(rgb>>8),(byte)rgb,255);
-                    m.SetColor("_BaseColor",colour);
-                    m.SetFloat("_Smoothness",.21f);
-                    m.EnableKeyword("_EMISSION");
-                    m.SetColor("_EmissionColor",colour.linear*.27f);
-                    colours.Add(rgb,m);
-                }
                 mesh.SetTriangles(p.Value,mats.Count);
-                mats.Add(m);
+                mats.Add(Paint(p.Key));
             }
             mesh.RecalculateNormals();
-            mesh.UploadMeshData(true);
-            current.gameObject.AddComponent<MeshFilter>().sharedMesh = mesh;
-            current.gameObject.AddComponent<MeshRenderer>().sharedMaterials = mats.ToArray();
+            renderer.sharedMaterials = mats.ToArray();
             indices.Clear();
             vertices.Clear();
+        }
+
+        private Material Paint(int rgb)
+        {
+            if (!colours.TryGetValue(rgb, out Material m))
+            {
+                m = new Material(shader);
+                Color colour = new Color32((byte)(rgb>>16),(byte)(rgb>>8),(byte)rgb,255);
+                m.SetColor("_BaseColor", colour);
+                m.SetFloat("_Smoothness", .21f);
+                m.EnableKeyword("_EMISSION");
+                m.SetColor("_EmissionColor", colour.linear*.27f);
+                colours.Add(rgb,m);
+            }
+            return m;
         }
 
         private static Vector4 R(float y,float w,float d,float z=0) => new Vector4(y,w,d,z);

@@ -15,6 +15,7 @@ namespace ProjectVolley
             public string format, trialId, athleteJson;
             public int hz, count, launch, contact, landing, bookmark;
             public string[] nodes;
+            public int[] parents;
             public TrialReport report;
         }
 
@@ -31,12 +32,28 @@ namespace ProjectVolley
         internal int Bookmark { get; private set; }
         internal Frame At(int index) => frames[(start+index) % Capacity];
 
+        // Pose coordinates are local, so a joint's parent is needed to
+        // reconstruct its position outside Unity. The athlete root has no parent.
+        private static int[] ParentIndices(Transform[] rig)
+        {
+            var parents = new int[rig.Length];
+            parents[0] = -1;
+            for (int i = 1; i < rig.Length; i++)
+            {
+                int p = Array.IndexOf(rig,rig[i].parent,0,i);
+                if (p < 0) throw new InvalidDataException("Incomplete athlete rig");
+                parents[i] = p;
+            }
+            return parents;
+        }
+
         internal void Write(Stream file, string id, TrialReport report, Transform[] rig,
             AthleteProfile profile, int bookmark)
         {
             if (Count < 1) throw new InvalidDataException("Empty trajectory");
             var header = new Header {
                 format = Format, hz = Rate, nodes = Array.ConvertAll(rig, n => n.name),
+                parents = ParentIndices(rig),
                 count = Count, launch = Launch, contact = Contact, landing = Landing,
                 bookmark = bookmark, trialId = id, report = report,
                 athleteJson = archivedProfile ?? JsonUtility.ToJson(profile)
@@ -73,12 +90,15 @@ namespace ProjectVolley
             }
             var h = JsonUtility.FromJson<Header>(Next());
             if (h == null || h.format != Format || h.hz != Rate || h.count < 1 || h.count > Capacity ||
-                h.nodes?.Length != rig.Length || h.report == null || h.trialId != id)
+                h.nodes?.Length != rig.Length || h.parents?.Length != rig.Length ||
+                h.report == null || h.trialId != id)
                 throw new InvalidDataException("Unknown trajectory or wrong trial");
             foreach (int tick in new[] { h.launch,h.contact,h.landing,h.bookmark })
                 if (tick < -1 || tick >= h.count) throw new InvalidDataException("Invalid event");
+            var parents = ParentIndices(rig);
             for (int n=0; n<rig.Length; n++)
-                if (h.nodes[n] != rig[n].name) throw new InvalidDataException("Rig mismatch");
+                if (h.nodes[n] != rig[n].name || h.parents[n] != parents[n])
+                    throw new InvalidDataException("Rig mismatch");
             var take = new ReplayTake(rig.Length) {
                 Count = h.count, Launch = h.launch, Contact = h.contact, Landing = h.landing,
                 Report = h.report, ArchivedId = id, Bookmark = h.bookmark, archivedProfile = h.athleteJson
@@ -89,6 +109,13 @@ namespace ProjectVolley
                 if (row == null || row.tick != i || row.local?.Length != rig.Length ||
                     !(row.state.ball.sqrMagnitude < 1e6f && row.state.center.sqrMagnitude < 1e6f))
                     throw new InvalidDataException("Bad replay frame");
+                foreach (var joint in row.local)
+                {
+                    float norm = Quaternion.Dot(joint.rotation,joint.rotation);
+                    if (!(joint.position.sqrMagnitude < 1e6f && joint.scale.sqrMagnitude < 1e6f &&
+                          norm > .99f && norm < 1.01f))
+                        throw new InvalidDataException("Invalid joint pose at tick " + i);
+                }
                 take.frames[i] = row.state;
                 Array.Copy(row.local,0,take.pose,i*rig.Length,rig.Length);
             }

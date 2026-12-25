@@ -13,6 +13,7 @@ namespace ProjectVolley
             try
             {
                 var trial = new TrainingTrial(profile, new AthleteView(root.transform, shader));
+                VerifyArticulation(trial.Body);
                 CheckMovement(trial, profile);
                 var idle = Feed(trial, Drill.Front, false, false);
                 Require(!idle.passed && idle.presses == 0 && idle.landed, "passive contact", idle);
@@ -63,11 +64,59 @@ namespace ProjectVolley
                 var generated = new HashSet<UnityEngine.Object>();
                 foreach (var filter in root.GetComponentsInChildren<MeshFilter>())
                     generated.Add(filter.sharedMesh);
-                foreach (var renderer in root.GetComponentsInChildren<MeshRenderer>())
+                foreach (var skin in root.GetComponentsInChildren<SkinnedMeshRenderer>())
+                    generated.Add(skin.sharedMesh);
+                foreach (var renderer in root.GetComponentsInChildren<Renderer>())
                     foreach (var material in renderer.sharedMaterials) generated.Add(material);
                 UnityEngine.Object.DestroyImmediate(root);
                 foreach (var obj in generated) if (obj) UnityEngine.Object.DestroyImmediate(obj);
             }
+        }
+
+        private static void VerifyArticulation(AthleteView body)
+        {
+            var nodes = body.Root.GetComponentsInChildren<Transform>();
+            Transform Bone(string name) => Array.Find(nodes,n=>n.name==name)
+                ?? throw new InvalidOperationException("Missing joint: " + name);
+            Transform left = Bone("Left hand"), right = Bone("Right hand");
+            Transform lThumb = Bone("Left thumb 3"), rThumb = Bone("Right thumb 3");
+            var shoulder = Bone("Left shoulder");
+            float Fan() => Vector3.Distance(Bone("Left index 3").position, Bone("Left little 3").position);
+            void Receive(float w, float lateral=0, float pulse=0) =>
+                body.Pose(Vector3.zero,0,Vector3.zero,true,.3f,w,0,false,
+                    platformHeight:.89f, platformSide:lateral, impact:pulse);
+            Receive(0);
+            Vector3 rest = shoulder.localPosition;
+            float ready = Fan();
+            for (int frame=1; frame<=24; ++frame)
+            {
+                Receive(frame/24f);
+                body.ArmPoints(out var elbow, out var wrist, out _, out _);
+                float forearm = Vector3.Distance(wrist,elbow);
+                if (forearm < .29f || forearm > .35f || Vector3.Distance(shoulder.position,elbow) > .36f)
+                    throw new InvalidOperationException($"Invalid arm length while joining hands, forearm {forearm}");
+            }
+            foreach (float lateral in new[] { -.25f, 0, .25f })
+            {
+                Receive(.76f,lateral);
+                float joined = (left.position-right.position).magnitude;
+                Receive(1,lateral);
+                var shrug = shoulder.localPosition;
+                float gap = Vector3.Distance(lThumb.position,rThumb.position);
+                if (joined > .08f || gap < .018f || gap > .026f ||
+                    Vector3.Dot(lThumb.forward,rThumb.forward)<.99f ||
+                    shrug.y-rest.y < .01f || shrug.z-rest.z < .08f)
+                    throw new InvalidOperationException($"Grip or shoulder: wrists {joined}, thumbs {gap}, shoulder {shrug-rest}");
+                Receive(1,lateral,1);
+                if (shoulder.localPosition.y >= shrug.y-.008f)
+                    throw new InvalidOperationException("Forearm reception lost the impact recoil");
+            }
+            Receive(0);
+            body.RaiseArms(1,1,.215f,0,.74f,HandShape.Block);
+            if (Fan() <= ready+.017f) throw new InvalidOperationException("Block fingers did not spread");
+            var hand = left.GetComponent<SkinnedMeshRenderer>();
+            if (!hand || hand.bones.Length != 16 || hand.sharedMesh.bindposes.Length != 16)
+                throw new InvalidOperationException("Hand skin not bound to all digits");
         }
 
         private static TrialReport Feed(TrainingTrial t, Drill drill, bool easy, bool click,

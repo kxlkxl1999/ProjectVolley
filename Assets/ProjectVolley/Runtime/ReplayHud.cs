@@ -102,12 +102,14 @@ namespace ProjectVolley
                 Label(42, 54, 330, $"回放   /   {state}   {replay.Speed:0.###}×     {replay.Result}", 15, Mint);
 
                 Fill(w - 446, 18, 424, 72, Panel);
-                Label(w - 428, 25, 180, $"Tab   {replay.Mode}", 17, Mint);
+                bool hands = replay.Mode == "手部特写";
+                Label(w - 428, 25, 180, hands ? "手部特写" : $"Tab   {replay.Mode}", 17, Mint);
                 Label(w - 254, 25, 214, "按住右键转向     滚轮缩放", 15, White, TextAnchor.MiddleRight);
-                string travel = replay.Mode == "自由飞行"
-                    ? "WASD  自由移动    Q  下降    E  上升    Shift  加速"
-                    : "WASD  进入自由飞行      H  隐藏或显示界面";
-                Label(w - 428, 54, 388, travel, 15, Slate);
+                Label(w - 428, 54, 108, hands ? "G  退出特写" : "G  手部特写", 15, Mint);
+                string travel = hands ? "Tab  切换机位      H  隐藏界面" : replay.Mode == "自由飞行"
+                    ? "WASD  移动    Q / E  升降    Shift  加速"
+                    : "WASD  自由飞行      H  隐藏界面";
+                Label(w - 324, 54, 284, travel, 15, Slate, TextAnchor.MiddleRight);
                 if (!string.IsNullOrWhiteSpace(notice))
                 {
                     Fill(410, 24, w - 874, 42, Panel);

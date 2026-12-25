@@ -22,6 +22,67 @@ namespace ProjectVolley
             return true;
         }
 
+        // Exercise the file reader and the renderer together. An omitted distal
+        // joint would otherwise inherit the ghost's initial (relaxed) pose.
+        private static bool CheckArticulatedTrack(TrainingTrial trial, ReplayTake saved, Transform ghost)
+        {
+            var rig = ghost.GetComponentsInChildren<Transform>(true);
+            foreach (var side in new[] { "Left", "Right" })
+            {
+                var hand = System.Array.Find(rig, t => t.name == side + " hand");
+                if (!hand || !System.Array.Exists(rig, t => t.name == side + " shoulder")) return false;
+                foreach (var digit in new[] { "thumb", "index", "middle", "ring", "little" })
+                {
+                    var parent = hand;
+                    for (int joint = 1; joint <= 3; joint++)
+                    {
+                        parent = parent.Find($"{side} {digit} {joint}");
+                        if (!parent) return false;
+                    }
+                }
+            }
+            var live = trial.Body.Root.GetComponentsInChildren<Transform>(true);
+            if (live.Length != rig.Length) return false;
+            var ball = new GameObject("Archived pose test");
+            var previous = new Quaternion[rig.Length];
+            int camera = trial.CameraIndex;
+            try
+            {
+                trial.Begin(Drill.Front,true,0);
+                for (int i=0;i<saved.Count;i++)
+                {
+                    var tick = saved.At(i);
+                    trial.CameraIndex = tick.camera;
+                    trial.Tick(tick.input);
+                    saved.Display(i,rig,ball.transform);
+                    if ((tick.ball-trial.Ball.Position).sqrMagnitude > 1e-8f ||
+                        (tick.feet-trial.Player.Feet).sqrMagnitude > 1e-8f ||
+                        !MatchPose(trial.Body.Root,ghost))
+                    {
+                        Debug.LogError("Replay resimulation mismatch at tick " + i);
+                        return false;
+                    }
+                    // Slow motion interpolates each link locally before applying the
+                    // parent's motion, including within each three-link finger.
+                    if (i > 0) saved.Display(i-.5f,rig,ball.transform);
+                    for (int n=0;n<rig.Length;n++)
+                    {
+                        var current = live[n].localRotation;
+                        if (i>0 && Mathf.Abs(Quaternion.Dot(rig[n].localRotation,
+                            Quaternion.Slerp(previous[n],current,.5f))) < .99999f) return false;
+                        previous[n] = current;
+                    }
+                }
+                Debug.Log($"Trajectory replay steps checked: {saved.Count}, nodes: {rig.Length}, finger joints: 30");
+                return true;
+            }
+            finally
+            {
+                trial.CameraIndex = camera;
+                Object.Destroy(ball);
+            }
+        }
+
         private static IEnumerator ReplayCheck(FeedPreview lab, Keyboard keys)
         {
             var replay = lab.Replay;
@@ -88,8 +149,45 @@ namespace ProjectVolley
             InputSystem.QueueStateEvent(mouse,new MouseState());
             yield return null;
             replay.Update(.02f);
-            InputSystem.RemoveDevice(mouse);
             replay.ToEvent();
+            Vector3 Palm(string side) => replay.DisplayBody.Find(side+" hand").TransformPoint(Vector3.forward*.065f);
+            Vector3 Hands() => (Palm("Left") + Palm("Right"))*.5f;
+            bool Framed(Vector3 target) => Vector3.Dot(view.transform.forward,
+                (target-view.transform.position).normalized) > .99999f;
+
+            var fullEye = view.transform.position;
+            InputSystem.QueueStateEvent(keys,new KeyboardState(Key.G));
+            yield return null;
+            replay.Update(.02f);
+            Check(replay.Mode=="手部特写" && Framed(Hands()) && replay.Time==replay.Contact,
+                "G frames both palms without changing the clock");
+            Check(SaveFrame(view,"replay-hands"),"hands render");
+            float distance = Vector3.Distance(view.transform.position,Hands());
+            var initialAngle = view.transform.rotation;
+            InputSystem.QueueStateEvent(keys,new KeyboardState());
+            InputSystem.QueueStateEvent(mouse, new MouseState {
+                position = new Vector2(Screen.width*.5f, Screen.height*.5f),
+                delta = new Vector2(20,-10), scroll = new Vector2(0,120)
+            }.WithButton(MouseButton.Right));
+            yield return null;
+            mouse.MakeCurrent();
+            replay.Update(.02f);
+            Check(Framed(Hands()) && Vector3.Distance(view.transform.position,Hands()) < distance &&
+                Quaternion.Angle(initialAngle,view.transform.rotation) > 1f, "hands orbit and zoom");
+            var adjustedEye = view.transform.position;
+            replay.SeekFrame(Mathf.RoundToInt(replay.Contact/TrainingTrial.Dt)-16);
+            Check(Framed(Hands()),"hand tracking before contact");
+            replay.ToEvent();
+            Check((view.transform.position-adjustedEye).sqrMagnitude<1e-8f,"hand framing on seek");
+            InputSystem.QueueStateEvent(mouse,new MouseState());
+            InputSystem.QueueStateEvent(keys,new KeyboardState(Key.G));
+            yield return null;
+            replay.Update(.02f);
+            Check(replay.Mode=="环绕球员" && (view.transform.position-fullEye).sqrMagnitude<1e-8f,
+                "G restores previous camera");
+            InputSystem.RemoveDevice(mouse);
+            replay.ToggleHands();
+            Check((view.transform.position-adjustedEye).sqrMagnitude<1e-8f,"remember hand framing");
             var folder = Path.Combine(Scratch,"Feedback");
             var before = Directory.GetFiles(folder,"*.json");
             string original = before.Length == 1 ? File.ReadAllText(before[0]) : "";
@@ -113,6 +211,7 @@ namespace ProjectVolley
                 "release isolation");
             Debug.Log($"Isolated build {r.buildId} at {r.sourceCommit} (dirty={r.modified})");
             Vector3 chosenEye = view.transform.position;
+            var chosenAngle = view.transform.rotation;
             lab.OpenFeedback();
             foreach (char c in "上轮触球处复查") InputSystem.QueueTextEvent(keys,c);
             yield return null;
@@ -125,7 +224,7 @@ namespace ProjectVolley
             {
                 string json = File.ReadAllText(path);
                 if (json.Contains("上轮触球处复查") && json.Contains("REC-001") &&
-                    json.Contains("\"replay\":{") && json.Contains("环绕球员")) newNote = true;
+                    json.Contains("\"replay\":{") && json.Contains("手部特写")) newNote = true;
             }
             Check(newNote && before.Length==1 && File.ReadAllText(before[0])==original &&
                 lab.Progress.Previous("REC-001")==2 && lab.Progress.Count("DEF-009")==0,
@@ -152,6 +251,8 @@ namespace ProjectVolley
                 if (!replay.Active) yield break;
                 Check(!replay.Playing && replay.Time == replay.Contact &&
                     replay.DisplayBall == touch && replay.ArchivedId == note.trialId &&
+                    replay.Mode=="手部特写" && Framed(Hands()) &&
+                    Mathf.Abs(Quaternion.Dot(chosenAngle,view.transform.rotation)) > .99999f &&
                     (view.transform.position-chosenEye).sqrMagnitude < .00001f, "archived contact playback");
                 lab.StopReplay();
                 byte[] bytes = File.ReadAllBytes(note.path);
@@ -177,6 +278,11 @@ namespace ProjectVolley
                 Mathf.Abs(replay.Launch-2)<.01f,"rolling preparation buffer");
             replay.ToEvent();
             Check((replay.DisplayBall-replay.Report.contactPoint).sqrMagnitude<.0001f,"serve seek");
+            replay.ToggleHands();
+            Check(Framed(Palm("Right")),"serve follows the striking hand");
+            Check(SaveFrame(view,"replay-serve-hands"),"single hand render");
+            replay.SeekFrame(Mathf.RoundToInt(replay.Launch/TrainingTrial.Dt));
+            Check(Framed(Palm("Right")),"stable hand during toss");
             lab.StopReplay();
             lab.Trial.Begin(Drill.Short,true,.5f);
             for(int i=0;i<600;i++) lab.Step(default);
@@ -192,19 +298,8 @@ namespace ProjectVolley
                     lab.Trial.Ball.Velocity == note.telemetry.feedVelocity &&
                     lab.Trial.Player.Feet == note.telemetry.trialStart, "retry source");
                 var saved = replay.Read(note.path,note.trialId);
-                lab.Trial.Begin(Drill.Front,true,0);
-                for (int i=0;i<saved.Count;i++)
-                {
-                    var tick = saved.At(i);
-                    lab.Trial.Tick(tick.input);
-                    if ((tick.ball-lab.Trial.Ball.Position).sqrMagnitude > 1e-8f ||
-                        (tick.feet-lab.Trial.Player.Feet).sqrMagnitude > 1e-8f)
-                    {
-                        Check(false,"resimulation tick "+i);
-                        break;
-                    }
-                }
-                Debug.Log("Trajectory replay steps checked: "+saved.Count);
+                Check(CheckArticulatedTrack(lab.Trial,saved,replay.DisplayBody),
+                    "archive resimulation, shoulder and digit interpolation");
             }
             // Optional read-only migration check, run on a local fixture folder.
             string archive = System.Environment.GetEnvironmentVariable("VOLLEY_TEST_NOTES");

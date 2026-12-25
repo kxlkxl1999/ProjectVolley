@@ -1,6 +1,6 @@
 # 给刚才这一球留反馈
 
-**0.5.0 · 按发行包隔离，按球记录，按轮复查**
+**0.6.0 · 按发行包隔离，按球记录，按轮复查**
 
 启动游戏会显示「技术清单」，训练中也能按 **M** 打开。左栏选技术分组，中栏选项目，右栏显示来球、操作和观察重点。左右键换组，上下键或滚轮选项目，PgUp / PgDn 翻页。按 Enter 或点「开始试打」「继续试打」进入已开放的项目。只想浏览时，按 M 或 Esc 返回训练。
 
@@ -13,6 +13,8 @@
 3. **保存或放弃**。点击「保存反馈」或按 Ctrl + Enter，看到「已保存反馈与动作轨迹」即完成。录音中直接保存会同时结束录音。按 Esc 或点「取消」会丢弃这次未保存的文字和录音。
 
 ## 给回放里的某一帧留意见
+
+在回放里按 **G** 开关手部特写。按 C 停在触球帧，按左右方向键逐帧检查合掌、拇指间距和指尖的弯曲。按 B 保存会同时记下当前机位与镜头朝向。
 
 按 B 会选取最近的一个物理帧。记录中的 `telemetry.replay` 包含以秒为单位的回放时刻、相对出球时刻、镜头位置和朝向、该帧的球心与球速，以及双肘和双手的参考点。训练结果和已经发生的触球、落地数据仍在 `telemetry` 中。回放里看到的时间以该片段起始为零，可能包含出球前的准备动作。
 
@@ -42,7 +44,8 @@ python .\Tools\trajectory.py $record.JsonPath
 
 - `state.input` 是本步交给训练系统的键鼠指令，包含方向、加速、跳跃按下与松开、左键按下或保持、右键、滚轮、目标和鼠标增量。`state.motor` 是动作系统处理后的移动指令。自动制动等内部效果也反映在运动状态中。
 - `state.clock` 相对出球计时。`ball / velocity / spin / rotation` 是球心、速度、角速度和姿态。`feet / movement / yaw / pitch / hold / crouch` 等记录身体运动，`leftHand / rightHand / leftElbow / rightElbow` 为击球和观察参考点。
-- `local` 是角色根节点及其直接子节点的局部位置、四元数和缩放，按头部的 nodes 顺序排列。左右肢体有重名，要用索引区分。长度以米计，时间以秒计。回放直接应用姿态，换版不会重算原始轨迹。重试则使用当前运动模型。
+- `local` 是角色所有层级的局部位置、四元数和缩放，按首行的 `nodes` 顺序排列。0.6.0 记录 49 个节点，包含颈部、双肩、双手和 30 个手指关节。`parents[i]` 表示第 i 个节点的父节点序号，根节点对应 −1。长度以米计，时间以秒计。回放直接应用记录的姿态，重试使用当前运动模型。
+- 分析脚本对带有层级信息的触球帧输出 `contactJoints` 和 `thumbJointGapMetres`。例如 `joint_point(h, rows[h["contact"]], "Right middle 3", (0, 0, 0.013))` 可取得救球时右手中指末节向前 13 毫米的指腹参考点。先确认 `h["contact"] >= 0`。两拇指间距按末节关节中心计算，包含手指本身的厚度。
 
 ## 什么时候换轮
 
@@ -63,7 +66,7 @@ python .\Tools\trajectory.py $record.JsonPath
 在反馈面板点「查看本地目录」，或将下方路径粘贴到 Windows 文件资源管理器地址栏。
 
 ```text
-%USERPROFILE%\AppData\LocalLow\ProjectVolley\ProjectVolley\Releases\v0.5.0\<构建编号>\Feedback
+%USERPROFILE%\AppData\LocalLow\ProjectVolley\ProjectVolley\Releases\v0.6.0\<构建编号>\Feedback
 ```
 
 每次保存都会新建一个 UTF-8 JSON 文件和同名 .jsonl.gz 轨迹文件，有语音时会多一份同名的 WAV 文件。旧版记录留在原目录。缺少轮次的记录归入历史，按轮筛选时不会混入第 1 轮。

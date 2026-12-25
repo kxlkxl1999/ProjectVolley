@@ -146,6 +146,7 @@ namespace ProjectVolley
                 lab.SwitchCamera();
                 lab.SwitchCamera();
             }
+            yield return CaptureRigPreview(lab);
             lab.view.targetTexture = null;
             target.Release();
             UnityEngine.Object.Destroy(target);
@@ -154,7 +155,7 @@ namespace ProjectVolley
             Application.Quit(first && second && third && hit && saved && ran && menuWorks && replayVerified ? 0 : 2);
         }
 
-        private static bool SaveFrame(Camera camera, string name)
+        private static bool SaveFrame(Camera camera, string name, string folder = null)
         {
             var target = camera.targetTexture;
             var previous = RenderTexture.active;
@@ -167,7 +168,8 @@ namespace ProjectVolley
             var reference = frame.GetPixel(0, 0);
             for (int x = 0; x < frame.width && !visible; x += 50)
                 visible = frame.GetPixel(x, frame.height / 2) != reference;
-            string path = Path.Combine(Application.temporaryCachePath, "volley-" + name + ".png");
+            string path = folder == null ? Path.Combine(Application.temporaryCachePath, "volley-" + name + ".png") :
+                Path.Combine(folder,name+".png");
             Directory.CreateDirectory(Application.temporaryCachePath);
             File.WriteAllBytes(path, frame.EncodeToPNG());
             UnityEngine.Object.Destroy(frame);
