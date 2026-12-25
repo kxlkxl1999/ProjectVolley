@@ -121,6 +121,9 @@ foreach ($item in $sorted) {
     "$time  |  $label  |  $($item.Drill)  $($item.Title)  |  $($t.mode)  #$($t.number)"
     "  结果    $($item.Result)$body  ·  $($t.feedbackPhase)  ·  $($t.view)"
     "  时机    预计 $(Format-TrialSeconds $t.predictedTime)    按键 $(Format-TrialSeconds $press)    起跳 $(Format-TrialSeconds $jump)    触球 $(Format-TrialSeconds $hit)    球落地 $(Format-TrialSeconds $ground)"
+    if ($null -ne $t.replay) {
+        "  回放    $($t.replay.camera)    第 $($t.replay.frameIndex) 帧    时间轴 $(Format-TrialSeconds $t.replay.seconds)    相对喂球 $(Format-TrialSeconds $t.replay.fromFeed)"
+    }
     "  意见    $text"
     "  录音    $audio"
     "  记录    $($item.JsonPath)"

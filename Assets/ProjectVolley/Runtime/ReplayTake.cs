@@ -1,0 +1,117 @@
+using UnityEngine;
+
+namespace ProjectVolley
+{
+    // One fixed-size recording per ball. Until release, retain only the most recent
+    // preparation (a serve may wait indefinitely). No allocations per captured step.
+    internal sealed class ReplayTake
+    {
+        internal const int Rate = 120;
+        private const int Capacity = Rate * 12;
+        private const int Preparation = Rate * 2;
+        private const int Recovery = Rate * 3 / 2;
+
+        internal struct Frame
+        {
+            public Vector3 ball, velocity, center;
+            public Vector3 leftElbow, leftHand, rightElbow, rightHand;
+            public Quaternion rotation;
+            public float yaw;
+        }
+
+        private struct Pose
+        {
+            private Vector3 position, scale;
+            private Quaternion rotation;
+
+            public void Capture(Transform node)
+            {
+                position = node.localPosition;
+                rotation = node.localRotation;
+                scale = node.localScale;
+            }
+
+            public void Apply(Transform node, in Pose next, float weight)
+            {
+                node.localPosition = Vector3.Lerp(position,next.position,weight);
+                node.localRotation = Quaternion.Slerp(rotation,next.rotation,weight);
+                node.localScale = Vector3.Lerp(scale,next.scale,weight);
+            }
+        }
+
+        private readonly Pose[] pose;
+        private readonly Frame[] frames = new Frame[Capacity];
+        private int start;
+        internal TrialReport Source { get; private set; }
+        internal TrialReport Report { get; private set; }
+        internal int Count { get; private set; }
+        internal int Launch { get; private set; }
+        internal int Contact { get; private set; }
+        internal int Landing { get; private set; }
+        internal bool Available => Count > 1 && (Contact >= 0 || Landing >= 0);
+        internal bool Finished => Count == Capacity || (Landing >= 0 && Count > Landing + Recovery);
+
+        internal ReplayTake(int nodes) { pose = new Pose[Capacity * nodes]; }
+
+        internal void Begin(TrialReport source)
+        {
+            start = Count = 0;
+            Launch = Contact = Landing = -1;
+            Source = source;
+            Report = null;
+        }
+
+        internal void UpdateSummary(TrainingTrial t, string camera, bool slow)
+        {
+            if (t.Report == Source && Available)
+                Report = t.SnapshotData(camera, slow);
+        }
+
+        internal void Capture(TrainingTrial t, Transform[] nodes, Quaternion spin, string camera, bool slow)
+        {
+            if (Finished) return;
+            if (Launch < 0)
+            {
+                if (t.HasAppeared && !t.WaitingServe) Launch = Count;
+                else if (Count >= Preparation)
+                {
+                    start = (start+1) % Capacity;
+                    Count--;
+                }
+            }
+
+            bool touch = Contact < 0 && Source.contacted;
+            bool floor = Landing < 0 && Source.landed;
+            if (touch) Contact = Count;
+            if (floor) Landing = Count;
+            int index = (start + Count++) % Capacity;
+            frames[index] = new Frame {
+                ball = t.Ball.Position, rotation = spin, velocity = t.Ball.Velocity,
+                center = t.Body.ViewCenter, yaw = t.Player.Yaw
+            };
+            int cursor = index * nodes.Length;
+            ref Frame captured = ref frames[index];
+            t.Body.ArmPoints(out captured.leftElbow,out captured.leftHand,out captured.rightElbow,out captured.rightHand);
+            foreach (var node in nodes) pose[cursor++].Capture(node);
+            if (touch || floor || Finished || (Count == 2 && Available))
+                UpdateSummary(t,camera,slow);
+        }
+
+        internal Frame Display(float tick, Transform[] nodes, Transform ball)
+        {
+            int first = Mathf.Clamp(Mathf.FloorToInt(tick), 0, Count-1);
+            int a = (start + first) % Capacity;
+            int b = first+1 >= Count ? a : (a+1) % Capacity;
+            float weight = tick-first;
+            for (int n=0; n<nodes.Length; n++)
+                pose[a*nodes.Length+n].Apply(nodes[n], in pose[b*nodes.Length+n], weight);
+            Frame x = frames[a], y = frames[b];
+            x.ball = Vector3.Lerp(x.ball,y.ball,weight);
+            x.rotation = Quaternion.Slerp(x.rotation,y.rotation,weight);
+            x.center = Vector3.Lerp(x.center,y.center,weight);
+            // Discrete impulses should never report a velocity halfway through a collision.
+            ball.SetPositionAndRotation(x.ball,x.rotation);
+            return x;
+        }
+    }
+}

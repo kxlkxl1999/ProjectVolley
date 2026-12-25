@@ -8,7 +8,7 @@ using UnityEngine.InputSystem.LowLevel;
 namespace ProjectVolley
 {
     // Optional standalone check. All files go to a temporary location outside user feedback.
-    public static class PreviewSmokeTest
+    public static partial class PreviewSmokeTest
     {
         internal static readonly string Scratch = Path.Combine(Application.temporaryCachePath,
             "feedback-check-" + Guid.NewGuid().ToString("N"));
@@ -89,6 +89,7 @@ namespace ProjectVolley
             saved &= lab.Trial.Report.round == 2 && lab.Trial.Report.drill == "DEF-009";
             Debug.Log("Smoke text feedback saved: " + saved);
             lab.Dialog.Dispose();
+            yield return ReplayCheck(lab, keys);
             InputSystem.RemoveDevice(keys);
             lab.Trial.Begin(Drill.Front, true, 4);
             for (int i = 0; i < 130; i++)
@@ -108,7 +109,7 @@ namespace ProjectVolley
                 int due = Mathf.RoundToInt(lab.Trial.Report.predictedTime / TrainingTrial.Dt);
                 bool dive = lab.Trial.IsDive;
                 bool block = drill == Drill.Block;
-                int end = drill == Drill.RollRight ? due + 44 : due - 4;
+                int end = drill == Drill.RollRight ? due + 44 : due + 9;
                 for (int i=0; i<end; i++)
                 {
                     int n = due-i;
@@ -123,6 +124,23 @@ namespace ProjectVolley
                 }
                 lab.Present(0,true);
                 SaveFrame(lab.view,drill.ToString());
+                if (lab.Trial.Report.contacted && lab.StartReplay())
+                {
+                    var replay = lab.Replay;
+                    replay.SeekFrame(end-1);
+                    bool matches = MatchPose(lab.Trial.Body.Root,replay.DisplayBody);
+                    replay.ToEvent();
+                    replayVerified &= matches && replay.Report.drill == lab.Trial.Report.drill;
+                    Debug.Log($"Replay check {drill}: pose={matches}, contact={replay.Contact:0.000}");
+                    if (drill == Drill.Dive || drill == Drill.Spike || drill == Drill.Block)
+                        replayVerified &= SaveFrame(lab.view,"replay-"+drill);
+                    lab.StopReplay();
+                }
+                else
+                {
+                    Debug.LogError("Replay check missing for " + drill);
+                    replayVerified = false;
+                }
                 lab.SwitchCamera();
                 SaveFrame(lab.view,drill+"-pov");
                 lab.SwitchCamera();
@@ -132,7 +150,8 @@ namespace ProjectVolley
             target.Release();
             UnityEngine.Object.Destroy(target);
             yield return new WaitForSeconds(0.65f);
-            Application.Quit(first && second && third && hit && saved && ran && menuWorks ? 0 : 2);
+            Debug.Log("Replay check complete: " + replayVerified);
+            Application.Quit(first && second && third && hit && saved && ran && menuWorks && replayVerified ? 0 : 2);
         }
 
         private static bool SaveFrame(Camera camera, string name)

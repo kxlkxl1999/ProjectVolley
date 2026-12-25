@@ -12,6 +12,8 @@ namespace ProjectVolley
         public Camera view;
         internal TrainingTrial Trial { get; private set; }
         internal FeedbackDialog Dialog { get; private set; }
+        internal ReplayPlayer Replay { get; private set; }
+        private float replayHintUntil;
         internal bool Testing { get; private set; }
         private TrainingAudio sounds;
         private TrainingHud hud;
@@ -61,6 +63,7 @@ namespace ProjectVolley
             skin.SetTexture("_BaseMap", panels);
             skin.SetFloat("_Smoothness", 0.26f);
             obj.GetComponent<Renderer>().sharedMaterial = skin;
+            Replay = new ReplayPlayer(Trial.Body,ball,view,font);
             view.nearClipPlane = 0.035f;
             if (!Testing) OpenMenu(Progress.LastIndex);
             Trial.Report.round = Progress.Round;
@@ -79,7 +82,7 @@ namespace ProjectVolley
         {
             pending = default;
             if (Trial == null || Testing) return;
-            Capture(focused && !Dialog.IsOpen && !browsing);
+            Capture(focused && !Dialog.IsOpen && !browsing && Replay?.Active != true);
         }
 
         private void Restart(Drill drill, bool easy, bool reset = true)
@@ -89,6 +92,7 @@ namespace ProjectVolley
             Trial.Begin(drill, easy, 1.55f, reset);
             Trial.Report.round = Progress.Round;
             attempted = false;
+            replayHintUntil = 0;
             ball.rotation = Quaternion.Euler(13, 44, -33);
             Present(0, true);
         }
@@ -147,14 +151,39 @@ namespace ProjectVolley
             Present(0, true);
         }
 
+        internal bool StartReplay()
+        {
+            if (!Replay.Open(Trial,Cameras[cameraIndex],slow))
+            {
+                replayHintUntil = Time.unscaledTime + 1.8f;
+                return false;
+            }
+            hud.Help = false;
+            pending = default;
+            sounds.Silence();
+            Capture(false);
+            return true;
+        }
+
+        internal void StopReplay()
+        {
+            Replay.Close();
+            pending = default;
+            resumeFromModal = true;
+            Capture(true);
+        }
+
         internal void OpenFeedback()
         {
             if (Dialog.IsOpen) return;
-            var r = Trial.Report;
+            bool reviewing = Replay.Active;
+            var r = reviewing ? Replay.Report : Trial.Report;
             var id = $"{session}-R{r.round:D2}-{r.drill}-{r.number:D4}";
-            var summary = $"第 {r.round} 轮  ·  {r.drill}  ·  第 {r.number} 球  ·  {r.title}  /  {r.mode}  /  {r.result}  ·  {Cameras[cameraIndex]}";
+            string data = reviewing ? Replay.Feedback() : Trial.Snapshot(Cameras[cameraIndex], slow);
+            string viewName = reviewing ? $"回放 {Replay.Time:F3} s  ·  {Replay.Mode}" : Cameras[cameraIndex];
+            var summary = $"第 {r.round} 轮  ·  {r.drill}  ·  第 {r.number} 球  ·  {r.title}  /  {r.mode}  /  {r.result}  ·  {viewName}";
             if (r.passed) summary += $"  ·  触球高度 {r.contactPoint.y:F2} m";
-            Dialog.Open(id, summary, Trial.Snapshot(Cameras[cameraIndex], slow), Trial.Item.Focus);
+            Dialog.Open(id, summary, data, r.prompt);
             resumeFromModal = true;
             pending = default;
             sounds.Silence();
@@ -173,6 +202,15 @@ namespace ProjectVolley
             if (!Application.isFocused) return;
             Keyboard k = Keyboard.current;
             Mouse m = Mouse.current;
+            if (Replay.Active)
+            {
+                if (resumeFromModal) { resumeFromModal = false; return; }
+                if (k != null && (k.escapeKey.wasPressedThisFrame || k.vKey.wasPressedThisFrame))
+                    StopReplay();
+                else if (k != null && k.bKey.wasPressedThisFrame) OpenFeedback();
+                else Replay.Update(Time.unscaledDeltaTime);
+                return;
+            }
             if (resumeFromModal)
             {
                 resumeFromModal = false;
@@ -182,6 +220,7 @@ namespace ProjectVolley
                 autoPause = Time.unscaledTime + 2f;
                 return;
             }
+            if (k != null && k.vKey.wasPressedThisFrame) { StartReplay(); return; }
             if (Gamepad.current?.rightTrigger.wasPressedThisFrame == true)
                 Restart(Trial.Drill, Trial.Easy);
             if (k != null)
@@ -284,6 +323,7 @@ namespace ProjectVolley
                 var omega = Trial.Ball.Spin;
                 ball.Rotate(omega, omega.magnitude * Mathf.Rad2Deg * TrainingTrial.Dt, Space.World);
             }
+            Replay.Capture(Trial,Cameras[cameraIndex],slow);
         }
 
         internal void Present(float dt, bool snap = false)
@@ -374,7 +414,15 @@ namespace ProjectVolley
             }
             if (Dialog.IsOpen) Dialog.Draw(font);
             else if (Event.current.type == EventType.Repaint)
-                hud.Draw(Trial, Cameras[cameraIndex], automatic, slow, Dialog.Notice);
+            {
+                if (Replay.Active) Replay.Draw(Dialog.Notice);
+                else
+                {
+                    var notice = !Replay.Available && Time.unscaledTime < replayHintUntil
+                        ? "触球或落地后按 V 查看回放" : Dialog.Notice;
+                    hud.Draw(Trial, Cameras[cameraIndex], automatic, slow, notice,Replay);
+                }
+            }
         }
 
         private void OnDestroy()

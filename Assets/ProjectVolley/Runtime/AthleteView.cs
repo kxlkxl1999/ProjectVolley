@@ -10,6 +10,8 @@ namespace ProjectVolley
         private const int Ink = 0x18233D, Navy = 0x263859, Coral = 0xE55036, Gold = 0xFFB749,
             White = 0xFFF4DF, Skin = 0xD98C63, Blush = 0xB6654E, Hair = 0x241C32, Lock = 0x433046;
         private readonly Transform root, trunk, hips, head;
+        internal Transform Root => root;
+        internal Vector3 ViewCenter => trunk.TransformPoint(Vector3.up * .23f);
         private readonly MeshRenderer headRenderer;
         private readonly Limb[] limbs = { new Limb(), new Limb() };
         private readonly Shader shader;

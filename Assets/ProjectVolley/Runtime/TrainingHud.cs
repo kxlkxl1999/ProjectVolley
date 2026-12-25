@@ -29,7 +29,7 @@ namespace ProjectVolley
             GUI.Label(new Rect(x, y, w, 30), value, style);
         }
 
-        public void Draw(TrainingTrial trial, string camera, bool auto, bool slow, string notice)
+        public void Draw(TrainingTrial trial, string camera, bool auto, bool slow, string notice, ReplayPlayer replay)
         {
             if (style == null) style = new GUIStyle { font = font, clipping = TextClipping.Clip };
             float scale = Mathf.Min(Screen.width / 1220f, Screen.height / 708f);
@@ -84,8 +84,10 @@ namespace ProjectVolley
             Text(40,h-83,374,"M   技术清单      P   上一项      N   下一项",15,White);
             Text(40,h-54,374,"WASD   移动     R   重发     E   原位     Q   难度",14,Slate);
             Block(w-436,h-85,414,64,Dark);
-            Text(w-418,h-83,228,"Tab   换视角       F   慢放",15,White);
-            Text(w-418,h-54,228,"H   训练说明       Esc   退出",14,Slate);
+            string replayKey = replay.IsCurrent(r) ? "V   回放本球" : replay.Available ? "V   回放上一球" : "V   回放";
+            Text(w-418,h-83,118,replayKey,15,replay.Available ? Yellow : Slate);
+            Text(w-295,h-83,105,"F   慢放",15,White);
+            Text(w-418,h-54,228,"Tab  视角    H  说明    Esc  退出",14,Slate);
             Block(w-187,h-73,148,40,Mint);
             Text(w-187,h-68,148,"B    本球反馈",17,Dark,true);
 
@@ -101,7 +103,7 @@ namespace ProjectVolley
                 Text(x,y+146,560,trial.IsSet ? "1 / 2 / 3 / 4 / 6 选位置，7 二次进攻。锁定前右键点地或滚轮切换。" :
                     "Shift 助跑，松开空格才起跳。Q 切模式，Pro 在触球前微调。",15,Slate);
                 Text(x,y+180,560,"M 返回清单，P / N 换项目。R 重置，E 保持站位，G 连续。",15,Slate);
-                Text(x,y+217,560,"B 暂停并记录反馈。想比较完整落点，请在球落地后再按 B。",15,Mint);
+                Text(x,y+217,560,"触球或落地后按 V 回放，C 定位触球。在训练或回放里按 B 留反馈。",15,Mint);
             }
             GUI.matrix = matrix;
         }

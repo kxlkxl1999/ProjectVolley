@@ -1,0 +1,199 @@
+using System;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.Rendering;
+
+namespace ProjectVolley
+{
+    // Read-only view of a trial. Playback never calls TrainingTrial.Tick or moves
+    // its colliders. The copied mesh renderers share the original meshes and materials.
+    internal sealed class ReplayPlayer
+    {
+        private readonly Transform originalBall, replayBall;
+        private readonly Transform[] original, ghost;
+        private readonly ReplayCamera rig;
+        private readonly Camera camera;
+        private readonly ReplayHud hud;
+        private ReplayTake recording, previous, watching;
+        private Vector3 returnPosition;
+        private Quaternion returnRotation;
+        private float returnFov, returnNear, cursor, repeat;
+        private bool clean;
+        private int rate = 1;
+        private static readonly float[] Rates = { 1f, .5f, .25f, .125f };
+        private ReplayTake.Frame frame;
+        private ReplayTake Latest => recording.Available ? recording : previous.Available ? previous : null;
+
+        internal bool Active => watching != null;
+        internal bool Available => Latest != null;
+        internal bool IsCurrent(TrialReport r) => Latest?.Source == r;
+        internal TrialReport Report => watching.Report;
+        public bool Playing { get; private set; }
+        public float Speed => Rates[rate];
+        public float Duration => (watching.Count-1) * TrainingTrial.Dt;
+        public float Time => cursor * TrainingTrial.Dt;
+        private static float Stamp(int tick) => tick < 0 ? -1 : tick * TrainingTrial.Dt;
+        public float Launch => Stamp(watching.Launch);
+        public float Contact => Stamp(watching.Contact);
+        public float Landing => Stamp(watching.Landing);
+        public float Height => frame.ball.y;
+        public float BallSpeed => frame.velocity.magnitude;
+        public string Mode => rig.Mode;
+        public string Title => $"第 {Report.round} 轮  /  第 {Report.number} 球   ·   {Report.title}";
+        public string Result => Report.result;
+        internal Vector3 DisplayBall => replayBall.position;
+        internal Transform DisplayBody => ghost[0];
+
+        private static Transform[] Parts(Transform root)
+        {
+            var parts = new Transform[root.childCount+1];
+            parts[0] = root;
+            for (int i=1; i<parts.Length; i++) parts[i] = root.GetChild(i-1);
+            return parts;
+        }
+
+        public ReplayPlayer(AthleteView athlete, Transform ball, Camera view, Font font)
+        {
+            originalBall = ball;
+            original = Parts(athlete.Root);
+            recording = new ReplayTake(original.Length);
+            previous = new ReplayTake(original.Length);
+            var root = UnityEngine.Object.Instantiate(athlete.Root, athlete.Root.parent, false);
+            ghost = Parts(root);
+            foreach (var r in root.GetComponentsInChildren<MeshRenderer>())
+                if (r.shadowCastingMode == ShadowCastingMode.ShadowsOnly) r.shadowCastingMode = ShadowCastingMode.On;
+            replayBall = UnityEngine.Object.Instantiate(ball,ball.parent,false);
+            root.name = "Replay athlete";
+            replayBall.name = "Replay ball";
+            root.gameObject.SetActive(false);
+            replayBall.gameObject.SetActive(false);
+            camera = view;
+            rig = new ReplayCamera(view);
+            hud = new ReplayHud(font);
+        }
+
+        internal void Capture(TrainingTrial trial, string view, bool slow)
+        {
+            if (recording.Source != trial.Report)
+            {
+                // A reset or a string of cancelled countdowns must not consume the
+                // most recent playable take. Swap only after genuine contact/landing.
+                if (recording.Available) (previous,recording) = (recording,previous);
+                recording.Begin(trial.Report);
+            }
+            recording.Capture(trial,original,originalBall.rotation,view,slow);
+        }
+
+        internal bool Open(TrainingTrial current, string view, bool slow)
+        {
+            if (Active || !Available) return false;
+            watching = Latest;
+            if (!watching.Finished) watching.UpdateSummary(current,view,slow);
+            returnPosition = camera.transform.position;
+            returnRotation = camera.transform.rotation;
+            returnFov = camera.fieldOfView;
+            returnNear = camera.nearClipPlane;
+            original[0].gameObject.SetActive(false);
+            originalBall.gameObject.SetActive(false);
+            ghost[0].gameObject.SetActive(true);
+            replayBall.gameObject.SetActive(true);
+            repeat = 0;
+            clean = false;
+            cursor = Mathf.Max(0,watching.Launch - 24);
+            frame = watching.Display(cursor,ghost,replayBall);
+            rig.Reset(frame.center,frame.ball,frame.yaw);
+            Playing = true;
+            return true;
+        }
+
+        internal void Close()
+        {
+            if (!Active) return;
+            Playing = false;
+            watching = null;
+            ghost[0].gameObject.SetActive(false);
+            replayBall.gameObject.SetActive(false);
+            original[0].gameObject.SetActive(true);
+            originalBall.gameObject.SetActive(true);
+            camera.transform.SetPositionAndRotation(returnPosition,returnRotation);
+            camera.fieldOfView = returnFov;
+            camera.nearClipPlane = returnNear;
+        }
+
+        internal void SeekFrame(int index)
+        {
+            Playing = false;
+            cursor = Mathf.Clamp(index,0,watching.Count-1);
+            frame = watching.Display(cursor,ghost,replayBall);
+            rig.Update(frame.center,frame.ball,0,false);
+        }
+
+        internal void ToEvent() => SeekFrame(watching.Contact >= 0 ? watching.Contact : watching.Landing);
+        internal void CycleCamera() => rig.Cycle();
+
+        internal void Update(float dt)
+        {
+            var k = Keyboard.current;
+            if (k != null && k.hKey.wasPressedThisFrame) clean = !clean;
+            float fraction = 0;
+            bool scrub = !clean && hud.TryScrub(out fraction);
+            if (scrub) SeekFrame(Mathf.RoundToInt(fraction*(watching.Count-1)));
+            else if (k != null)
+            {
+                if (k.fKey.wasPressedThisFrame) rate = (rate+1) % Rates.Length;
+                if (k.homeKey.wasPressedThisFrame) { cursor = 0; Playing = true; }
+                if (k.spaceKey.wasPressedThisFrame)
+                {
+                    if (!Playing && cursor >= watching.Count-1) cursor = 0;
+                    Playing = !Playing;
+                }
+                if (k.cKey.wasPressedThisFrame) ToEvent();
+                bool left = k.leftArrowKey.isPressed, right = k.rightArrowKey.isPressed;
+                bool pressed = k.leftArrowKey.wasPressedThisFrame || k.rightArrowKey.wasPressedThisFrame;
+                if (pressed || (left != right && (repeat -= dt) <= 0))
+                {
+                    repeat = pressed ? .30f : .045f;
+                    SeekFrame(Mathf.RoundToInt(cursor) + (right || k.rightArrowKey.wasPressedThisFrame ? 1 : -1));
+                }
+            }
+            if (Playing)
+            {
+                cursor = Mathf.Min(cursor + Mathf.Min(dt,.10f)*Speed*ReplayTake.Rate, watching.Count-1);
+                if (cursor >= watching.Count-1) Playing = false;
+            }
+            frame = watching.Display(cursor,ghost,replayBall);
+            rig.Update(frame.center,frame.ball,dt,!scrub);
+        }
+
+        public void Draw(string notice)
+        {
+            if (!clean || !string.IsNullOrEmpty(notice)) hud.Draw(this,notice);
+        }
+
+        [Serializable] private sealed class Observation
+        {
+            public string camera;
+            public float seconds, fromFeed, contactSeconds, speed;
+            public int frameIndex;
+            public Vector3 ball, ballVelocity, playerCenter, eye;
+            public Vector3 leftElbow, leftHand, rightElbow, rightHand;
+            public Quaternion rotation;
+        }
+
+        // Keep the original telemetry and attach the exact sample being discussed.
+        public string Feedback()
+        {
+            SeekFrame(Mathf.RoundToInt(cursor));
+            var sample = new Observation {
+                camera = Mode, seconds = Time, fromFeed = Time-Launch,
+                contactSeconds = Contact, speed = Speed, frameIndex = (int)cursor,
+                ball = frame.ball, ballVelocity = frame.velocity, playerCenter = frame.center,
+                leftElbow = frame.leftElbow, leftHand = frame.leftHand,
+                rightElbow = frame.rightElbow, rightHand = frame.rightHand,
+                eye = camera.transform.position, rotation = camera.transform.rotation
+            };
+            var raw = JsonUtility.ToJson(Report);
+            return raw.Substring(0,raw.Length-1) + ",\"replay\":" + JsonUtility.ToJson(sample) + "}";
+        }
+    }
+}

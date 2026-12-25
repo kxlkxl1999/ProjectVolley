@@ -7,6 +7,7 @@ namespace ProjectVolley
     [Serializable]
     internal sealed class TrialReport
     {
+        internal TrialReport Copy() => (TrialReport)MemberwiseClone();
         public string build, drill, title, mode, view, result, bodyPart, startedUtc, feedbackPhase;
         public string group, action = "", prompt;
         public int round;
@@ -347,8 +348,11 @@ namespace ProjectVolley
         }
 
         public string Snapshot(string camera, bool slow)
+            => JsonUtility.ToJson(SnapshotData(camera, slow));
+
+        internal TrialReport SnapshotData(string camera, bool slow)
         {
-            var r = Report;
+            var r = Report.Copy();
             r.flightTime = Ball.FlightTime;
             r.setTarget = IsSet ? NetTarget : 0;
             r.netHits = Ball.NetHits;
@@ -365,9 +369,7 @@ namespace ProjectVolley
             r.view = camera;
             r.feedbackPhase = Clock < 0 ? "准备" : Ball.Landed ? "落地" : "飞行";
             if (r.closestArmGap > 900) r.closestArmGap = -1;
-            string json = JsonUtility.ToJson(r);
-            if (r.closestArmGap < 0) r.closestArmGap = 999;
-            return json;
+            return r;
         }
     }
 }

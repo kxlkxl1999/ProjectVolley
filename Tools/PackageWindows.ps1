@@ -3,7 +3,7 @@ param([string]$Suffix = '')
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$build = Join-Path $root 'Builds\Skills'
+$build = Join-Path $root 'Builds\Replay'
 $artifacts = Join-Path $root 'Artifacts'
 if ($Suffix -notmatch '^[A-Za-z0-9._-]*$') { throw 'Invalid package suffix' }
 $version = (Select-String -LiteralPath (Join-Path $root 'ProjectSettings\ProjectSettings.asset') -Pattern '^  bundleVersion: ([\d.]+)$').Matches.Groups[1].Value
