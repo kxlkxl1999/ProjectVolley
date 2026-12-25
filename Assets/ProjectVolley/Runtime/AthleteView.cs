@@ -119,7 +119,8 @@ namespace ProjectVolley
         }
 
         public void Pose(Vector3 feet, float yawDegrees, Vector3 velocity, bool grounded,
-            float crouch, float receive, float stridePhase, bool firstPerson)
+            float crouch, float receive, float stridePhase, bool firstPerson,
+            float lateralPlant = 0, float platformHeight = -1, float platformSide = 0, float extendedKnee = 0)
         {
             root.SetPositionAndRotation(feet, Quaternion.Euler(0, yawDegrees, 0));
             palmOffset[0] = palmOffset[1] = Vector3.zero;
@@ -152,8 +153,24 @@ namespace ProjectVolley
                     foot.x += travel.x * .56f;
                     foot.x = side * Mathf.Max(.092f, side * foot.x);
                     foot.z += travel.z;
+                    float outside = Mathf.Max(0, lateralPlant*side);
+                    foot.x += side * (.07f * outside + .16f * Mathf.Max(0, -lateralPlant*side));
+                    foot.z += .085f * outside;
                 }
                 else foot.z -= .27f*(1-fall);
+                // Blockers extend almost fully at the apex. The hitter keeps a
+                // softer trailing leg. Blend back before reaching the floor.
+                if (!grounded && extendedKnee > 0)
+                {
+                    float straight = Mathf.SmoothStep(0,1,Mathf.InverseLerp(.04f,.32f,feet.y))
+                        * Mathf.SmoothStep(1,0,Mathf.InverseLerp(1.4f,3.6f,Mathf.Abs(velocity.y)));
+                    float angle = extendedKnee - (extendedKnee < 165 ? 4 * side : 0);
+                    float length = .854f * Mathf.Sin(.5f * angle * Mathf.Deg2Rad);
+                    var vector = foot + Vector3.up*.097f - hip;
+                    var extended = hip + vector.normalized * length - Vector3.up*.097f;
+                    foot = Vector3.Lerp(foot,extended,straight);
+                    lift += straight * .23f;
+                }
                 Vector3 ankle = foot + Vector3.up*.097f;
                 Vector3 axis = ankle-hip;
                 Vector3 bend = Vector3.ProjectOnPlane(new Vector3(.22f*side,0,1),axis).normalized;
@@ -172,8 +189,20 @@ namespace ProjectVolley
                     elbow += new Vector3(side*.045f,.21f,.16f)*(1-fall);
                     wrist += new Vector3(side*.04f,.48f,.055f)*(1-fall);
                 }
-                elbow = Vector3.Lerp(elbow,new Vector3(side*.12f,.904f-drop,.415f),r);
-                wrist = Vector3.Lerp(wrist,new Vector3(side*.053f,.93f-drop,.74f),r);
+                if (platformHeight > 0)
+                {
+                    // The joined wrists and both forearms form one sloping plane.
+                    // Keep the elbows almost straight even when stepping sideways.
+                    var joint = new Vector3(platformSide + side*.04f, platformHeight, .74f);
+                    var locked = Vector3.Lerp(shoulder, joint, .51f) + Vector3.down * .012f;
+                    elbow = Vector3.Lerp(elbow, locked, r);
+                    wrist = Vector3.Lerp(wrist, joint, r);
+                }
+                else
+                {
+                    elbow = Vector3.Lerp(elbow,new Vector3(side*.12f,.904f-drop,.415f),r);
+                    wrist = Vector3.Lerp(wrist,new Vector3(side*.053f,.93f-drop,.74f),r);
+                }
                 Segment(limb.upper,shoulder,elbow);
                 Segment(limb.fore,elbow,wrist);
                 limb.hand.localPosition = wrist;
@@ -186,7 +215,8 @@ namespace ProjectVolley
 
         private readonly Vector3[] palmOffset = new Vector3[2];
 
-        internal void RaiseArms(float left, float right, float forward, float lateral, float overhead)
+        internal void RaiseArms(float left, float right, float forward, float lateral, float overhead,
+            float wristFlex = 0)
         {
             for (int i = 0; i < 2; ++i)
             {
@@ -205,9 +235,10 @@ namespace ProjectVolley
                 Segment(limb.upper,shoulder,elbow);
                 Segment(limb.fore,elbow,palm-direction*.065f);
                 limb.hand.localPosition = palm-direction*.065f;
-                limb.hand.localRotation = Quaternion.LookRotation(direction,Vector3.back + Vector3.up*.4f);
-                limb.fingers.localPosition = palm+direction*.016f;
-                limb.fingers.localRotation = limb.hand.localRotation * Quaternion.Euler(8,0,0);
+                limb.hand.localRotation = Quaternion.LookRotation(direction,Vector3.back + Vector3.up*.4f)
+                    * Quaternion.Euler(-24f*wristFlex, 0, 0);
+                limb.fingers.localPosition = limb.hand.localPosition + limb.hand.localRotation * Vector3.forward * .081f;
+                limb.fingers.localRotation = limb.hand.localRotation * Quaternion.Euler(8+17f*wristFlex,0,0);
                 palmOffset[i] = root.TransformDirection(direction*.065f);
             }
         }

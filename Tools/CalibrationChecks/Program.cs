@@ -26,19 +26,19 @@ internal static class Program
     private static void CheckJump()
     {
         static float Rise(float held, float approach) =>
-            CalibrationMath.JumpHeight(held, approach, 0.10f, 0.32f, 0.25f, 0.52f, 0.67f);
+            CalibrationMath.JumpHeight(held, approach, 0.07f, 0.22f, 0.29f, 0.58f, 0.84f);
 
-        Near("quick tap", Rise(0f, 0f), 0.25);
-        Near("tap while sprinting", Rise(0.10f, 1f), 0.25);
-        Near("quarter charge smoothstep", Rise(0.155f, 0f), 0.2921875);
-        Near("half charge standing", Rise(0.21f, 0f), 0.385);
-        Near("half charge running", Rise(0.21f, 1f), 0.46);
-        Near("partial approach", Rise(0.32f, 0.5f), 0.595);
-        Near("standing", Rise(0.32f, 0f), 0.52);
-        Near("running", Rise(0.32f, 1f), 0.67);
-        Near("hold cap", Rise(2f, 1f), 0.67);
-        Near("negative approach", Rise(1f, -1f), 0.52);
-        Near("approach cap", Rise(1f, 2f), 0.67);
+        Near("quick tap", Rise(0f, 0f), 0.29);
+        Near("tap while sprinting", Rise(0.07f, 1f), 0.42);
+        Near("quarter charge smoothstep", Rise(0.1075f, 0f), 0.3353125);
+        Near("half charge standing", Rise(0.145f, 0f), 0.435);
+        Near("half charge running", Rise(0.145f, 1f), 0.63);
+        Near("partial approach", Rise(0.22f, 0.5f), 0.71);
+        Near("standing", Rise(0.22f, 0f), 0.58);
+        Near("running", Rise(0.22f, 1f), 0.84);
+        Near("hold cap", Rise(2f, 1f), 0.84);
+        Near("negative approach", Rise(1f, -1f), 0.58);
+        Near("approach cap", Rise(1f, 2f), 0.84);
         Reject<ArgumentException>("equal thresholds", () =>
             CalibrationMath.JumpHeight(0.1f, 0f, 0.1f, 0.1f, 0.25f, 0.52f, 0.67f));
     }

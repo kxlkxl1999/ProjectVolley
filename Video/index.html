@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Project Volley · 真人动作资料</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0b1927;color:#eff5fc;font:16px/1.6 "Microsoft YaHei UI",sans-serif}
+main{max-width:1220px;padding:28px 4vw;margin:auto}header{display:flex;align-items:baseline;justify-content:space-between;padding-bottom:20px;border-bottom:1px solid #345161}
+b,a{color:#6ce2cb}h1{font-size:26px;margin:6px 0}h2{font-size:22px;margin:5px 0}
+nav{display:flex;gap:7px;flex-wrap:wrap;margin:20px 0}
+button{font:inherit;color:#d4e0ea;background:#193448;border:1px solid #345161;cursor:pointer;border-radius:5px;padding:6px 12px}
+button:hover{border-color:#6ce2cb}button[aria-pressed=true]{color:#0b1927;background:#6ce2cb}
+section{display:grid;grid-template-columns:minmax(0,2.3fr) minmax(260px,1fr);gap:22px}#list button{display:block;text-align:left;width:100%;margin-bottom:8px;padding:12px}
+article{min-width:0}.frame{background:#061019;position:relative}video{width:100%;aspect-ratio:16/9;display:block}
+#mark{position:absolute;width:11%;aspect-ratio:1;border-radius:50%;border:3px solid #ffcf58;transform:translate(-50%,-50%);box-shadow:0 0 0 1px #1118;pointer-events:none}
+p,small{color:#adc2d2;margin:8px 0 14px}footer{border-top:1px solid #345161;padding:18px 0;margin-top:16px}
+#tools{display:flex;gap:12px;align-items:center;margin:12px 0;flex-wrap:wrap}
+#measures{font:15px/1.8 Consolas,"Microsoft YaHei",monospace;background:#122d40;padding:14px;border-left:3px solid #ffcf58}
+@media(max-width:860px){section{grid-template-columns:1fr}nav button{font-size:14px;padding:4px 8px}}
+</style></head><body>
+<main><header><div><b>PROJECT VOLLEY   /   04</b><h1>真人动作资料</h1></div><small id="total"></small></header>
+<nav id="filters" aria-label="技术分类"></nav>
+<section><article><div class="frame"><video id="player" controls playsinline muted preload="auto"></video><span id="mark" hidden></span></div>
+<div id="tools"><button id="start">从头播放</button><button id="locate">定位参考帧</button><button id="speed">0.5× 慢放</button><a id="poses">关节数据</a><a id="source">比赛来源</a></div>
+<h2 id="title"></h2><p id="info"></p><div id="measures"></div></article>
+<aside><h2 id="name"></h2><p>选一个切片，点「从头播放」看完整动作。</p><div id="list"></div><small>黄圈标记参考时刻的目标球员。该帧用于观察动作，未必正好触球。</small></aside></section>
+<footer><small>角度取自二维画面，接近 180° 表示伸直。遮挡、透视或同场其他球员可能干扰识别，缺测处留空。素材已截短、缩放并静音。<a href="README.md">来源、授权与标注方法</a></small></footer></main>
+<script src="index.js"></script><script>
+const groups={"ready":"防守准备","move":"跨步与补位","passball":"双臂迎球","receive":"不同高度的接发","high":"上手与前臂挡高球","save":"极限倒地","lunge":"前扑与腾空过渡","dive":"鱼跃与胸滑","single":"单手救球","side":"侧向扑救","roll":"后倒与滚背","recover":"倒地缓冲与起身","low":"贴地伸手","spike":"助跑扣球","block":"网前拦截","set":"网前传球","adjust":"调整传球","serve":"发球挥臂"};
+const sources={"B":["Jacob Caldwell","https://www.dvidshub.net/video/360953/phantom-warrior-week-b-roll-volleyball"],"C":["Rocio Zavala-Ramirez","https://www.dvidshub.net/video/929101/uss-carl-vinson-sailors-compete-volleyball-against-sailors-other-countries"],"D":["Preston Cash","https://www.dvidshub.net/video/929278/rimpac-2024-volleyball-competition"],"E":["Dylan Lavin","https://www.dvidshub.net/video/849207/republic-korea-sailors-play-volleyball-rimpac-2022"],"F":["Dylan Lavin","https://www.dvidshub.net/video/849205/peruvian-sailors-play-volleyball-rimpac-2022"],"G":["Leon Vonguyen","https://www.dvidshub.net/video/849476/indonesian-and-peruvian-sailors-compete-volleyball-finals-match-rimpac-2022"],"H":["Macy Dismore-Mann","https://www.dvidshub.net/video/999059/dover-afb-volleyball-conus-nationals"],"M6":["Shev123","https://commons.wikimedia.org/wiki/File:Paris_Volley_-_Chaumont,_18_February_2014_-_27-_Bloc.webm"],"M9":["Shev123","https://commons.wikimedia.org/wiki/File:Paris_Volley_-_Chaumont,_18_February_2014_-_32.webm"],"K":["KUSF SPORT","https://commons.wikimedia.org/wiki/File:(2017_대학배구리그)_170909_경남과기대vs인하대.webm"],"Z":["Žan Beravs","https://commons.wikimedia.org/wiki/File:Tekma_za_3._mesto_2016-17_OK_Ho%C4%8De_0-3_OK_Triglav_Kranj.webm"]};
+const $=id=>document.getElementById(id), player=$('player');
+let cur,slow=false;
+function button(box,label,selected,fn){
+ const b=document.createElement('button');b.textContent=label;b.setAttribute('aria-pressed',selected);b.onclick=fn;box.appendChild(b)
+}
+function locate(){player.pause();player.currentTime=cur.anchor_s}
+function marker(){$('mark').hidden=!player.paused||Math.abs(player.currentTime-cur.anchor_s)>.08}
+['seeked','play','pause','timeupdate'].forEach(event=>player.addEventListener(event,marker))
+$('start').onclick=()=>{player.currentTime=0;player.play()};
+$('locate').onclick=locate;
+$('speed').onclick=()=>{slow=!slow;player.playbackRate=slow ? .5 : 1;$('speed').textContent=slow?'1× 正常速度':'0.5× 慢放'}
+function openClip(s){
+ cur=s;const group=s.group, source=s.source.startsWith('K')?'K':s.source;
+ const [author,url]=sources[source], t=Number(s.second)+(source==='K'?Number(s.source.slice(1)):0);
+ $('name').textContent=groups[group];$('title').textContent=s.note;
+ $('filters').replaceChildren();$('list').replaceChildren();
+ Object.entries(groups).forEach(([g,label])=>button($('filters'),label,g===group,()=>openClip(samples.find(v=>v.group===g))))
+ samples.filter(v=>v.group===group).forEach((v,i)=>button($('list'),'0'+(i+1)+'   '+v.note,v===s,()=>openClip(v)))
+ $('info').textContent=author+'  ·  原片 '+Math.floor(t/60)+' 分 '+(t%60).toFixed(2)+' 秒  ·  '+s.id;
+ const val=n=>n==null?'—':n+'°';
+ $('measures').textContent='左膝 '+val(s.knee_l)+'　右膝 '+val(s.knee_r)+'　左肘 '+val(s.elbow_l)+'　右肘 '+val(s.elbow_r)+'　检出 '+s.valid_samples+'/'+s.samples+' 帧';
+ $('source').href=url;$('poses').href='Poses/'+group+'/'+s.id+'.json';
+ $('mark').style.left=s.x_pct+'%';$('mark').style.top=s.y_pct+'%';
+ player.onloadedmetadata=()=>{player.playbackRate=slow ? .5 : 1;locate()};
+ player.src='Clips/'+group+'/'+s.id+'.mp4'
+}
+$('total').textContent=Object.keys(groups).length+' 组　/　'+samples.length+' 段';
+openClip(samples.find(t=>t.group==='dive'&&t.id==='dive-5'))
+</script></body></html>

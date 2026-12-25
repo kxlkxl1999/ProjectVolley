@@ -15,11 +15,11 @@ MonoBehaviour:
   height: 1.82
   armSpan: 1.86
   standingReach: 2.36
-  quickRise: 0.25
-  standingRise: 0.52
-  runningRise: 0.67
-  tapSeconds: 0.1
-  fullSeconds: 0.32
+  quickRise: 0.29
+  standingRise: 0.58
+  runningRise: 0.84
+  tapSeconds: 0.07
+  fullSeconds: 0.22
   forwardSpeed: 3.2
   sprintSpeed: 6.8
   lateralSpeed: 4.5

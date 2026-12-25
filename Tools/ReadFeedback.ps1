@@ -76,6 +76,9 @@ function Read-TrialNote([System.IO.FileInfo]$File) {
         $audio = Join-Path $File.DirectoryName $recording
     }
 
+    $track = [System.IO.Path]::ChangeExtension($File.FullName,'jsonl.gz')
+    if ($entry.trajectoryFile -ne [System.IO.Path]::GetFileName($track) -or
+        -not (Test-Path -LiteralPath $track -PathType Leaf)) { $track = $null }
     [pscustomobject]@{
         SavedUtc = $saved
         Round = [int]$t.round
@@ -84,6 +87,7 @@ function Read-TrialNote([System.IO.FileInfo]$File) {
         Result = [string]$t.result
         Text = [string]$entry.text
         AudioPath = $audio
+        TrajectoryPath = $track
         JsonPath = $File.FullName
         TrialId = $entry.trialId
         Summary = $entry.summary
@@ -127,4 +131,5 @@ foreach ($item in $sorted) {
     "  意见    $text"
     "  录音    $audio"
     "  记录    $($item.JsonPath)"
+    if ($item.TrajectoryPath) { "  逐帧    $($item.TrajectoryPath)" }
 }

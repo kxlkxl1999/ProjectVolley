@@ -4,15 +4,17 @@
 
 玩家始终控制场上的一名运动员。左键处理当前最自然的动作，右键表达特殊意图，Pro 额外提供鼠标微调。先通过可重复的单机训练，逐个验证接球、进攻和扑救的手感。
 
-## 试打与回放 · 0.3.1
+## 试打与回放 · 0.4.0
 
-完整解压 `ProjectVolley-v0.3.1-Windows-x64.zip` 后双击 `ProjectVolley.exe`。本机最新构建位于 `Builds/Replay/`。旧版 `Builds/Skills/` 未提供单球回放，`Builds/Phase1/` 只含四组接球训练。
+完整解压 `ProjectVolley-v0.4.0-Windows-x64.zip` 后双击 `ProjectVolley.exe`。本机最新构建位于 `Builds/Calibration/`。旧版 `Builds/Skills/` 未提供单球回放，`Builds/Phase1/` 只含四组接球训练。
 
 左边选分组，中间选项目，右边看场景、操作和观察重点。按 Enter 试打，用 R 重发，比较不同站位和出手时机。B 记录本球，M 查看本轮进度，P / N 依次试打，自动跳过未开放项目。
 
 **想看清刚才那一下，触球或落地后按 V，再按 C。** 画面会停在触球帧，漏接时停在首次落地。按左右方向键逐帧看，Tab 切机位，按住右键拖动观察。B 给正在看的球留意见，V 或 Esc 返回刚才的训练。回放期间训练暂停。
 
-只在内存中保留最近一球的无声画面。下一球还没触球或落地时，V 仍可查看上一球。退出游戏后画面消失，保存过的反馈和轮次继续保留。详见[回放快捷键](Docs/Controls.md#单球回放)。
+**保存一球**　按 B 记录反馈，同时在本机保存球路、按键和人物姿态。重新启动后按 L 进入反馈存档。Enter 打开逐帧回放，T 按当时的参数重新喂球。旧记录仍可重试来球，无法补全过去的身体轨迹。详见[存档与数据读取](Docs/Feedback.md)。
+
+[真人资料索引](Video/README.md)收录 18 组动作的比赛片段、参考时刻和二维关节估计。视频文件留在本地项目目录，仓库保存索引、量化数据与处理代码。
 
 [垫球触球帧](Docs/Images/Replay-contact.png) · [环绕球体看手臂](Docs/Images/Replay-orbit.png) · [鱼跃](Docs/Images/Replay-Dive.png) · [扣球](Docs/Images/Replay-Spike.png)
 

@@ -12,12 +12,12 @@ namespace ProjectVolley
         [Min(0.1f)] public float standingReach = 2.36f;
 
         [Header("垂直抬升（米）")]
-        [Min(0)] public float quickRise = 0.25f;
-        [Min(0)] public float standingRise = 0.52f;
-        [Min(0)] public float runningRise = 0.67f;
+        [Min(0)] public float quickRise = 0.29f;
+        [Min(0)] public float standingRise = 0.58f;
+        [Min(0)] public float runningRise = 0.84f;
         [Header("空格按住时长（秒）")]
-        [Min(0)] public float tapSeconds = 0.10f;
-        [Min(0.01f)] public float fullSeconds = 0.32f;
+        [Min(0)] public float tapSeconds = 0.07f;
+        [Min(0.01f)] public float fullSeconds = 0.22f;
 
         [Header("移动上限（米每秒）")]
         [Min(0)] public float forwardSpeed = 3.2f;

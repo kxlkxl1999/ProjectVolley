@@ -4,25 +4,33 @@ namespace ProjectVolley
 {
     // One fixed-size recording per ball. Until release, retain only the most recent
     // preparation (a serve may wait indefinitely). No allocations per captured step.
-    internal sealed class ReplayTake
+    internal sealed partial class ReplayTake
     {
         internal const int Rate = 120;
         private const int Capacity = Rate * 12;
         private const int Preparation = Rate * 2;
         private const int Recovery = Rate * 3 / 2;
 
+        [System.Serializable]
         internal struct Frame
         {
             public Vector3 ball, velocity, center;
             public Vector3 leftElbow, leftHand, rightElbow, rightHand;
             public Quaternion rotation;
-            public float yaw;
+            public float yaw, pitch, clock, crouch, receive, stride, hold, rise;
+            public Vector3 feet, movement, spin;
+            public MotionInput input, motor;
+            public Vector2 adjustment;
+            public bool grounded, charging, locked, slow;
+            public int camera, netHits, setTarget;
+            public string action;
         }
 
+        [System.Serializable]
         private struct Pose
         {
-            private Vector3 position, scale;
-            private Quaternion rotation;
+            public Vector3 position, scale;
+            public Quaternion rotation;
 
             public void Capture(Transform node)
             {
@@ -67,7 +75,7 @@ namespace ProjectVolley
                 Report = t.SnapshotData(camera, slow);
         }
 
-        internal void Capture(TrainingTrial t, Transform[] nodes, Quaternion spin, string camera, bool slow)
+        internal void Capture(TrainingTrial t, Transform[] nodes, Quaternion spin, string camera, bool slow, MotionInput input)
         {
             if (Finished) return;
             if (Launch < 0)
@@ -87,7 +95,14 @@ namespace ProjectVolley
             int index = (start + Count++) % Capacity;
             frames[index] = new Frame {
                 ball = t.Ball.Position, rotation = spin, velocity = t.Ball.Velocity,
-                center = t.Body.ViewCenter, yaw = t.Player.Yaw
+                center = t.Body.ViewCenter, yaw = t.Player.Yaw, pitch = t.Player.Pitch,
+                clock = t.Clock, feet = t.Player.Feet, movement = t.Player.Velocity, spin = t.Ball.Spin,
+                grounded = t.Player.Grounded, charging = t.Player.Charging, hold = t.Player.Hold,
+                crouch = t.Player.Crouch, receive = t.Player.Receive, stride = t.Player.Stride,
+                rise = t.Player.LastRise, locked = t.LockView, action = t.Report.action,
+                camera = t.CameraIndex, slow = slow, netHits = t.Ball.NetHits,
+                input = input, motor = t.Applied, adjustment = t.Report.mouseAdjustment,
+                setTarget = t.IsSet ? t.NetTarget : 0
             };
             int cursor = index * nodes.Length;
             ref Frame captured = ref frames[index];

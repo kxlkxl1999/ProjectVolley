@@ -15,7 +15,8 @@ namespace ProjectVolley
             float t = ClampUnit((holdSeconds - tapSeconds) / (fullSeconds - tapSeconds));
             float smooth = t * t * (3f - 2f * t);
             float fullRise = standingRise + ClampUnit(approachQuality) * (runningRise - standingRise);
-            return quickRise + smooth * (fullRise - quickRise);
+            float minimum = Math.Max(quickRise, fullRise * 0.5f);
+            return minimum + smooth * (fullRise - minimum);
         }
 
         /// <summary>The last third of the lock-to-contact interval. A late lock has no window.</summary>

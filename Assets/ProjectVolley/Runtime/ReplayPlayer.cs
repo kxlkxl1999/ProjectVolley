@@ -39,7 +39,7 @@ namespace ProjectVolley
         public float Height => frame.ball.y;
         public float BallSpeed => frame.velocity.magnitude;
         public string Mode => rig.Mode;
-        public string Title => $"第 {Report.round} 轮  /  第 {Report.number} 球   ·   {Report.title}";
+        public string Title => (ArchivedId == null ? "" : "存档 · ") + $"第 {Report.round} 轮  /  第 {Report.number} 球   ·   {Report.title}";
         public string Result => Report.result;
         internal Vector3 DisplayBall => replayBall.position;
         internal Transform DisplayBody => ghost[0];
@@ -72,7 +72,7 @@ namespace ProjectVolley
             hud = new ReplayHud(font);
         }
 
-        internal void Capture(TrainingTrial trial, string view, bool slow)
+        internal void Capture(TrainingTrial trial, string view, bool slow, MotionInput input)
         {
             if (recording.Source != trial.Report)
             {
@@ -81,7 +81,7 @@ namespace ProjectVolley
                 if (recording.Available) (previous,recording) = (recording,previous);
                 recording.Begin(trial.Report);
             }
-            recording.Capture(trial,original,originalBall.rotation,view,slow);
+            recording.Capture(trial,original,originalBall.rotation,view,slow,input);
         }
 
         internal bool Open(TrainingTrial current, string view, bool slow)
@@ -89,6 +89,39 @@ namespace ProjectVolley
             if (Active || !Available) return false;
             watching = Latest;
             if (!watching.Finished) watching.UpdateSummary(current,view,slow);
+            return BeginPlayback();
+        }
+
+        internal string ArchivedId => watching?.ArchivedId;
+        internal ReplayTake Read(string path, string id)
+        {
+            using var file = System.IO.File.OpenRead(path);
+            return ReplayTake.Read(file,id,original);
+        }
+
+        internal bool OpenArchive(ReplayTake take)
+        {
+            if (Active || take?.ArchivedId == null) return false;
+            watching = take;
+            BeginPlayback();
+            if (take.Bookmark >= 0) SeekFrame(take.Bookmark);
+            return true;
+        }
+
+        internal Action<System.IO.Stream> SaveTrack(string id, TrainingTrial trial, AthleteProfile profile,
+            string view, bool slow)
+        {
+            if (!Active && (recording.Source != trial.Report || recording.Count == 0))
+                Capture(trial,view,slow,default);
+            var take = watching ?? recording;
+            var snapshot = Active ? Report : trial.SnapshotData(view,slow);
+            int mark = Active ? Mathf.RoundToInt(cursor) : -1;
+            // The feedback modal pauses physics until saved or cancelled.
+            return file => take.Write(file,id,snapshot,original,profile,mark);
+        }
+
+        private bool BeginPlayback()
+        {
             returnPosition = camera.transform.position;
             returnRotation = camera.transform.rotation;
             returnFov = camera.fieldOfView;
@@ -170,7 +203,7 @@ namespace ProjectVolley
             if (!clean || !string.IsNullOrEmpty(notice)) hud.Draw(this,notice);
         }
 
-        [Serializable] private sealed class Observation
+        [Serializable] internal sealed class Observation
         {
             public string camera;
             public float seconds, fromFeed, contactSeconds, speed;
@@ -180,12 +213,19 @@ namespace ProjectVolley
             public Quaternion rotation;
         }
 
+        internal void RestoreView(Observation view)
+        {
+            rig.Restore(view.camera, view.eye, view.rotation);
+            int index = Array.IndexOf(Rates, view.speed);
+            if (index >= 0) rate = index;
+        }
+
         // Keep the original telemetry and attach the exact sample being discussed.
         public string Feedback()
         {
             SeekFrame(Mathf.RoundToInt(cursor));
             var sample = new Observation {
-                camera = Mode, seconds = Time, fromFeed = Time-Launch,
+                camera = Mode, seconds = Time, fromFeed = frame.clock,
                 contactSeconds = Contact, speed = Speed, frameIndex = (int)cursor,
                 ball = frame.ball, ballVelocity = frame.velocity, playerCenter = frame.center,
                 leftElbow = frame.leftElbow, leftHand = frame.leftHand,

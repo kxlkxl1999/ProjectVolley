@@ -172,7 +172,7 @@ namespace ProjectVolley
             string seek = replay.Contact >= 0 ? "C   到触球" : replay.Landing >= 0 ? "C   到落地" : "";
             Label(44, y + 17, 620, $"空格   {(replay.Playing ? "暂停" : "播放")}      左右键   逐帧      F   变速      Home   重播      {seek}", 16, White);
             Label(w - 570, y + 17, 295, "B   暂停并记录本帧反馈", 15, Mint, TextAnchor.MiddleRight);
-            Label(w - 260, y + 17, 215, "V / Esc   返回训练", 16, White, TextAnchor.MiddleRight);
+            Label(w - 260, y + 17, 215, replay.ArchivedId == null ? "V / Esc   返回训练" : "V / Esc   返回存档", 16, White, TextAnchor.MiddleRight);
         }
     }
 }

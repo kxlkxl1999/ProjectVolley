@@ -113,12 +113,12 @@ namespace ProjectVolley
                 for (int i=0; i<end; i++)
                 {
                     int n = due-i;
-                    lab.Step(new MotionInput {
-                        Move = dive && i==47 ? (drill == Drill.Dive ? Vector2.up : Vector2.right) : Vector2.zero,
-                        Sprint = dive && i==47,
+                    lab.Step(drill == Drill.Spike ? TrainingTrial.AttackExample(n,false,true) : new MotionInput {
+                        Move = dive && i==66 ? (drill == Drill.Dive ? Vector2.up : Vector2.right) : Vector2.zero,
+                        Sprint = dive && i==66,
                         JumpDown = !dive && !lab.Trial.IsSet && n==84,
                         JumpUp = !dive && !lab.Trial.IsSet && n==39,
-                        Pass = dive ? i==47 : n==20,
+                        Pass = dive ? i==66 : n==20,
                         Held = block && n<=20
                     });
                 }

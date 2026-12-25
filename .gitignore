@@ -63,3 +63,6 @@ Thumbs.db
 *.local.json
 /Artifacts/
 /Feedback/
+/Video/Clips/
+/Video/Sources/
+**/__pycache__/

@@ -46,6 +46,19 @@ namespace ProjectVolley
             Update(athleteFocus, ball, 0, false);
         }
 
+        internal void Restore(string mode, Vector3 eye, Quaternion rotation)
+        {
+            if (!(eye.sqrMagnitude < 1000) || !(Mathf.Abs(Quaternion.Dot(rotation,rotation)-1) < .01f)) return;
+            rig = mode == "环绕球员" ? Rig.Athlete : mode == "环绕球体" ? Rig.Ball : Rig.Free;
+            freeSaved = rig == Rig.Free;
+            freePosition = InsideHall(eye);
+            athleteRotated = rig == Rig.Athlete;
+            Vector3 focus = rig == Rig.Ball ? ball : athlete + playerForward * .26f;
+            Current.Set(rotation.eulerAngles.y,Mathf.DeltaAngle(0,rotation.eulerAngles.x),
+                Mathf.Max(.1f,Vector3.Distance(eye,focus)));
+            Present();
+        }
+
         internal void Cycle()
         {
             edgeTurn = 0;

@@ -2,6 +2,7 @@ using UnityEngine;
 
 namespace ProjectVolley
 {
+    [System.Serializable]
     internal struct MotionInput
     {
         public Vector2 Move;
@@ -12,7 +13,7 @@ namespace ProjectVolley
     }
 
     // All distances are in metres, angles in degrees. This motor owns the feet.
-    internal sealed class PlayerMotor
+    internal sealed partial class PlayerMotor
     {
         public static readonly Vector3 Start = new Vector3(0, 0, -5);
         public Vector3 Feet, Velocity;
@@ -81,7 +82,7 @@ namespace ProjectVolley
             {
                 if (input.JumpDown && nextJump <= 0) { Charging = true; Hold = 0; }
                 if (Charging) Hold = Mathf.Min(profile.fullSeconds, Hold + dt);
-                float c = Charging ? Mathf.Lerp(0.25f, 1, Charge) : 0;
+                float c = Charging ? Mathf.Lerp(0.12f, 0.43f, Charge) : 0;
                 Crouch = Mathf.MoveTowards(Crouch, Mathf.Max(c, landing), dt * 9f);
                 landing = Mathf.MoveTowards(landing, 0, dt * 4.2f);
 
@@ -105,7 +106,7 @@ namespace ProjectVolley
 
                 if (input.JumpUp && Charging)
                 {
-                    float approach = Mathf.InverseLerp(1.5f, profile.sprintSpeed, peakRun);
+                    float approach = Mathf.InverseLerp(1.5f, Mathf.Min(profile.sprintSpeed, 4.6f), peakRun);
                     LastCharge = Hold;
                     LastRise = profile.JumpRise(Hold, approach);
                     Velocity *= Mathf.Lerp(0.9f, 0.48f, Charge);

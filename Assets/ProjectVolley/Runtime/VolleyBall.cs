@@ -16,6 +16,7 @@ namespace ProjectVolley
         public Vector3 Position { get; private set; }
         public Vector3 Velocity { get; private set; }
         public Vector3 Spin { get; private set; }
+        internal bool Air => air;
         public bool Landed { get; private set; }
         public Vector3 FirstLanding { get; private set; }
         public int NetHits { get; private set; }

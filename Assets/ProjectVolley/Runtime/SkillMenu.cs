@@ -214,7 +214,7 @@ namespace ProjectVolley
                 DrawDetails(progress);
                 Fill(new Rect(44, 635, 1188, 1), Tile);
                 Label(new Rect(48, 648, 984, 38),
-                    "左右键  切换分组      上下键 / 滚轮  选择项目      PgUp / PgDn  翻页      Enter  试打      M / Esc  返回", 15, Slate);
+                    "← →  分组     ↑ ↓ / 滚轮  选择     PgUp / PgDn  翻页     Enter  试打     L  反馈存档     M / Esc  返回", 15, Slate);
                 Button(Advance, "开始下一轮", Tile, Gold);
                 if (confirming) DrawConfirmation(progress);
             }

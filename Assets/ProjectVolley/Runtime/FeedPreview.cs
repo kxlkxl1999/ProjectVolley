@@ -14,6 +14,8 @@ namespace ProjectVolley
         internal FeedbackDialog Dialog { get; private set; }
         internal ReplayPlayer Replay { get; private set; }
         private float replayHintUntil;
+        private TrialReport refeed;
+        internal readonly ArchiveMenu Archive = new ArchiveMenu();
         internal bool Testing { get; private set; }
         private TrainingAudio sounds;
         private TrainingHud hud;
@@ -82,7 +84,7 @@ namespace ProjectVolley
         {
             pending = default;
             if (Trial == null || Testing) return;
-            Capture(focused && !Dialog.IsOpen && !browsing && Replay?.Active != true);
+            Capture(focused && !Dialog.IsOpen && !browsing && !Archive.Visible && Replay?.Active != true);
         }
 
         private void Restart(Drill drill, bool easy, bool reset = true)
@@ -91,6 +93,8 @@ namespace ProjectVolley
             pending = default;
             Trial.Begin(drill, easy, 1.55f, reset);
             Trial.Report.round = Progress.Round;
+            if (refeed?.drill == Trial.Report.drill) Trial.UseRecordedFeed(refeed,reset);
+            else refeed = null;
             attempted = false;
             replayHintUntil = 0;
             ball.rotation = Quaternion.Euler(13, 44, -33);
@@ -120,6 +124,7 @@ namespace ProjectVolley
             {
                 var item = SkillCatalog.All[command];
                 if (!item.Playable) return;
+                refeed = null;
                 Restart(item.Task,Trial.Easy);
             }
             browsing = false;
@@ -170,7 +175,36 @@ namespace ProjectVolley
             Replay.Close();
             pending = default;
             resumeFromModal = true;
-            Capture(true);
+            Capture(!Archive.Visible);
+        }
+
+        internal void CloseArchive()
+        {
+            Archive.Close();
+            resumeFromModal = true;
+            pending = default;
+            Capture(!browsing);
+        }
+
+        internal void PlaySaved(ArchiveMenu.Note note)
+        {
+            var take = Replay.Read(note.path,note.trialId);
+            Replay.OpenArchive(take);
+            if (note.view != null && note.view.frameIndex == take.Bookmark)
+                Replay.RestoreView(note.view);
+            resumeFromModal = true;
+            Capture(false);
+        }
+
+        internal bool Retry(TrialReport source)
+        {
+            var item = Array.Find(SkillCatalog.All, x => x.Playable && x.Id == source.drill);
+            if (item == null) return false;
+            refeed = source;
+            Restart(item.Task, source.mode != "Pro");
+            browsing = false;
+            CloseArchive();
+            return true;
         }
 
         internal void OpenFeedback()
@@ -178,12 +212,13 @@ namespace ProjectVolley
             if (Dialog.IsOpen) return;
             bool reviewing = Replay.Active;
             var r = reviewing ? Replay.Report : Trial.Report;
-            var id = $"{session}-R{r.round:D2}-{r.drill}-{r.number:D4}";
+            var id = Replay.ArchivedId ?? $"{session}-R{r.round:D2}-{r.drill}-{r.number:D4}";
             string data = reviewing ? Replay.Feedback() : Trial.Snapshot(Cameras[cameraIndex], slow);
             string viewName = reviewing ? $"回放 {Replay.Time:F3} s  ·  {Replay.Mode}" : Cameras[cameraIndex];
             var summary = $"第 {r.round} 轮  ·  {r.drill}  ·  第 {r.number} 球  ·  {r.title}  /  {r.mode}  /  {r.result}  ·  {viewName}";
             if (r.passed) summary += $"  ·  触球高度 {r.contactPoint.y:F2} m";
-            Dialog.Open(id, summary, data, r.prompt);
+            Dialog.Open(id, summary, data, r.prompt,
+                Replay.SaveTrack(id,Trial,athlete,Cameras[cameraIndex],slow));
             resumeFromModal = true;
             pending = default;
             sounds.Silence();
@@ -198,7 +233,6 @@ namespace ProjectVolley
                 Dialog.Tick();
                 return;
             }
-            if (browsing) { TickMenu(); return; }
             if (!Application.isFocused) return;
             Keyboard k = Keyboard.current;
             Mouse m = Mouse.current;
@@ -207,10 +241,26 @@ namespace ProjectVolley
                 if (resumeFromModal) { resumeFromModal = false; return; }
                 if (k != null && (k.escapeKey.wasPressedThisFrame || k.vKey.wasPressedThisFrame))
                     StopReplay();
+                else if (k?.lKey.wasPressedThisFrame == true)
+                {
+                    StopReplay();
+                    Archive.Open(Dialog.folder);
+                    Capture(false);
+                }
                 else if (k != null && k.bKey.wasPressedThisFrame) OpenFeedback();
                 else Replay.Update(Time.unscaledDeltaTime);
                 return;
             }
+            if (Archive.Visible) { Archive.Tick(this); return; }
+            if (k?.lKey.wasPressedThisFrame == true)
+            {
+                Archive.Open(Dialog.folder);
+                pending = default;
+                sounds.Silence();
+                Capture(false);
+                return;
+            }
+            if (browsing) { TickMenu(); return; }
             if (resumeFromModal)
             {
                 resumeFromModal = false;
@@ -323,7 +373,7 @@ namespace ProjectVolley
                 var omega = Trial.Ball.Spin;
                 ball.Rotate(omega, omega.magnitude * Mathf.Rad2Deg * TrainingTrial.Dt, Space.World);
             }
-            Replay.Capture(Trial,Cameras[cameraIndex],slow);
+            Replay.Capture(Trial,Cameras[cameraIndex],slow,input);
         }
 
         internal void Present(float dt, bool snap = false)
@@ -407,7 +457,12 @@ namespace ProjectVolley
         private void OnGUI()
         {
             if (Trial == null) return;
-            if (browsing)
+            if (Archive.Visible && !Replay.Active)
+            {
+                if (Event.current.type == EventType.Repaint) Archive.Draw(font);
+                return;
+            }
+            if (browsing && !Replay.Active)
             {
                 if (Event.current.type == EventType.Repaint) menu.Draw(Progress);
                 return;

@@ -9,12 +9,13 @@ namespace ProjectVolley
     public sealed class FeedbackDialog : IDisposable
     {
         public static string DirectoryPath => Path.Combine(Application.persistentDataPath, "Feedback");
-        private readonly string folder;
+        internal readonly string folder;
+        private Action<Stream> saveTrajectory;
         public FeedbackDialog() : this(DirectoryPath) { }
         internal FeedbackDialog(string saveFolder) => folder = saveFolder;
         public static void Verify(string tempDirectory) => FeedbackStore.Verify(tempDirectory);
         public bool IsOpen { get; private set; }
-        public string Notice => Time.realtimeSinceStartup < noticeUntil ? "本次反馈已保存到本机" : "";
+        public string Notice => Time.realtimeSinceStartup < noticeUntil ? "已保存反馈与动作轨迹  ·  L 查看" : "";
 
         const int Limit = 1200, MaxSeconds = 60;
         string trialId, summary, telemetry, text, composing, error;
@@ -46,12 +47,13 @@ namespace ProjectVolley
             aqua = new Color32(90, 230, 198, 255), orange = new Color32(255, 186, 96, 255),
             soft = new Color32(181, 204, 219, 255);
 
-        public void Open(string trialId, string summary, string telemetryJson, string prompt = "")
+        public void Open(string trialId, string summary, string telemetryJson, string prompt = "", Action<Stream> onSave = null)
         {
             if (IsOpen) return;
             this.trialId = trialId;
             this.summary = summary;
             telemetry = telemetryJson;
+            saveTrajectory = onSave;
             question = prompt;
             text = composing = error = "";
             caret = 0;
@@ -212,7 +214,7 @@ namespace ProjectVolley
             if (string.IsNullOrWhiteSpace(text) && samples == null) { error = "请填写文字或添加一段录音。"; return; }
             try
             {
-                FeedbackStore.Save(folder, trialId, summary, telemetry, text, samples, channels, frequency);
+                FeedbackStore.Save(folder, trialId, summary, telemetry, text, samples, channels, frequency, saveTrajectory);
                 noticeUntil = Time.realtimeSinceStartup + 3;
                 Dispose();
             }
@@ -223,6 +225,7 @@ namespace ProjectVolley
         {
             if (!IsOpen) return;
             IsOpen = false;
+            saveTrajectory = null;
             Application.focusChanged -= OnFocus;
             StopRecording(false);
             samples = null;

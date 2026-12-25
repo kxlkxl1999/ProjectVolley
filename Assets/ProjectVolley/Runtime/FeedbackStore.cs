@@ -10,14 +10,14 @@ namespace ProjectVolley
         [Serializable]
         private sealed class Entry
         {
-            public int version = 1;
-            public string trialId, savedUtc, summary, text, audioFile;
+            public int version = 2;
+            public string trialId, savedUtc, summary, text, audioFile, trajectoryFile;
             public int channels, sampleRate, sampleFrames;
         }
 
-        // A complete JSON file is the commit marker. The optional WAV must exist first.
+        // A complete JSON file is the commit marker. Write all sidecars before publishing it.
         internal static string Save(string folder, string id, string summary, string telemetry,
-            string text, float[] samples, int channels, int rate)
+            string text, float[] samples, int channels, int rate, Action<Stream> saveTrajectory = null)
         {
             if (string.IsNullOrWhiteSpace(id) || id.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
                 throw new ArgumentException(nameof(id));
@@ -33,6 +33,7 @@ namespace ProjectVolley
             var entry = new Entry
             {
                 trialId = id, savedUtc = DateTime.UtcNow.ToString("O"), summary = summary, text = text.Trim(),
+                trajectoryFile = saveTrajectory == null ? "" : name + ".jsonl.gz",
                 audioFile = samples != null ? name + ".wav" : "",
                 channels = samples != null ? channels : 0, sampleRate = samples != null ? rate : 0,
                 sampleFrames = samples != null ? samples.Length / channels : 0
@@ -41,9 +42,16 @@ namespace ProjectVolley
             string json = metadata.Substring(0, metadata.Length - 1) + ",\"telemetry\":" + telemetry + "}";
             string path = Path.Combine(folder, name + ".json");
             string wav = Path.Combine(folder, name + ".wav");
-            bool ownsWav = false;
+            string track = Path.Combine(folder, entry.trajectoryFile);
+            bool ownsWav = false, ownsTrack = false, ownsTmp = false;
             try
             {
+                if (saveTrajectory != null)
+                {
+                    using var file = new FileStream(track, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+                    ownsTrack = true;
+                    saveTrajectory(file);
+                }
                 if (samples != null)
                 {
                     using (var file = new FileStream(wav, FileMode.CreateNew, FileAccess.Write, FileShare.None))
@@ -53,15 +61,19 @@ namespace ProjectVolley
                     }
                 }
                 using (var file = new FileStream(path + ".tmp", FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                using (var writer = new StreamWriter(file, new UTF8Encoding(false)))
+                {
+                    ownsTmp = true;
+                    using var writer = new StreamWriter(file, new UTF8Encoding(false));
                     writer.Write(json);
+                }
                 File.Move(path + ".tmp", path);
                 return path;
             }
             catch
             {
                 if (ownsWav) File.Delete(wav);
-                File.Delete(path + ".tmp");
+                if (ownsTmp) File.Delete(path + ".tmp");
+                if (ownsTrack) File.Delete(track);
                 throw;
             }
         }
@@ -92,6 +104,20 @@ namespace ProjectVolley
             const string trial = "DEF-001-test";
             const string data = "{\"time\":0.8}";
             var samples = new float[] { 0, 1, -1, 0 };
+            Directory.CreateDirectory(tempDirectory);
+            int originalFiles = Directory.GetFiles(tempDirectory).Length;
+            bool rolledBack = false;
+            try
+            {
+                Save(tempDirectory,trial,"test",data,text,samples,1,16000,stream =>
+                {
+                    stream.WriteByte(42);
+                    throw new IOException("Simulated interruption");
+                });
+            }
+            catch (IOException) { rolledBack = true; }
+            if (!rolledBack || Directory.GetFiles(tempDirectory).Length != originalFiles)
+                throw new InvalidDataException("Interrupted save left sidecars");
             string first = Save(tempDirectory, trial, "中文测试", data, text, samples, 1, 16000);
             string second = Save(tempDirectory, trial, "中文测试", data, text, null, 0, 0);
             string raw = File.ReadAllText(first, new UTF8Encoding(false, true));

@@ -15,6 +15,8 @@ namespace ProjectVolley
         public string lastButton = "";
         public int number, randomSeed, jumps, presses, netHits;
         public bool landed, slowMotion, contacted, passed, measuredAtSetter;
+        public bool recordedLaunch, feedDrag;
+        public float initialYaw;
         public bool athleteGrounded, charging, jumpLanded;
         public float jumpTime, jumpLandingTime, heldNow, timeSinceFeed, facingNow, approachSpeed;
         public Vector3 takeoffFeet, takeoffVelocity, jumpLandingFeet, currentMovement;
@@ -52,8 +54,10 @@ namespace ProjectVolley
         public bool IsSet => Drill >= Drill.SetHigh && Drill <= Drill.OneSet;
         public bool IsServe => Drill >= Drill.UnderServe && Drill <= Drill.JumpPower;
         public bool IsAttack => Drill >= Drill.Spike && Drill <= Drill.BackAttack;
-        public bool LockView => Tracking && (IsSet ? SetterLocked : !IsAttack || !Player.Grounded);
-        public Vector3 Eye(Vector3 normal) => IsDive ? DiveEye(normal) : normal;
+        public bool LockView => Tracking && (IsSet ? SetterLocked : !IsAttack || !Player.Grounded)
+            || (Report.passed && !Ball.Landed && Clock < followThroughUntil);
+        public Vector3 Eye(Vector3 normal) => IsDive ? DiveEye(normal) :
+            normal - Vector3.up * (.32f * passBend);
         public SkillItem Item { get; private set; }
         public bool Tracking => Clock >= 0 && !WaitingServe && !Report.contacted && !Ball.Landed;
         public float Clock { get; private set; }
@@ -61,6 +65,8 @@ namespace ProjectVolley
         public int CameraIndex;
         public bool HasAppeared => Clock >= 0;
         public bool RepeatDue => Ball.Landed && Ball.FlightTime - Ball.LandTime > 2.75f;
+        internal MotionInput Applied { get; private set; }
+        internal bool Refeeding { get; set; }
         public bool DidPass, DidBounce, DidNet, DidDeflect;
         private Vector3 stance;
         private Vector2 adjustment;
@@ -75,6 +81,7 @@ namespace ProjectVolley
         public TrainingTrial(AthleteProfile athlete, AthleteView body)
         {
             Player = new PlayerMotor(athlete);
+            brakeRate = Mathf.Max(.01f, athlete.braking);
             Body = body;
             Begin(Drill.Front, true, 2.2f);
         }
@@ -83,6 +90,13 @@ namespace ProjectVolley
         {
             if (reset) Player.Reset();
             else Player.LastPress = -100;
+            if (reset && next == Drill.Short) Player.Feet.z = -3.6f;
+            Refeeding = false;
+            Applied = default;
+            passBend = 0;
+            shortBraking = false;
+            followThroughUntil = -1;
+            cushionTicks = 0;
             Clock = -wait;
             adjustment = Vector2.zero;
             Drill = next;
@@ -102,6 +116,10 @@ namespace ProjectVolley
             else if (IsDive) BeginDive(next, reset);
             else if (IsServe) BeginServe(reset);
             else BeginPass(next);
+            Report.recordedLaunch = true;
+            Report.feedDrag = Ball.Air;
+            Report.initialYaw = Player.Yaw;
+            Report.trialStart = Player.Feet;
             last = UpdateBody();
         }
 
@@ -110,11 +128,16 @@ namespace ProjectVolley
             bool shortBall = next == Drill.Short;
             float side = next == Drill.Left ? -1.65f : next == Drill.Right ? 1.65f : 0;
             Vector3 origin = shortBall ? new Vector3(0, 3, 1) : new Vector3(-side * 0.32f, 2.7f, 5.8f);
-            float t = shortBall ? 0.664f : next == Drill.Front ? 1.34f : 1.52f;
-            if (next == Drill.StepLeft || next == Drill.StepRight) side = next == Drill.StepLeft ? -.8f : .8f;
-            if (next == Drill.ReachLeft || next == Drill.ReachRight) side = next == Drill.ReachLeft ? -.67f : .67f;
+            float t = shortBall ? .96f : next == Drill.Front ? 1.34f : 1.52f;
+            if (next == Drill.StepLeft || next == Drill.StepRight) side = next == Drill.StepLeft ? -1.04f : 1.04f;
+            if (next == Drill.ReachLeft || next == Drill.ReachRight)
+            {
+                side = next == Drill.ReachLeft ? -.68f : .68f;
+                origin = new Vector3(0, 3.42f, 1.35f);
+                t = .365f;
+            }
             if (next == Drill.Timing || next == Drill.Steer) t = 1.34f;
-            if (next == Drill.Brake) { origin = new Vector3(0,3.32f,2); t = .62f; }
+            if (next == Drill.Brake) { origin = new Vector3(0,3.52f,1.95f); t = .39f; }
             if (next == Drill.Push) { origin = new Vector3(0,2.82f,1.6f); t = 1.33f; }
             // Feed at forearm height, never towards the moving player.
             Vector3 target = new Vector3(side, 1.03f, shortBall ? -1.905f : -4.33f);
@@ -122,9 +145,7 @@ namespace ProjectVolley
             if (next == Drill.ReachLeft || next == Drill.ReachRight) target = new Vector3(side,1.03f,-4.55f);
             if (next == Drill.Head || next == Drill.Chest)
                 target = new Vector3(0,next == Drill.Head ? 1.61f : 1.21f,-4.75f);
-            passTarget = target;
-            Vector3 initial = shortBall ? new Vector3(0, 0.30525f, -4.375f) :
-                VolleyBall.Aim(origin, target, t, true);
+            Vector3 initial = VolleyBall.Aim(origin, target, t, !shortBall);
             stance = target - Vector3.forward * 0.67f;
             stance.y = 0;
             if (next == Drill.High || next == Drill.Head || next == Drill.Chest) stance = PlayerMotor.Start;
@@ -140,11 +161,15 @@ namespace ProjectVolley
         private ArmPose UpdateBody()
         {
             var p = Player;
-            Body.Pose(p.Feet, p.Yaw, p.Velocity, p.Grounded, p.Crouch, p.Receive,
-                p.Stride, CameraIndex == 0);
-            if (IsNet) NetPose();
-            else if (IsDive) DivePose();
-            else if (IsServe) ServePose();
+            if (IsNet || IsDive || IsServe)
+            {
+                Body.Pose(p.Feet, p.Yaw, p.Velocity, p.Grounded, p.Crouch, p.Receive,
+                    p.Stride, CameraIndex == 0, extendedKnee: IsAttack ? 158f :
+                        Drill == Drill.Block || Drill == Drill.MoveBlock ? 170f : 0);
+                if (IsNet) NetPose();
+                else if (IsDive) DivePose();
+                else ServePose();
+            }
             else PassPose();
             ArmPose a;
             Body.ArmPoints(out a.l0, out a.l1, out a.r0, out a.r1);
@@ -171,6 +196,8 @@ namespace ProjectVolley
             Vector3 feet = Player.Feet;
             float speed = Player.Speed;
             if (IsDive) DiveInput(ref input);
+            if (Drill == Drill.Short) BrakeShort(ref input);
+            Applied = input;
             if (!Diving) Player.Tick(Dt, input, Clock, Easy && !IsNet && !IsDive && !IsServe,
                 LockView, stance, Remaining);
             if (WaitingServe) HoldServiceBall();
@@ -200,6 +227,7 @@ namespace ProjectVolley
                 Vector3 start = Ball.Position;
                 int hits = Ball.NetHits;
                 bool landed = Ball.Landed;
+                if (cushionTicks > 0) ReleaseOverhead();
                 Ball.Step(Dt);
                 if (Ball.NetHits > hits) DidNet = true;
                 if (!r.contacted && !Ball.Landed)
@@ -268,7 +296,7 @@ namespace ProjectVolley
                     else Deflect(p, near, ArmRadius, "手臂");
                     return;
                 }
-                Vector3 hips = Player.Feet + Vector3.up * (0.87f - Player.Crouch * 0.30f);
+                Vector3 hips = Player.Feet + Vector3.up * (0.87f - (Player.Crouch + passBend) * 0.30f);
                 var trunk = Closest(p, hips, hips + Vector3.up * 0.50f);
                 var head = hips + Vector3.up * 0.73f + Player.Forward * 0.06f;
                 if ((p - head).magnitude <= 0.238f) { Deflect(p, head, 0.133f, "头部"); return; }
@@ -294,7 +322,7 @@ namespace ProjectVolley
             r.playerAtTouch = Player.Feet;
             r.moveAtTouch = Player.Velocity;
             r.facingAtTouch = Player.Yaw;
-            r.crouchAtTouch = Player.Crouch;
+            r.crouchAtTouch = Player.Crouch + passBend;
         }
 
         private void Deflect(Vector3 p, Vector3 near, float radius, string part)
@@ -328,19 +356,32 @@ namespace ProjectVolley
             float dz = (float)(gaussian * Math.Sin(phi));
             Vector2 trim = r.mouseAdjustment;
             float inertia = Easy ? 0.08f : 0.21f;
-            Vector3 goal = new Vector3(1.04f + side * 2.5f + dx + trim.x * 2.25f +
+            // Opening the platform to lift a soft feed mainly adds height. A
+            // fast ball carries through a firm platform unless the player yields.
+            float pace = Mathf.Abs(Vector3.Dot(r.incoming, Player.Forward));
+            float light = Mathf.InverseLerp(6.4f, 4f, pace);
+            float heavy = Mathf.InverseLerp(10f, 15f, pace);
+            float rebound = Easy ? 0 : heavy * Mathf.Clamp01(1 + 1.25f * trim.y);
+            float depth = trim.y * Mathf.Lerp(.85f, .14f, Mathf.Max(light, heavy));
+            float steer = trim.x * (trim.x < 0 ? 3.08f : 2.25f);
+            Vector3 goal = new Vector3(1.04f + side * 2.5f + dx + steer +
                 Mathf.Clamp(Player.Forward.x * (Easy ? 0.3f : 1.6f), -1.6f, 1.6f),
-                PassPlane, -1.04f + dz);
-            float duration = 0.99f + trim.y * 0.12f;
+                PassPlane, -1.04f + dz + depth + rebound * 2.65f);
+            float duration = 1.51f + trim.y * (.12f + light*.065f) * (1 - heavy)
+                + .14f * rebound;
             Vector3 send = VolleyBall.Aim(at, goal, duration, Drill != Drill.Short);
-            send += Player.Velocity * inertia + Player.Forward * (trim.y * 1.9f);
+            send += Player.Velocity * inertia;
             // An off-centre strike retains more of the incoming horizontal impulse.
             Vector3 relative = r.incoming - Player.Velocity;
             Vector3 residual = new Vector3(relative.x, 0, relative.z) * (Easy ? 0.02f : 0.061f);
             send += residual * instability;
             send.y += Mathf.Clamp((now.Hands.y - last.Hands.y) / Dt, -1, 2) * 0.13f;
-            send = Vector3.ClampMagnitude(send, 9.75f);
-            Ball.Strike(at, send, new Vector3(-1.4f, side * 6f, -trim.x * 4f));
+            send = Vector3.ClampMagnitude(send, 11.25f);
+            bool overhead = passType == "双手上手";
+            if (overhead) cushionTicks = CushionTime;
+            Ball.Strike(at, overhead ? r.incoming * .22f : send,
+                new Vector3(-1.4f, side * 6f, -trim.x * 4f));
+            followThroughUntil = Clock + duration / 3f;
             r.outgoing = send;
             r.passed = true;
             r.result = passType == "双臂垫球" ? "已垫起" : passType + "起球";

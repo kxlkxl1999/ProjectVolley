@@ -93,6 +93,7 @@ namespace ProjectVolley
             var folder = Path.Combine(Scratch,"Feedback");
             var before = Directory.GetFiles(folder,"*.json");
             string original = before.Length == 1 ? File.ReadAllText(before[0]) : "";
+            Vector3 chosenEye = view.transform.position;
             lab.OpenFeedback();
             foreach (char c in "上轮触球处复查") InputSystem.QueueTextEvent(keys,c);
             yield return null;
@@ -112,6 +113,36 @@ namespace ProjectVolley
                 "feedback attribution, preserving existing file");
             lab.Dialog.Dispose();
             lab.StopReplay();
+            lab.Archive.Open(folder);
+            yield return new WaitForEndOfFrame();
+            var note = lab.Archive.Selected;
+            Check(note != null && note.Playable && note.text.Contains("复查"),"newest local archive");
+            if (note?.Playable == true)
+            {
+                var saved = replay.Read(note.path,note.trialId);
+                bool press = false;
+                for (int i=0; i<saved.Count; i++) press |= saved.At(i).input.Pass;
+                Check(press && saved.Contact == saved.Bookmark && saved.Landing > saved.Contact &&
+                    saved.At(saved.Contact).ball == touch, "saved input and event timestamps");
+                InputSystem.QueueStateEvent(keys,new KeyboardState());
+                yield return null;
+                InputSystem.QueueStateEvent(keys,new KeyboardState(Key.Enter));
+                yield return null;
+                lab.Archive.Tick(lab);
+                Check(replay.Active, "open from archive list");
+                if (!replay.Active) yield break;
+                Check(!replay.Playing && replay.Time == replay.Contact &&
+                    replay.DisplayBall == touch && replay.ArchivedId == note.trialId &&
+                    (view.transform.position-chosenEye).sqrMagnitude < .00001f, "archived contact playback");
+                lab.StopReplay();
+                byte[] bytes = File.ReadAllBytes(note.path);
+                string partial = Path.Combine(Scratch,"damaged.gz");
+                File.WriteAllBytes(partial,new System.ArraySegment<byte>(bytes,0,bytes.Length/2).ToArray());
+                bool rejected = false;
+                try { replay.Read(partial,note.trialId); } catch (System.Exception) { rejected = true; }
+                Check(rejected,"truncated archive");
+            }
+            lab.CloseArchive();
             Check(old == lab.Trial.Snapshot("check",false) && lab.Trial.Body.Root.gameObject.activeSelf &&
                 view.transform.position == position && Quaternion.Angle(view.transform.rotation,rotation)<.01f &&
                 view.fieldOfView == fov,"restore live trial and camera");
@@ -136,6 +167,44 @@ namespace ProjectVolley
             Check(replay.Contact<0 && replay.Time==replay.Landing && replay.Landing>0 &&
                 replay.Report.drill=="DEF-001","landing on a miss");
             lab.StopReplay();
+            if (note != null)
+            {
+                Check(lab.Retry(note.telemetry) && lab.Trial.Refeeding &&
+                    lab.Trial.Ball.Velocity == note.telemetry.feedVelocity &&
+                    lab.Trial.Player.Feet == note.telemetry.trialStart, "retry source");
+                var saved = replay.Read(note.path,note.trialId);
+                lab.Trial.Begin(Drill.Front,true,0);
+                for (int i=0;i<saved.Count;i++)
+                {
+                    var tick = saved.At(i);
+                    lab.Trial.Tick(tick.input);
+                    if ((tick.ball-lab.Trial.Ball.Position).sqrMagnitude > 1e-8f ||
+                        (tick.feet-lab.Trial.Player.Feet).sqrMagnitude > 1e-8f)
+                    {
+                        Check(false,"resimulation tick "+i);
+                        break;
+                    }
+                }
+                Debug.Log("Trajectory replay steps checked: "+saved.Count);
+            }
+            // Optional read-only migration check, run on a local fixture folder.
+            string archive = System.Environment.GetEnvironmentVariable("VOLLEY_TEST_NOTES");
+            if (Directory.Exists(archive))
+            {
+                lab.Archive.Open(archive);
+                int retries = 0;
+                foreach (var item in lab.Archive.Records)
+                {
+                    var source = item.telemetry;
+                    if (!lab.Retry(source) || lab.Trial.IsServe) continue;
+                    Check(Vector3.Distance(lab.Trial.Ball.Position,source.feedOrigin)<.0001f &&
+                          Vector3.Distance(lab.Trial.Ball.Velocity,source.feedVelocity)<.0001f &&
+                          lab.Trial.Player.Feet == source.trialStart &&
+                          lab.Trial.Report.randomSeed == source.randomSeed, "recorded feed setup");
+                    retries++;
+                }
+                Debug.Log("Recorded feed checks: "+retries);
+            }
             replayVerified = ok;
             Debug.Log("Replay check - inputs, frame, pose, feedback, resume, long toss and miss: "+ok);
         }
