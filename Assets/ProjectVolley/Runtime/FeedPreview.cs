@@ -16,6 +16,9 @@ namespace ProjectVolley
         private TrainingAudio sounds;
         private TrainingHud hud;
         private Font font;
+        private SkillMenu menu;
+        internal SkillProgress Progress { get; private set; }
+        private bool browsing, attempted;
         private Transform ball;
         private Material skin;
         private Texture2D panels;
@@ -41,7 +44,9 @@ namespace ProjectVolley
             CourtView.Create(transform, courtShader);
             font = Font.CreateDynamicFontFromOSFont(new[] { "Microsoft YaHei UI", "Microsoft YaHei", "SimHei" }, 18);
             hud = new TrainingHud(font);
-            Dialog = Testing ? new FeedbackDialog(PreviewSmokeTest.Scratch) : new FeedbackDialog();
+            Progress = new SkillProgress(Testing ? PreviewSmokeTest.Scratch : Application.persistentDataPath);
+            menu = new SkillMenu(font);
+            Dialog = Testing ? new FeedbackDialog(System.IO.Path.Combine(PreviewSmokeTest.Scratch,"Feedback")) : new FeedbackDialog();
             Trial = new TrainingTrial(athlete, new AthleteView(transform, courtShader));
             sounds = new TrainingAudio(gameObject);
             var obj = GameObject.CreatePrimitive(PrimitiveType.Sphere);
@@ -57,7 +62,8 @@ namespace ProjectVolley
             skin.SetFloat("_Smoothness", 0.26f);
             obj.GetComponent<Renderer>().sharedMaterial = skin;
             view.nearClipPlane = 0.035f;
-            if (!Testing) Capture(true);
+            if (!Testing) OpenMenu(Progress.LastIndex);
+            Trial.Report.round = Progress.Round;
             Present(0, true);
         }
 
@@ -73,7 +79,7 @@ namespace ProjectVolley
         {
             pending = default;
             if (Trial == null || Testing) return;
-            Capture(focused && !Dialog.IsOpen);
+            Capture(focused && !Dialog.IsOpen && !browsing);
         }
 
         private void Restart(Drill drill, bool easy, bool reset = true)
@@ -81,8 +87,57 @@ namespace ProjectVolley
             pendingTime = kick = previousStep = 0;
             pending = default;
             Trial.Begin(drill, easy, 1.55f, reset);
+            Trial.Report.round = Progress.Round;
+            attempted = false;
             ball.rotation = Quaternion.Euler(13, 44, -33);
             Present(0, true);
+        }
+
+        internal void OpenMenu(int index)
+        {
+            browsing = true;
+            Progress.Reload();
+            menu.Open(index);
+            pending = default;
+            hud.Help = false;
+            sounds.Silence();
+            Capture(false);
+        }
+
+        internal void MenuChoice(int command)
+        {
+            if (command == -1) return;
+            if (command == -3)
+            {
+                if (Progress.StartRound()) Restart(Trial.Drill,Trial.Easy);
+                return;
+            }
+            if (command >= 0)
+            {
+                var item = SkillCatalog.All[command];
+                if (!item.Playable) return;
+                Restart(item.Task,Trial.Easy);
+            }
+            browsing = false;
+            resumeFromModal = true;
+        }
+
+        internal void TickMenu() => MenuChoice(menu.Tick(Progress,Testing));
+
+        private void Adjacent(int direction)
+        {
+            var index = SkillCatalog.Next(SkillCatalog.Index(Trial.Drill),direction);
+            Restart(SkillCatalog.All[index].Task,Trial.Easy);
+        }
+
+        private int CourtTarget()
+        {
+            var ray = view.ViewportPointToRay(new Vector3(.5f,.5f,0));
+            if (!new Plane(Vector3.up,Vector3.zero).Raycast(ray,out float t)) return 0;
+            Vector3 pt = ray.GetPoint(t);
+            if (Mathf.Abs(pt.x)>4.5f || Mathf.Abs(pt.z)>9) return 0;
+            if (pt.z > 0) return 7;
+            return pt.z < -3 ? (pt.x > 1.5f ? 1 : 6) : (pt.x < -1.5f ? 4 : pt.x > 1.5f ? 2 : 3);
         }
 
         internal void SwitchCamera()
@@ -96,10 +151,10 @@ namespace ProjectVolley
         {
             if (Dialog.IsOpen) return;
             var r = Trial.Report;
-            var id = $"{session}-{r.drill}-{r.number:D4}";
-            var summary = $"第 {r.number} 球  ·  {r.title}  /  {r.mode}  /  {r.result}  ·  {Cameras[cameraIndex]}";
+            var id = $"{session}-R{r.round:D2}-{r.drill}-{r.number:D4}";
+            var summary = $"第 {r.round} 轮  ·  {r.drill}  ·  第 {r.number} 球  ·  {r.title}  /  {r.mode}  /  {r.result}  ·  {Cameras[cameraIndex]}";
             if (r.passed) summary += $"  ·  触球高度 {r.contactPoint.y:F2} m";
-            Dialog.Open(id, summary, Trial.Snapshot(Cameras[cameraIndex], slow));
+            Dialog.Open(id, summary, Trial.Snapshot(Cameras[cameraIndex], slow), Trial.Item.Focus);
             resumeFromModal = true;
             pending = default;
             sounds.Silence();
@@ -114,6 +169,7 @@ namespace ProjectVolley
                 Dialog.Tick();
                 return;
             }
+            if (browsing) { TickMenu(); return; }
             if (!Application.isFocused) return;
             Keyboard k = Keyboard.current;
             Mouse m = Mouse.current;
@@ -130,6 +186,7 @@ namespace ProjectVolley
                 Restart(Trial.Drill, Trial.Easy);
             if (k != null)
             {
+                if (k.mKey.wasPressedThisFrame) { OpenMenu(SkillCatalog.Index(Trial.Drill)); return; }
                 if (k.bKey.wasPressedThisFrame) { OpenFeedback(); return; }
                 if (k.escapeKey.wasPressedThisFrame)
                 {
@@ -141,10 +198,13 @@ namespace ProjectVolley
                 if (k.fKey.wasPressedThisFrame) slow = !slow;
                 if (k.gKey.wasPressedThisFrame) automatic = !automatic;
                 if (k.hKey.wasPressedThisFrame) hud.Help = !hud.Help;
-                if (k.digit1Key.wasPressedThisFrame) Restart(Drill.Front, Trial.Easy);
-                else if (k.digit2Key.wasPressedThisFrame) Restart(Drill.Short, Trial.Easy);
-                else if (k.digit3Key.wasPressedThisFrame) Restart(Drill.Left, Trial.Easy);
-                else if (k.digit4Key.wasPressedThisFrame) Restart(Drill.Right, Trial.Easy);
+                if (k.nKey.wasPressedThisFrame) { Adjacent(1); return; }
+                if (k.pKey.wasPressedThisFrame) { Adjacent(-1); return; }
+                int digit = k.digit1Key.wasPressedThisFrame ? 1 : k.digit2Key.wasPressedThisFrame ? 2 :
+                    k.digit3Key.wasPressedThisFrame ? 3 : k.digit4Key.wasPressedThisFrame ? 4 :
+                    k.digit6Key.wasPressedThisFrame ? 6 : k.digit7Key.wasPressedThisFrame ? 7 : 0;
+                if (digit > 0 && Trial.IsSet) pending.SetTarget = digit;
+                else if (digit > 0 && digit <= 4) Restart((Drill)(digit-1),Trial.Easy);
                 else if (k.qKey.wasPressedThisFrame) Restart(Trial.Drill, !Trial.Easy);
                 else if (k.rKey.wasPressedThisFrame) Restart(Trial.Drill, Trial.Easy);
                 else if (k.eKey.wasPressedThisFrame) Restart(Trial.Drill, Trial.Easy, false);
@@ -161,6 +221,23 @@ namespace ProjectVolley
                 if (Cursor.lockState == CursorLockMode.Locked)
                 {
                     pending.Pass |= m.leftButton.wasPressedThisFrame;
+                    pending.Held = m.leftButton.isPressed;
+                    if (m.rightButton.wasPressedThisFrame)
+                    {
+                        if (Trial.IsSet && !Trial.SetterLocked) pending.SetTarget = CourtTarget();
+                        else pending.RightClick = true;
+                    }
+                    float wheel = m.scroll.ReadValue().y;
+                    if (wheel != 0)
+                    {
+                        int step = wheel < 0 ? 1 : -1;
+                        if (Trial.WaitingServe)
+                        {
+                            int slot = ((int)Trial.Drill - (int)Drill.UnderServe + step + 5) % 5;
+                            Restart((Drill)((int)Drill.UnderServe+slot),Trial.Easy);
+                        }
+                        else if (Trial.IsSet) pending.Wheel = step;
+                    }
                     pending.Mouse += m.delta.ReadValue();
                 }
                 else if (m.leftButton.wasPressedThisFrame) Capture(true);
@@ -171,7 +248,8 @@ namespace ProjectVolley
             while (pendingTime >= TrainingTrial.Dt)
             {
                 Step(pending);
-                pending.JumpDown = pending.JumpUp = pending.Pass = false;
+                pending.JumpDown = pending.JumpUp = pending.Pass = pending.RightClick = false;
+                pending.SetTarget = pending.Wheel = 0;
                 pending.Mouse = Vector2.zero;
                 pendingTime -= TrainingTrial.Dt;
             }
@@ -183,6 +261,11 @@ namespace ProjectVolley
         internal void Step(MotionInput input)
         {
             Trial.Tick(input);
+            if (!Testing && !attempted && (Trial.Report.contacted || Trial.Report.presses > 0))
+            {
+                Progress.Attempt(Trial.Drill);
+                attempted = true;
+            }
             var p = Trial.Player;
             float step = Mathf.Sin(p.Stride);
             if (!Testing)
@@ -215,29 +298,30 @@ namespace ProjectVolley
                 float bob = p.Grounded ? Mathf.Sin(2 * p.Stride) * Mathf.Min(0.021f, p.Speed * 0.004f) : 0;
                 pos += p.Forward * (0.13f + p.Crouch * 0.04f - kick) +
                     Vector3.up * (athlete.height - 0.21f - p.Crouch * 0.32f + bob);
+                pos = Trial.Eye(pos);
                 var target = Quaternion.Euler(p.Pitch, p.Yaw, 0);
                 // Face the ball during the approach. Never force a turn behind the player.
                 Vector3 toBall = b.Position - pos;
                 bool inFront = Vector3.Dot(p.Forward, toBall) > 0.08f;
-                if (Trial.Tracking && inFront)
+                if (Trial.LockView && (inFront || Trial.IsSet || Trial.IsServe || Trial.IsNet))
                 {
                     float horizontal = new Vector2(toBall.x, toBall.z).magnitude;
                     float angle = -Mathf.Atan2(toBall.y, horizontal) * Mathf.Rad2Deg;
-                    float x = Mathf.Clamp(angle * 0.86f + p.Receive * 13f, -52, 58);
+                    float x = Mathf.Clamp(angle * .90f + p.Receive * 11f, -78, 61);
                     float y = Mathf.Clamp(Vector3.SignedAngle(p.Forward,
                         new Vector3(toBall.x, 0, toBall.z), Vector3.up), -65f, 65f);
                     target = Quaternion.Euler(x, p.Yaw + y, 0);
                 }
                 // A small lift leaves the pass visible above the tape. Free look is
                 // restored on contact, so the player can still turn immediately.
-                else if (Trial.Report.passed && !Trial.Report.landed)
+                else if (!Trial.IsNet && !Trial.IsServe && Trial.Report.passed && !Trial.Report.landed)
                 {
                     float age = Mathf.Max(0, Trial.Clock - Trial.Report.contactTime);
                     float lift = Mathf.SmoothStep(0, 1, age / .22f) *
                                  Mathf.SmoothStep(1, 0, (age - .68f) / .65f);
                     target = Quaternion.Euler(p.Pitch - 19 * lift, p.Yaw, 0);
                 }
-                float weight = 1 - Mathf.Exp(-dt * (Trial.Tracking ? 24 : 13));
+                float weight = 1 - Mathf.Exp(-dt * (Trial.LockView ? 24 : 13));
                 look = snap ? target : Quaternion.Slerp(look, target, weight);
                 view.fieldOfView = 76;
                 view.transform.SetPositionAndRotation(pos, look);
@@ -254,8 +338,8 @@ namespace ProjectVolley
             }
             else
             {
-                view.transform.position = new Vector3(9.5f, 2.55f, -4.7f);
-                view.transform.LookAt(new Vector3(0, 1.65f, -2.75f));
+                view.transform.position = new Vector3(9.5f, 2.55f, Trial.IsServe ? -8.3f : -4.7f);
+                view.transform.LookAt(new Vector3(0, 1.65f, Trial.IsServe ? -7.05f : -2.75f));
                 view.fieldOfView = 46;
             }
         }
@@ -283,6 +367,11 @@ namespace ProjectVolley
         private void OnGUI()
         {
             if (Trial == null) return;
+            if (browsing)
+            {
+                if (Event.current.type == EventType.Repaint) menu.Draw(Progress);
+                return;
+            }
             if (Dialog.IsOpen) Dialog.Draw(font);
             else if (Event.current.type == EventType.Repaint)
                 hud.Draw(Trial, Cameras[cameraIndex], automatic, slow, Dialog.Notice);

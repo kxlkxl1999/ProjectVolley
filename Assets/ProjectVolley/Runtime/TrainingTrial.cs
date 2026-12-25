@@ -8,6 +8,10 @@ namespace ProjectVolley
     internal sealed class TrialReport
     {
         public string build, drill, title, mode, view, result, bodyPart, startedUtc, feedbackPhase;
+        public string group, action = "", prompt;
+        public int round;
+        public int setTarget;
+        public string lastButton = "";
         public int number, randomSeed, jumps, presses, netHits;
         public bool landed, slowMotion, contacted, passed, measuredAtSetter;
         public bool athleteGrounded, charging, jumpLanded;
@@ -21,9 +25,17 @@ namespace ProjectVolley
         public float facingAtTouch, crouchAtTouch;
     }
 
-    internal enum Drill { Front, Short, Left, Right }
+    internal enum Drill
+    {
+        Front, Short, Left, Right, StepLeft, StepRight, High, ReachLeft, ReachRight,
+        Timing, Steer, Push, Brake, Chest, Head,
+        Lunge, Dive, RollLeft, RollRight, Pancake, OutOfReach,
+        Spike, Tip, Small, Cross, Line, Forced, BackAttack, Block, MoveBlock,
+        SetHigh, SetQuick, JumpSet, LowSet, Dump, OneSet,
+        UnderServe, OverServe, FloatServe, JumpFloat, JumpPower, Pending
+    }
 
-    internal sealed class TrainingTrial
+    internal sealed partial class TrainingTrial
     {
         public const float Dt = 1f / 120f;
         public const float PassPlane = 2.20f;
@@ -34,7 +46,15 @@ namespace ProjectVolley
         public TrialReport Report { get; private set; }
         public Drill Drill { get; private set; }
         public bool Easy { get; private set; } = true;
-        public bool Tracking => Clock >= 0 && !Report.contacted && !Ball.Landed;
+        public bool IsDive => Drill >= Drill.Lunge && Drill <= Drill.OutOfReach;
+        public bool IsNet => Drill >= Drill.Spike && Drill <= Drill.OneSet;
+        public bool IsSet => Drill >= Drill.SetHigh && Drill <= Drill.OneSet;
+        public bool IsServe => Drill >= Drill.UnderServe && Drill <= Drill.JumpPower;
+        public bool IsAttack => Drill >= Drill.Spike && Drill <= Drill.BackAttack;
+        public bool LockView => Tracking && (IsSet ? SetterLocked : !IsAttack || !Player.Grounded);
+        public Vector3 Eye(Vector3 normal) => IsDive ? DiveEye(normal) : normal;
+        public SkillItem Item { get; private set; }
+        public bool Tracking => Clock >= 0 && !WaitingServe && !Report.contacted && !Ball.Landed;
         public float Clock { get; private set; }
         public float Remaining => Report.predictedTime - Clock;
         public int CameraIndex;
@@ -67,30 +87,51 @@ namespace ProjectVolley
             Drill = next;
             Easy = easy;
             DidPass = DidBounce = DidNet = DidDeflect = false;
+            ResetDive();
+            WaitingServe = false;
+            serveAge = 99;
+            Item = SkillCatalog.Find(next);
+            Report = new TrialReport {
+                mode = easy ? "Easy" : "Pro", build = Application.version, number = ++count,
+                startedUtc = DateTime.UtcNow.ToString("o"), trialStart = Player.Feet,
+                drill = Item.Id, title = Item.Title, group = Item.Group, prompt = Item.Focus,
+                randomSeed = 2863 + (int)next * 731, result = "准备", bodyPart = ""
+            };
+            if (IsNet) BeginNet(next, reset);
+            else if (IsDive) BeginDive(next, reset);
+            else if (IsServe) BeginServe(reset);
+            else BeginPass(next);
+            last = UpdateBody();
+        }
+
+        private void BeginPass(Drill next)
+        {
             bool shortBall = next == Drill.Short;
             float side = next == Drill.Left ? -1.65f : next == Drill.Right ? 1.65f : 0;
             Vector3 origin = shortBall ? new Vector3(0, 3, 1) : new Vector3(-side * 0.32f, 2.7f, 5.8f);
             float t = shortBall ? 0.664f : next == Drill.Front ? 1.34f : 1.52f;
+            if (next == Drill.StepLeft || next == Drill.StepRight) side = next == Drill.StepLeft ? -.8f : .8f;
+            if (next == Drill.ReachLeft || next == Drill.ReachRight) side = next == Drill.ReachLeft ? -.67f : .67f;
+            if (next == Drill.Timing || next == Drill.Steer) t = 1.34f;
+            if (next == Drill.Brake) { origin = new Vector3(0,3.32f,2); t = .62f; }
+            if (next == Drill.Push) { origin = new Vector3(0,2.82f,1.6f); t = 1.33f; }
             // Feed at forearm height, never towards the moving player.
             Vector3 target = new Vector3(side, 1.03f, shortBall ? -1.905f : -4.33f);
+            if (next == Drill.High) target = new Vector3(0,1.97f,-4.63f);
+            if (next == Drill.ReachLeft || next == Drill.ReachRight) target = new Vector3(side,1.03f,-4.55f);
+            if (next == Drill.Head || next == Drill.Chest)
+                target = new Vector3(0,next == Drill.Head ? 1.61f : 1.21f,-4.75f);
+            passTarget = target;
             Vector3 initial = shortBall ? new Vector3(0, 0.30525f, -4.375f) :
                 VolleyBall.Aim(origin, target, t, true);
             stance = target - Vector3.forward * 0.67f;
             stance.y = 0;
+            if (next == Drill.High || next == Drill.Head || next == Drill.Chest) stance = PlayerMotor.Start;
             Ball.Launch(origin, initial, Vector3.zero, !shortBall);
-            Report = new TrialReport {
-                mode = easy ? "Easy" : "Pro", build = Application.version, number = ++count,
-                startedUtc = DateTime.UtcNow.ToString("o"), trialStart = Player.Feet,
-                drill = shortBall ? "DEF-001" : next == Drill.Front ? "REC-001" :
-                    next == Drill.Left ? "REC-003-L" : "REC-003-R",
-                title = shortBall ? "网前短吊" : next == Drill.Front ? "正面垫球" :
-                    next == Drill.Left ? "向左接球" : "向右接球",
-                randomSeed = 2863 + (int)next * 731,
-                feedOrigin = origin, feedVelocity = initial, predictedTime = t,
-                adjustmentStart = (float)CalibrationMath.AdjustmentStart(0, t),
-                result = "准备", bodyPart = ""
-            };
-            last = UpdateBody();
+            Report.feedOrigin = origin;
+            Report.feedVelocity = initial;
+            Report.predictedTime = t;
+            Report.adjustmentStart = (float)CalibrationMath.AdjustmentStart(0, t);
         }
 
         public void UpdateView() { last = UpdateBody(); }
@@ -100,6 +141,10 @@ namespace ProjectVolley
             var p = Player;
             Body.Pose(p.Feet, p.Yaw, p.Velocity, p.Grounded, p.Crouch, p.Receive,
                 p.Stride, CameraIndex == 0);
+            if (IsNet) NetPose();
+            else if (IsDive) DivePose();
+            else if (IsServe) ServePose();
+            else PassPose();
             ArmPose a;
             Body.ArmPoints(out a.l0, out a.l1, out a.r0, out a.r1);
             return a;
@@ -107,11 +152,14 @@ namespace ProjectVolley
 
         public void Tick(MotionInput input)
         {
-            Clock += Dt;
+            if (!WaitingServe) Clock += Dt;
             var r = Report;
             bool tracking = Tracking;
-            if (input.Pass && tracking) { r.clickTime = Clock; r.presses++; }
-            if (tracking && !Easy && Clock >= r.adjustmentStart && Clock <= r.predictedTime + 0.12f)
+            if (input.Pass || input.RightClick) r.lastButton = input.Pass ? "左键" : "右键";
+            if (IsNet) NetInput(ref input);
+            else if (IsServe) ServeInput(ref input);
+            else if (input.Pass && tracking) { r.clickTime = Clock; r.presses++; }
+            if (!IsNet && tracking && !Easy && Clock >= r.adjustmentStart && Clock <= r.predictedTime + 0.12f)
             {
                 adjustment += input.Mouse;
                 adjustment.x = Mathf.Clamp(adjustment.x, -185, 185);
@@ -121,7 +169,10 @@ namespace ProjectVolley
             int jumps = Player.Jumps;
             Vector3 feet = Player.Feet;
             float speed = Player.Speed;
-            Player.Tick(Dt, input, Clock, Easy, tracking, stance, Remaining);
+            if (IsDive) DiveInput(ref input);
+            if (!Diving) Player.Tick(Dt, input, Clock, Easy && !IsNet && !IsDive && !IsServe,
+                LockView, stance, Remaining);
+            if (WaitingServe) HoldServiceBall();
             if (Player.Jumps > jumps)
             {
                 r.jumps++;
@@ -142,7 +193,7 @@ namespace ProjectVolley
                 r.jumpLandingFeet = Player.Feet;
             }
             var now = UpdateBody();
-            if (Clock >= 0)
+            if (Clock >= 0 && !WaitingServe)
             {
                 if (r.result == "准备") r.result = "来球";
                 Vector3 start = Ball.Position;
@@ -150,8 +201,13 @@ namespace ProjectVolley
                 bool landed = Ball.Landed;
                 Ball.Step(Dt);
                 if (Ball.NetHits > hits) DidNet = true;
-                if (!r.contacted && !Ball.Landed && Ball.Position.z < -0.15f)
-                    Contact(start, now);
+                if (!r.contacted && !Ball.Landed)
+                {
+                    if (IsNet) NetContact(start, now);
+                    else if (IsDive) DiveContact(start, now);
+                    else if (IsServe) ServeContact(start, now);
+                    else if (Ball.Position.z < -0.15f) Contact(start, now);
+                }
 
                 if (r.passed && !landed)
                 {
@@ -169,8 +225,11 @@ namespace ProjectVolley
                     r.landed = true;
                     r.landingCenter = Ball.FirstLanding;
                     r.landingTime = Ball.LandTime;
+                    r.netHits = Ball.NetHits;
                     if (!r.contacted) r.result = "未接到";
-                    else if (r.passed) r.result = Ball.FirstLanding.z > 0 ? "一传过网" :
+                    else if (IsServe) r.result = r.landingCenter.z <= 0 ? "未过网" :
+                        (Mathf.Abs(r.landingCenter.x) > 4.5f || r.landingCenter.z > 9) ? "发球出界" : "发球界内";
+                    else if (r.passed && !IsNet && !IsServe && !IsDive) r.result = Ball.FirstLanding.z > 0 ? "一传过网" :
                         Ball.NetHits > 0 ? "触网" : "垫球完成";
                 }
             }
@@ -190,7 +249,7 @@ namespace ProjectVolley
                 Vector3 near = Closest(p, Vector3.Lerp(last.l0, now.l0, a), lw);
                 Vector3 other = Closest(p, Vector3.Lerp(last.r0, now.r0, a), rw);
                 if ((other - p).sqrMagnitude < (near - p).sqrMagnitude) near = other;
-                if (Player.Receive >= 0.78f)
+                if (Player.Receive >= 0.78f && passType != "左手" && passType != "右手")
                 {
                     var hands = Closest(p, lw, rw);
                     if ((hands - p).sqrMagnitude < (near - p).sqrMagnitude) near = hands;
@@ -201,7 +260,8 @@ namespace ProjectVolley
                 {
                     if (Player.Active)
                     {
-                        Record(p, incoming, "前臂");
+                        r.action = passType;
+                        Record(p, incoming, passType == "双臂垫球" ? "前臂" : passType);
                         Receive(p, now);
                     }
                     else Deflect(p, near, ArmRadius, "手臂");
@@ -226,6 +286,7 @@ namespace ProjectVolley
             var r = Report;
             r.contacted = true;
             r.bodyPart = part;
+            if (string.IsNullOrEmpty(r.action)) r.action = part;
             r.contactTime = Clock;
             r.contactPoint = p;
             r.incoming = velocity;
@@ -281,7 +342,7 @@ namespace ProjectVolley
             Ball.Strike(at, send, new Vector3(-1.4f, side * 6f, -trim.x * 4f));
             r.outgoing = send;
             r.passed = true;
-            r.result = "已垫起";
+            r.result = passType == "双臂垫球" ? "已垫起" : passType + "起球";
             DidPass = true;
         }
 
@@ -289,6 +350,7 @@ namespace ProjectVolley
         {
             var r = Report;
             r.flightTime = Ball.FlightTime;
+            r.setTarget = IsSet ? NetTarget : 0;
             r.netHits = Ball.NetHits;
             r.currentBall = Ball.Position;
             r.currentVelocity = Ball.Velocity;

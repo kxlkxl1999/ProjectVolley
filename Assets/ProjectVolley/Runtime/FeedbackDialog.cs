@@ -18,6 +18,7 @@ namespace ProjectVolley
 
         const int Limit = 1200, MaxSeconds = 60;
         string trialId, summary, telemetry, text, composing, error;
+        string question;
         int caret, lastCompositionFrame, channels, frequency, frames;
         bool selectAll, imeWasOn;
         float noticeUntil, startedAt;
@@ -45,12 +46,13 @@ namespace ProjectVolley
             aqua = new Color32(90, 230, 198, 255), orange = new Color32(255, 186, 96, 255),
             soft = new Color32(181, 204, 219, 255);
 
-        public void Open(string trialId, string summary, string telemetryJson)
+        public void Open(string trialId, string summary, string telemetryJson, string prompt = "")
         {
             if (IsOpen) return;
             this.trialId = trialId;
             this.summary = summary;
             telemetry = telemetryJson;
+            question = prompt;
             text = composing = error = "";
             caret = 0;
             pressedAt = Vector2.negativeInfinity;
@@ -295,7 +297,7 @@ namespace ProjectVolley
                 }
                 GUI.BeginGroup(field);
                 if (content.text.Length == 0)
-                    GUI.Label(doc, "例如，来球偏近，跨一步就够了。", Style(16, soft, TextAnchor.UpperLeft));
+                    GUI.Label(doc, question + "\n\n可以写下实际做出的动作，以及你觉得更自然的做法。", Style(16, soft, TextAnchor.UpperLeft));
                 else GUI.Label(doc, content, style);
                 if (Time.realtimeSinceStartup % 1 < .62f) Box(new Rect(cursor.x, cursor.y, 2, 21), aqua);
                 GUI.EndGroup();

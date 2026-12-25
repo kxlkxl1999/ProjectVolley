@@ -5,7 +5,7 @@ using UnityEngine.Rendering;
 namespace ProjectVolley
 {
     /// <summary>Articulated athlete. Local forward is +Z. All dimensions are in metres.</summary>
-    public sealed class AthleteView
+    public sealed partial class AthleteView
     {
         private const int Ink = 0x18233D, Navy = 0x263859, Coral = 0xE55036, Gold = 0xFFB749,
             White = 0xFFF4DF, Skin = 0xD98C63, Blush = 0xB6654E, Hair = 0x241C32, Lock = 0x433046;
@@ -120,6 +120,7 @@ namespace ProjectVolley
             float crouch, float receive, float stridePhase, bool firstPerson)
         {
             root.SetPositionAndRotation(feet, Quaternion.Euler(0, yawDegrees, 0));
+            palmOffset[0] = palmOffset[1] = Vector3.zero;
             headRenderer.shadowCastingMode = firstPerson ? ShadowCastingMode.ShadowsOnly : ShadowCastingMode.On;
             Vector3 motion = root.InverseTransformDirection(new Vector3(velocity.x, 0, velocity.z));
             float run = Mathf.Clamp01(motion.magnitude / 4.5f);
@@ -181,13 +182,41 @@ namespace ProjectVolley
             }
         }
 
+        private readonly Vector3[] palmOffset = new Vector3[2];
+
+        internal void RaiseArms(float left, float right, float forward, float lateral, float overhead)
+        {
+            for (int i = 0; i < 2; ++i)
+            {
+                float w = i == 0 ? left : right;
+                if (w <= 0) continue;
+                var limb = limbs[i];
+                int side = i*2-1;
+                Vector3 shoulder = trunk.localPosition + trunk.localRotation * new Vector3(side*.201f,.483f,0);
+                float close = Mathf.Min(left,right) > .01f ? .09f : 0;
+                Vector3 aim = Vector3.ClampMagnitude(new Vector3(lateral - side*close,overhead,forward),.79f);
+                Vector3 palm = Vector3.Lerp(limb.hand.localPosition, shoulder + aim, w);
+                Vector3 axis = palm - shoulder;
+                Vector3 bend = Vector3.ProjectOnPlane(new Vector3(side*.55f,-.7f,-.55f),axis).normalized;
+                Vector3 elbow = shoulder + axis*.46f + bend*Mathf.Sqrt(Mathf.Max(.0002f,.39f*.39f-.25f*axis.sqrMagnitude));
+                var direction = (palm-elbow).normalized;
+                Segment(limb.upper,shoulder,elbow);
+                Segment(limb.fore,elbow,palm-direction*.065f);
+                limb.hand.localPosition = palm-direction*.065f;
+                limb.hand.localRotation = Quaternion.LookRotation(direction,Vector3.back + Vector3.up*.4f);
+                limb.fingers.localPosition = palm+direction*.016f;
+                limb.fingers.localRotation = limb.hand.localRotation * Quaternion.Euler(8,0,0);
+                palmOffset[i] = root.TransformDirection(direction*.065f);
+            }
+        }
+
         public void ArmPoints(out Vector3 leftElbow, out Vector3 leftWrist,
             out Vector3 rightElbow, out Vector3 rightWrist)
         {
             leftElbow = limbs[0].fore.position;
-            leftWrist = limbs[0].hand.position;
+            leftWrist = limbs[0].hand.position + palmOffset[0];
             rightElbow = limbs[1].fore.position;
-            rightWrist = limbs[1].hand.position;
+            rightWrist = limbs[1].hand.position + palmOffset[1];
         }
 
         private static void Segment(Transform bone, Vector3 start, Vector3 end)

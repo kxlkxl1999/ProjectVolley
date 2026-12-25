@@ -30,7 +30,22 @@ namespace ProjectVolley
             target.antiAliasing = 4;
             target.Create();
             lab.view.targetTexture = target;
+            var keys = InputSystem.AddDevice<Keyboard>();
+            keys.MakeCurrent();
+            lab.OpenMenu(0);
+            InputSystem.QueueStateEvent(keys, new KeyboardState(Key.DownArrow));
+            yield return null;
+            lab.TickMenu();
+            InputSystem.QueueStateEvent(keys, new KeyboardState(Key.Enter));
+            yield return null;
+            lab.TickMenu();
+            bool menuWorks = lab.Trial.Drill == Drill.StepLeft;
+            InputSystem.QueueStateEvent(keys, new KeyboardState());
+            yield return null;
+            lab.OpenMenu(0);
+            lab.MenuChoice(0);
             lab.Trial.Begin(Drill.Front, true, 0);
+            lab.Trial.Report.round = lab.Progress.Round;
             for (int i = 0; i < 152; i++)
                 lab.Step(new MotionInput { Pass = i == 124 });
             lab.Present(0, true);
@@ -47,8 +62,6 @@ namespace ProjectVolley
             var r = lab.Trial.Report;
             bool hit = r.passed && r.landed && r.measuredAtSetter;
             Debug.Log("Smoke pass: " + lab.Trial.Snapshot("side",false));
-            var keys = InputSystem.AddDevice<Keyboard>();
-            keys.MakeCurrent();
             lab.OpenFeedback();
             const string note = "正面接球，手感偏轻。";
             foreach (char c in note) InputSystem.QueueTextEvent(keys, c);
@@ -60,10 +73,20 @@ namespace ProjectVolley
             bool saved = !lab.Dialog.IsOpen && Directory.Exists(Scratch);
             if (saved)
             {
-                var files = Directory.GetFiles(Scratch, "*.json");
+                var files = Directory.GetFiles(Path.Combine(Scratch,"Feedback"), "*.json");
                 var content = files.Length == 1 ? File.ReadAllText(files[0]) : "";
                 saved = content.Contains(note) && content.Contains("REC-001") && content.Contains("\"passed\":true");
             }
+            lab.Progress.Reload();
+            lab.Progress.Attempt(Drill.Front);
+            saved &= lab.Progress.Count("REC-001") == 1 && lab.Progress.Tested("REC-001");
+            lab.OpenMenu(0);
+            lab.MenuChoice(-3);
+            var history = new SkillProgress(Scratch);
+            saved &= history.Round == 2 && history.Previous("REC-001") == 1 &&
+                history.Count("REC-001") == 0 && !history.Tested("REC-001");
+            lab.MenuChoice(SkillCatalog.Index(Drill.Dive));
+            saved &= lab.Trial.Report.round == 2 && lab.Trial.Report.drill == "DEF-009";
             Debug.Log("Smoke text feedback saved: " + saved);
             lab.Dialog.Dispose();
             InputSystem.RemoveDevice(keys);
@@ -78,11 +101,38 @@ namespace ProjectVolley
             bool ran = airborne && jump.jumps == 1 && jump.jumpLanded && jump.jumpHeight > .52f &&
                        jump.jumpLandingFeet.z > jump.takeoffFeet.z;
             Debug.Log("Smoke approach jump: " + ran + " rise=" + jump.jumpHeight);
+            Debug.Log("Smoke key selection: " + menuWorks);
+            foreach (Drill drill in new[] {Drill.Dive, Drill.RollRight, Drill.Spike, Drill.SetHigh, Drill.Block})
+            {
+                lab.Trial.Begin(drill,true,0);
+                int due = Mathf.RoundToInt(lab.Trial.Report.predictedTime / TrainingTrial.Dt);
+                bool dive = lab.Trial.IsDive;
+                bool block = drill == Drill.Block;
+                int end = drill == Drill.RollRight ? due + 44 : due - 4;
+                for (int i=0; i<end; i++)
+                {
+                    int n = due-i;
+                    lab.Step(new MotionInput {
+                        Move = dive && i==47 ? (drill == Drill.Dive ? Vector2.up : Vector2.right) : Vector2.zero,
+                        Sprint = dive && i==47,
+                        JumpDown = !dive && !lab.Trial.IsSet && n==84,
+                        JumpUp = !dive && !lab.Trial.IsSet && n==39,
+                        Pass = dive ? i==47 : n==20,
+                        Held = block && n<=20
+                    });
+                }
+                lab.Present(0,true);
+                SaveFrame(lab.view,drill.ToString());
+                lab.SwitchCamera();
+                SaveFrame(lab.view,drill+"-pov");
+                lab.SwitchCamera();
+                lab.SwitchCamera();
+            }
             lab.view.targetTexture = null;
             target.Release();
             UnityEngine.Object.Destroy(target);
             yield return new WaitForSeconds(0.65f);
-            Application.Quit(first && second && third && hit && saved && ran ? 0 : 2);
+            Application.Quit(first && second && third && hit && saved && ran && menuWorks ? 0 : 2);
         }
 
         private static bool SaveFrame(Camera camera, string name)

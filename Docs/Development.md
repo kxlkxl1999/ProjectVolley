@@ -1,6 +1,10 @@
 # 开发环境与复查
 
-**0.2.0 · 第一阶段**。启动本机构建 `Builds\Phase1\ProjectVolley.exe`，或打开 [TrainingLab.unity](../Assets/Scenes/TrainingLab.unity) 后按 Play。初始场景为 REC-001 正面垫球，默认第一人称、Easy、单球、正常速度。旧的 `Builds\Windows` 空场预览不包含本阶段功能。详见[训练场操作](TrainingLab.md)。
+**0.3.0 · 分项训练与多轮复查**
+
+启动 `Builds/Skills/ProjectVolley.exe` 或在 Unity 中打开 [TrainingLab.unity](../Assets/Scenes/TrainingLab.unity) 后按 Play。独立程序需要先在本机构建，旧的 `Builds\Phase1` 和 `Builds\Windows` 不含这版技术清单。
+
+启动后显示技术清单，左右键换组，上下键或滚轮选项目，Enter 试打。查看右栏的来球、操作、观察重点与反馈数。标为“未开放”的项目可查看说明，不能开始试打。按 B 给单球留意见，按 **M** 回到清单重新选择。换轮需要鼠标点击“开始下一轮”并再次确认，未完成试打也可以主动换轮。详见[训练场操作](TrainingLab.md)与[反馈方法](Feedback.md)。
 
 ## 本机基线
 
@@ -32,14 +36,14 @@ dotnet run --project Tools/CalibrationChecks -c Release
 | 检查入口 | 覆盖范围 |
 | --- | --- |
 | [VolleyBall.Verify](../Assets/ProjectVolley/Runtime/VolleyBall.cs) | 有无空气作用的飞行、参考落点、滚停、高速触网、网带、网柱与界外落地 |
-| [TrainingChecks.Verify](../Assets/ProjectVolley/Runtime/TrainingChecks.cs) | 用游戏中的 120 Hz 步进检查移动、制动、松开起跳、惯性、正面与左右垫球、同球重发、微调顺序和短吊够不到的反例 |
+| [TrainingChecks.Verify](../Assets/ProjectVolley/Runtime/TrainingChecks.cs) | 用游戏中的 120 Hz 步进检查移动、制动、松开起跳、惯性、正面与左右垫球、同球重发、微调顺序和短吊够不到的反例。继续调用 [VerifyPractice](../Assets/ProjectVolley/Runtime/PracticePlay.cs)，覆盖网前、扑救、发球与身体碰球等训练 |
 | [FeedbackDialog.Verify](../Assets/ProjectVolley/Runtime/FeedbackDialog.cs) | 中文 JSON 和模拟 PCM 音频的 WAV 关联，输出到工程 `Temp\VolleyChecks\<唯一目录>`。不打开麦克风或写入玩家反馈目录 |
 
 修改统一运动员模板 [TrainingAthlete.asset](../Assets/ProjectVolley/TrainingAthlete.asset) 后重跑检查。检查依赖默认运动员的步幅、速度和预期站位，改动后需复核失败场景。训练场按固定时间步独立模拟球员与球，图形刷新率与物理频率分开。
 
 ## Windows 本地构建
 
-关掉同一项目的编辑器实例，再执行下面命令。构建入口自动打开 TrainingLab 并执行上述 Unity 检查。输出在 `Builds\Phase1`。分发时保留程序、数据目录和运行库，排除 Unity 自动生成的 `*_BackUpThisFolder_ButDontShipItWithYourGame` 目录。
+关掉同一项目的编辑器实例，再执行下面命令。构建入口自动打开 TrainingLab 并执行上述 Unity 检查。输出在 `Builds\Skills`。分发时保留程序、数据目录和运行库，排除 Unity 自动生成的 `*_BackUpThisFolder_ButDontShipItWithYourGame` 目录。
 
 ```powershell
 $editor = 'D:\Unity\Hub\Editor\6000.7.1f1\Editor\Unity.exe'
@@ -53,20 +57,38 @@ if ($build.ExitCode -ne 0) { throw '请查看 build.log' }
 在同一个 PowerShell 终端执行以下命令。保留图形设备，勿向独立程序传 `-nographics`。
 
 ```powershell
-$player = Join-Path $PWD 'Builds\Phase1\ProjectVolley.exe'
+$player = Join-Path $PWD 'Builds\Skills\ProjectVolley.exe'
 $log = Join-Path $PWD 'volley-check.log'
 $run = Start-Process -FilePath $player -ArgumentList "-volleyCheck -logFile `"$log`"" -WindowStyle Hidden -PassThru -Wait
-Select-String -LiteralPath $log -Pattern 'Saved frame','Smoke pass','Exception'
+Select-String -LiteralPath $log -Pattern 'Saved frame','Smoke pass','Smoke text feedback','Smoke approach jump','Exception'
 if ($run.ExitCode -ne 0) { throw "图形检查失败，退出码 $($run.ExitCode)，请查看 $log" }
 ```
 
-[PreviewSmokeTest](../Assets/ProjectVolley/Runtime/PreviewSmokeTest.cs) 自动垫一次 REC-001，核实触球后越过二传测量高度并落地，用模拟键盘在反馈框输入中文，通过 Ctrl + Enter 写入独立临时目录并核对球次数据，最后检查助跑起跳和落地。检查只截取游戏相机画面，临时缓存中的 `volley-court.png`、`volley-athlete.png`、`volley-side.png` 和 `volley-jump.png` 分别对应第一人称、背后、侧面和起跳。路径见日志中的 `Saved frame`。用退出码判断是否成功，`Smoke pass` 是一球数据的日志前缀。
+[PreviewSmokeTest](../Assets/ProjectVolley/Runtime/PreviewSmokeTest.cs) 在独立临时目录复查以下行为。
 
-还需手动验证真实键鼠输入、镜头舒适度、音效、中文输入法、麦克风权限与录音质量。按 B 暂停记录，见[反馈方法](Feedback.md)。玩家保存的记录位于 `%USERPROFILE%\AppData\LocalLow\ProjectVolley\ProjectVolley\Feedback`，不在仓库内。
+1. 从清单进入 REC-001，核实垫球后越过二传测量高度并落地。
+2. 模拟键盘输入中文，以 Ctrl + Enter 保存一条反馈，核对球次数据和本轮计数。
+3. 调用换轮指令，重新读取进度，检查上一轮记录仍在、新一轮试打状态已清空，再进入第 2 轮 DEF-009。实际鼠标点击和二次确认仍需手测。
+4. 检查助跑起跳和落地。用退出码判断是否成功，`Smoke pass` 是一球数据的日志前缀。
+
+检查只截取游戏相机画面，临时缓存中的 `volley-court.png`、`volley-athlete.png`、`volley-side.png` 和 `volley-jump.png` 分别对应第一人称、背后、侧面和起跳。路径见日志中的 `Saved frame`。
+
+### 技术清单和反馈复查
+
+- [SkillCatalog](../Assets/ProjectVolley/Runtime/SkillCatalog.cs) 定义编号、分组、说明和开放状态。[SkillMenu](../Assets/ProjectVolley/Runtime/SkillMenu.cs) 每页显示 9 项。复查 12 项的一传接发或扑救防守时，试试键盘跨页、滚轮操作、鼠标点选、未开放条目和 M / Esc 返回。
+- [SkillProgress](../Assets/ProjectVolley/Runtime/SkillProgress.cs) 用 `TrainingRounds.json` 保存轮次、已试打编号和最近项目，从各条反馈的 `telemetry.drill` 和 `telemetry.round` 统计本轮与历史条数。无轮次的旧记录计入历史。用独立测试数据复查换轮的取消和确认，不要为验证功能重置玩家的真实进度。
+- 训练数据根目录为 `%USERPROFILE%\AppData\LocalLow\ProjectVolley\ProjectVolley`。反馈仍在其 `Feedback` 子目录。用 [ReadFeedback.ps1](../Tools/ReadFeedback.ps1) 读取本轮记录，或指定 `-DataRoot` 指向隔离数据目录。完整用法见[复查命令](Feedback.md#用-powershell-复查)。
+- 还需手动验证真实键鼠输入、镜头舒适度、音效、中文输入法、麦克风权限及录音质量。自动检查无法判断某个来球更适合跨步还是鱼跃。
 
 ### 打包
 
-构建和检查通过后，在仓库根目录用 PowerShell 7 运行 `./Tools/PackageWindows.ps1`。脚本附上[试玩说明](试玩说明.txt)，将程序、数据和运行库压缩至 `Artifacts`，核对关键文件并输出 SHA-256。已有同名包时可加 `-Suffix '-r2'` 以保留旧版。分发前建议换一个空目录解压，再对解压出的程序运行上述检查。
+构建和检查通过后，在仓库根目录用 PowerShell 7 运行 [PackageWindows.ps1](../Tools/PackageWindows.ps1)。
+
+```powershell
+.\Tools\PackageWindows.ps1
+```
+
+脚本从 `Builds\Skills` 取得程序、数据和运行库，附上[试玩说明](试玩说明.txt)，读取工程版本并生成 `Artifacts\ProjectVolley-v0.3.0-Windows-x64.zip`。它会核对关键文件、排查意外打包的反馈目录并输出 SHA-256。已有同名包时可加 `-Suffix '-r2'` 以保留旧版。分发前建议换一个空目录解压，再对解压出的程序运行上述检查。复查脚本保留在源码仓库中。
 
 ## 编辑器与版本控制
 

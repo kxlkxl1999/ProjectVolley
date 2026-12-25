@@ -55,6 +55,7 @@ namespace ProjectVolley
                         replay.contactTime == right.contactTime, "repeat same feed", replay);
                 Feed(trial, Drill.Left, false, true);
                 Feed(trial, Drill.Right, false, true);
+                TrainingTrial.VerifyPractice(trial);
             }
             finally
             {

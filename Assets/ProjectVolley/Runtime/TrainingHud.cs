@@ -42,9 +42,9 @@ namespace ProjectVolley
             float mid = w / 2;
             Block(22, 20, 290, 74, Dark);
             Block(22, 20, 4, 74, Mint);
-            Text(42, 24, 255, $"训练场     /     {r.drill}     ·     #{r.number:00}", 14, Mint);
-            Text(41, 53, 132, r.title, 21, White);
-            Text(168, 54, 141, camera, 15, Slate);
+            Text(42, 24, 255, $"第 {r.round} 轮    /    {r.drill}    ·     #{r.number:00}", 14, Mint);
+            Text(41, 53, 145, r.title, 19, White);
+            Text(187, 54, 116, camera, 15, Slate);
             Block(w - 284, 20, 262, 74, Dark);
             Text(w-266, 24, 240, $"Q   {r.mode}      G   {(auto ? "连续" : "单球")}      {(slow ? "0.25×" : "1.0×")}", 15, Mint);
             string motion = p.Charging ? "屈膝" : !p.Grounded ? "腾空" : p.Active ? "并臂" :
@@ -58,9 +58,12 @@ namespace ProjectVolley
             }
             string hint = "";
             if (notice.Length > 0) hint = notice;
-            else if (trial.Clock < 0) hint = $"准备发球     {Mathf.CeilToInt(-trial.Clock)}";
-            else if (trial.Tracking && trial.Easy) hint = trial.Remaining < 0.43f && trial.Remaining > 0
-                ? "左键   垫球" : "看球，靠近时点左键";
+            else if (trial.IsNet && r.landed) hint = trial.NetHint();
+            else if (!r.contacted && !r.landed) hint = trial.Guidance();
+            else if (r.landed && !r.contacted && (trial.IsDive || trial.IsNet || trial.IsServe))
+                hint = $"未击中  ·  {r.action}  ·  R 重试";
+            else if (r.landed && r.passed && (trial.IsNet || trial.IsServe))
+                hint = $"{r.result}   ·   落点距网 {Mathf.Abs(r.landingCenter.z):F2} m";
             else if (r.passed && r.landed && r.measuredAtSetter)
                 hint = $"{r.result}   ·   最高 {r.passApex:F2} m   ·   距网 {Mathf.Abs(r.setterCrossing.z):F2} m";
             else if (r.contacted) hint = r.passed ? $"{r.result}    ·    触球高度 {r.contactPoint.y:F2} m" : r.result;
@@ -69,14 +72,17 @@ namespace ProjectVolley
                 r.clickTime > r.predictedTime ? "出手偏晚    ·    提早并臂" : "没碰到球    ·    试试调整脚步";
             if (hint.Length > 0 && !Help)
             {
-                Block(mid-166,23,332,41,Dark);
-                Text(mid-160,28,320,hint,16,r.passed || notice.Length>0 ? Mint : Yellow,true);
+                Block(mid-216,23,432,41,Dark);
+                Text(mid-210,28,420,hint,16,r.passed || notice.Length>0 ? Mint : Yellow,true);
             }
+
+            if (trial.IsSet && !trial.SetterLocked && !r.contacted && !r.landed && !Help)
+                Block(mid-2,h*.5f-2,4,4,White);
 
             // Leave the forearms and wrists visible in the middle of the frame.
             Block(22,h-85,399,64,Dark);
-            Text(40,h-83,374,"WASD   移动     Shift   助跑     空格   松开起跳",15,White);
-            Text(40,h-54,374,"左键   垫球      1–4   换球      R   重发      E   原地喂球",14,Slate);
+            Text(40,h-83,374,"M   技术清单      P   上一项      N   下一项",15,White);
+            Text(40,h-54,374,"WASD   移动     R   重发     E   原位     Q   难度",14,Slate);
             Block(w-436,h-85,414,64,Dark);
             Text(w-418,h-83,228,"Tab   换视角       F   慢放",15,White);
             Text(w-418,h-54,228,"H   训练说明       Esc   退出",14,Slate);
@@ -88,13 +94,14 @@ namespace ProjectVolley
                 Block(mid - 305, h/2 - 149, 610, 298, Dark);
                 Block(mid - 305, h/2 - 149, 610, 3, Mint);
                 float x = mid - 276, y = h / 2 - 124;
-                Text(x,y,540,"接球训练    /    H  收起",22,Mint);
-                Text(x,y+46,560,"1   正面垫球        2   网前短吊        3   左移        4   右移",17,White);
-                Text(x,y+83,562,"鼠标观察，来球自动跟踪。接近前点一下左键，双臂会短暂并拢。",16,White);
-                Text(x,y+116,562,"按住空格蓄力，松开起跳。助跑后可跳得更高，空中保留惯性。",16,White);
-                Text(x,y+149,562,"Pro 在触球前左右微调线路，前推送力、后拉卸力。",16,White);
-                Text(x,y+182,562,"R 重置站位重发，E 保留站位重发。B 暂停并记录文字或语音。",16,White);
-                Text(x,y+222,562,"本阶段练习移动和双臂垫球。无限体力，暂不包含扑救和扣球。",15,Yellow);
+                Text(x,y,558,$"{r.drill}   /   {r.title}        H  收起",22,Mint);
+                Text(x,y+40,560,trial.Item.Feed,17,White);
+                Text(x,y+74,560,trial.Item.Controls,16,White);
+                Text(x,y+108,560,trial.Item.Focus,16,Yellow);
+                Text(x,y+146,560,trial.IsSet ? "1 / 2 / 3 / 4 / 6 选位置，7 二次进攻。锁定前右键点地或滚轮切换。" :
+                    "Shift 助跑，松开空格才起跳。Q 切模式，Pro 在触球前微调。",15,Slate);
+                Text(x,y+180,560,"M 返回清单，P / N 换项目。R 重置，E 保持站位，G 连续。",15,Slate);
+                Text(x,y+217,560,"B 暂停并记录反馈。想比较完整落点，请在球落地后再按 B。",15,Mint);
             }
             GUI.matrix = matrix;
         }

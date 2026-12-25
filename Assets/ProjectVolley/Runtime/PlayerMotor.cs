@@ -6,6 +6,8 @@ namespace ProjectVolley
     {
         public Vector2 Move;
         public bool Sprint, JumpDown, JumpUp, Pass;
+        public bool RightClick, Held;
+        public int SetTarget, Wheel;
         public Vector2 Mouse;
     }
 
