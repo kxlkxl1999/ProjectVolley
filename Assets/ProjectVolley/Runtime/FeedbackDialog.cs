@@ -1,0 +1,330 @@
+using System;
+using System.IO;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
+
+namespace ProjectVolley
+{
+    public sealed class FeedbackDialog : IDisposable
+    {
+        public static string DirectoryPath => Path.Combine(Application.persistentDataPath, "Feedback");
+        private readonly string folder;
+        public FeedbackDialog() : this(DirectoryPath) { }
+        internal FeedbackDialog(string saveFolder) => folder = saveFolder;
+        public static void Verify(string tempDirectory) => FeedbackStore.Verify(tempDirectory);
+        public bool IsOpen { get; private set; }
+        public string Notice => Time.realtimeSinceStartup < noticeUntil ? "本次反馈已保存到本机" : "";
+
+        const int Limit = 1200, MaxSeconds = 60;
+        string trialId, summary, telemetry, text, composing, error;
+        int caret, lastCompositionFrame, channels, frequency, frames;
+        bool selectAll, imeWasOn;
+        float noticeUntil, startedAt;
+        Keyboard keyboard;
+        AudioClip clip;
+        float[] samples;
+        static readonly Rect VoiceButton = new Rect(28, 284, 125, 40);
+        static readonly Rect FolderButton = new Rect(28, 400, 148, 44);
+        static readonly Rect CancelButton = new Rect(326, 400, 128, 44);
+        static readonly Rect SaveButton = new Rect(466, 400, 154, 44);
+        static float Scale => Mathf.Min(Screen.width / 688f, Screen.height / 510f, 1.45f);
+        static Vector2 Origin => new Vector2((Screen.width - 648 * Scale) / 2, (Screen.height - 470 * Scale) / 2);
+        static Vector2 Pointer
+        {
+            get
+            {
+                if (Mouse.current == null) return Vector2.negativeInfinity;
+                var point = Mouse.current.position.ReadValue();
+                point.y = Screen.height - point.y;
+                return (point - Origin) / Mathf.Max(.001f, Scale);
+            }
+        }
+        Vector2 pressedAt;
+        readonly Color panel = new Color32(12, 30, 47, 255), surface = new Color32(29, 55, 73, 255),
+            aqua = new Color32(90, 230, 198, 255), orange = new Color32(255, 186, 96, 255),
+            soft = new Color32(181, 204, 219, 255);
+
+        public void Open(string trialId, string summary, string telemetryJson)
+        {
+            if (IsOpen) return;
+            this.trialId = trialId;
+            this.summary = summary;
+            telemetry = telemetryJson;
+            text = composing = error = "";
+            caret = 0;
+            pressedAt = Vector2.negativeInfinity;
+            selectAll = false;
+            lastCompositionFrame = -1;
+            noticeUntil = 0f;
+            IsOpen = true;
+            keyboard = Keyboard.current;
+            if (keyboard != null)
+            {
+                imeWasOn = keyboard.imeSelected.isPressed;
+                keyboard.onTextInput += InputCharacter;
+                keyboard.onIMECompositionChange += Compose;
+                keyboard.SetIMEEnabled(true);
+            }
+            Application.focusChanged += OnFocus;
+        }
+
+        void OnFocus(bool focused)
+        {
+            pressedAt = Vector2.negativeInfinity;
+            if (!focused && clip != null) StopRecording(true);
+            if (focused) keyboard?.SetIMEEnabled(true);
+        }
+
+        void Compose(IMECompositionString value)
+        {
+            composing = value.ToString();
+            lastCompositionFrame = Time.frameCount;
+        }
+
+        void Insert(string content)
+        {
+            if (selectAll) { text = ""; caret = 0; selectAll = false; }
+            int length = Math.Min(content.Length, Limit - text.Length);
+            if (length <= 0) return;
+            text = text.Insert(caret, content.Substring(0, length));
+            caret += length;
+        }
+
+        void InputCharacter(char ch)
+        {
+            if (!IsOpen || keyboard.ctrlKey.isPressed || char.IsControl(ch)) return;
+            Insert(ch.ToString());
+        }
+
+        public void Tick()
+        {
+            if (!IsOpen) return;
+            if (clip != null)
+            {
+                try
+                {
+                    frames = Mathf.Max(frames, Microphone.GetPosition(null));
+                    float elapsed = Time.realtimeSinceStartup - startedAt;
+                    if (frames >= MaxSeconds * frequency || elapsed > MaxSeconds + 1 ||
+                        (elapsed > 2f && (frames == 0 || !Microphone.IsRecording(null)))) StopRecording(true);
+                }
+                catch (Exception) { StopRecording(false); error = "录音设备不可用，仍可保存文字。"; }
+            }
+            // Use the same Input System as gameplay, including on Windows players
+            // built with the legacy input backend disabled.
+            var mouse = Mouse.current;
+            if (mouse != null && Application.isFocused)
+            {
+                if (mouse.leftButton.wasPressedThisFrame) pressedAt = Pointer;
+                if (mouse.leftButton.wasReleasedThisFrame)
+                {
+                    var release = Pointer;
+                    bool Click(Rect b) => b.Contains(pressedAt) && b.Contains(release);
+                    if (Click(CancelButton)) { Dispose(); return; }
+                    if (Click(SaveButton)) { Save(); return; }
+                    if (Click(VoiceButton))
+                    {
+                        if (clip != null) StopRecording(true);
+                        else if (samples != null) samples = null;
+                        else StartRecording();
+                    }
+                    if (Click(FolderButton))
+                    {
+                        try
+                        {
+                            Directory.CreateDirectory(folder);
+                            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                                { FileName = folder, UseShellExecute = true })?.Dispose();
+                        }
+                        catch (Exception) { error = "无法打开本地反馈目录。"; }
+                    }
+                    pressedAt = Vector2.negativeInfinity;
+                }
+            }
+            var k = keyboard;
+            if (k == null || composing.Length > 0 || lastCompositionFrame == Time.frameCount) return;
+            if (k.escapeKey.wasPressedThisFrame) { Dispose(); return; }
+            if (k.ctrlKey.isPressed)
+            {
+                if (k.enterKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame)
+                { Save(); return; }
+                if (k.aKey.wasPressedThisFrame) selectAll = true;
+                if (k.cKey.wasPressedThisFrame && selectAll) GUIUtility.systemCopyBuffer = text;
+                if (k.vKey.wasPressedThisFrame) Insert((GUIUtility.systemCopyBuffer ?? "").Replace("\r\n", "\n"));
+                return;
+            }
+            if (k.enterKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame) Insert("\n");
+            if (k.leftArrowKey.wasPressedThisFrame) { caret = Math.Max(0, caret - 1); selectAll = false; }
+            if (k.rightArrowKey.wasPressedThisFrame) { caret = Math.Min(text.Length, caret + 1); selectAll = false; }
+            if (k.backspaceKey.wasPressedThisFrame || k.deleteKey.wasPressedThisFrame)
+            {
+                if (selectAll) Insert("");
+                else if (k.backspaceKey.wasPressedThisFrame && caret > 0) text = text.Remove(--caret, 1);
+                else if (k.deleteKey.wasPressedThisFrame && caret < text.Length) text = text.Remove(caret, 1);
+            }
+        }
+
+        void StartRecording()
+        {
+            error = "";
+            try
+            {
+                if (Microphone.devices.Length == 0) { error = "未检测到麦克风，仍可保存文字。"; return; }
+                frames = 0;
+                startedAt = Time.realtimeSinceStartup;
+                clip = Microphone.Start(null, false, MaxSeconds + 2, 24000);
+                if (clip == null) throw new InvalidOperationException();
+                channels = clip.channels;
+                frequency = clip.frequency;
+            }
+            catch (Exception)
+            {
+                StopRecording(false);
+                error = "录音启动失败，请检查麦克风权限，或直接填写文字。";
+            }
+        }
+
+        void StopRecording(bool retain)
+        {
+            if (clip == null) return;
+            try
+            {
+                try { frames = Math.Max(frames, Microphone.GetPosition(null)); }
+                finally { Microphone.End(null); }
+                if (!retain) return;
+                frames = Mathf.Min(frames, frequency * MaxSeconds);
+                if (frames <= 0) { error = "没有录到声音，请检查设备或填写文字。"; return; }
+                var data = new float[frames * channels];
+                if (clip.GetData(data, 0)) samples = data;
+                else error = "录音读取失败，仍可保存文字。";
+            }
+            catch (Exception) { error = "录音中断，仍可保存文字。"; }
+            finally { UnityEngine.Object.Destroy(clip); clip = null; }
+        }
+
+        void Save()
+        {
+            if (clip != null) StopRecording(true);
+            if (composing.Length != 0) { error = "请先完成输入法选词。"; return; }
+            if (string.IsNullOrWhiteSpace(text) && samples == null) { error = "请填写文字或添加一段录音。"; return; }
+            try
+            {
+                FeedbackStore.Save(folder, trialId, summary, telemetry, text, samples, channels, frequency);
+                noticeUntil = Time.realtimeSinceStartup + 3;
+                Dispose();
+            }
+            catch (Exception) { error = "保存失败，请检查本地目录权限和可用空间后重试。"; }
+        }
+
+        public void Dispose()
+        {
+            if (!IsOpen) return;
+            IsOpen = false;
+            Application.focusChanged -= OnFocus;
+            StopRecording(false);
+            samples = null;
+            text = composing = "";
+            if (keyboard != null)
+            {
+                keyboard.onTextInput -= InputCharacter;
+                keyboard.onIMECompositionChange -= Compose;
+                if (keyboard.added) keyboard.SetIMEEnabled(imeWasOn);
+                keyboard = null;
+            }
+        }
+
+        static void Box(Rect rect, Color color)
+        {
+            var old = GUI.color;
+            GUI.color = color;
+            GUI.DrawTexture(rect, Texture2D.whiteTexture);
+            GUI.color = old;
+        }
+
+        public void Draw(Font font)
+        {
+            if (!IsOpen) return;
+            float scale = Scale;
+            if (scale <= 0) return;
+            var origin = Origin;
+            var matrix = GUI.matrix;
+            var tint = GUI.color;
+            GUI.color = Color.white;
+            Box(new Rect(0, 0, Screen.width, Screen.height), new Color(0, .025f, .06f, .73f));
+            GUI.matrix = Matrix4x4.TRS(origin, Quaternion.identity, new Vector3(scale, scale, 1));
+            GUIStyle Style(int size, Color color, TextAnchor alignment = TextAnchor.MiddleLeft)
+            {
+                var style = new GUIStyle { font = font, fontSize = size, alignment = alignment, clipping = TextClipping.Clip };
+                style.normal.textColor = color;
+                return style;
+            }
+            void Button(Rect r, string label, Color fill, Color ink)
+            {
+                Box(r, r.Contains(Pointer) ? Color.Lerp(fill, Color.white, .14f) : fill);
+                GUI.Label(r, label, Style(15, ink, TextAnchor.MiddleCenter));
+            }
+            try
+            {
+                Box(new Rect(0, 0, 648, 470), panel);
+                Box(new Rect(0, 0, 648, 4), aqua);
+                GUI.Label(new Rect(28, 18, 410, 38), "本球反馈", Style(25, Color.white));
+                GUI.Label(new Rect(380, 23, 240, 30), "训练暂停    /    仅保存在本机", Style(14, aqua, TextAnchor.MiddleRight));
+                var wrap = Style(15, soft); wrap.wordWrap = true;
+                GUI.Label(new Rect(28, 58, 592, 46), summary, wrap);
+                GUI.Label(new Rect(28, 110, 400, 25), "文字反馈", Style(16, Color.white));
+                GUI.Label(new Rect(400, 110, 220, 25), $"{text.Length} / {Limit}", Style(14, soft, TextAnchor.MiddleRight));
+
+                // Keyboard.onTextInput supplies committed Unicode, including Windows IME.
+                Box(new Rect(28, 140, 592, 127), selectAll ? surface : new Color32(6, 19, 33, 255));
+                Box(new Rect(28, 140, 3, 127), aqua);
+                var field = new Rect(42, 152, 564, 103);
+                var style = Style(17, Color.white, TextAnchor.UpperLeft);
+                style.wordWrap = true;
+                var content = new GUIContent(text.Insert(caret, composing));
+                float height = Mathf.Max(field.height, style.CalcHeight(content, field.width) + 24);
+                var doc = new Rect(0, 0, field.width, height);
+                var cursor = style.GetCursorPixelPosition(doc, content, caret + composing.Length);
+                doc.y = -Mathf.Max(0, cursor.y + 24 - field.height);
+                cursor.y += doc.y;
+                if (Event.current.type == EventType.MouseDown && field.Contains(Event.current.mousePosition))
+                {
+                    caret = Mathf.Clamp(style.GetCursorStringIndex(doc, content, Event.current.mousePosition - field.position), 0, text.Length);
+                    selectAll = false;
+                    Event.current.Use();
+                }
+                GUI.BeginGroup(field);
+                if (content.text.Length == 0)
+                    GUI.Label(doc, "例如，来球偏近，跨一步就够了。", Style(16, soft, TextAnchor.UpperLeft));
+                else GUI.Label(doc, content, style);
+                if (Time.realtimeSinceStartup % 1 < .62f) Box(new Rect(cursor.x, cursor.y, 2, 21), aqua);
+                GUI.EndGroup();
+                if (Event.current.type == EventType.Repaint)
+                    keyboard?.SetIMECursorPosition(origin + (field.position + cursor + new Vector2(0, 24)) * scale);
+
+                if (clip != null)
+                {
+                    Button(VoiceButton, "停止录音", orange, panel);
+                    GUI.Label(new Rect(168, 284, 450, 40), $"●  正在录音    {frames / (float)frequency:0.0} / 60 秒", Style(16, orange));
+                }
+                else if (samples != null)
+                {
+                    Button(VoiceButton, "删除录音", surface, orange);
+                    GUI.Label(new Rect(168, 284, 450, 40), $"已录制 {frames / (float)frequency:0.0} 秒    ·    保存时附带 WAV", Style(15, aqua));
+                }
+                else
+                {
+                    Button(VoiceButton, "开始录音", surface, aqua);
+                    GUI.Label(new Rect(168, 284, 450, 40), "语音可选    ·    最长 60 秒", Style(15, soft));
+                }
+                GUI.Label(new Rect(28, 334, 592, 36), string.IsNullOrEmpty(error) ?
+                    "附带本次训练数据。取消后不会保存内容。" : error, Style(15, string.IsNullOrEmpty(error) ? soft : orange));
+                Box(new Rect(28, 382, 592, 1), surface);
+                Button(FolderButton, "查看本地目录", surface, soft);
+                Button(CancelButton, "取消    Esc", surface, Color.white);
+                Button(SaveButton, "保存反馈  Ctrl+Enter", aqua, panel);
+            }
+            finally { GUI.matrix = matrix; GUI.color = tint; }
+        }
+    }
+}

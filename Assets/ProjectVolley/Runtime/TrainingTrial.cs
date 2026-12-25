@@ -1,0 +1,311 @@
+using System;
+using UnityEngine;
+
+namespace ProjectVolley
+{
+    // A self-contained snapshot goes with the player's note. JSON fields use SI units.
+    [Serializable]
+    internal sealed class TrialReport
+    {
+        public string build, drill, title, mode, view, result, bodyPart, startedUtc, feedbackPhase;
+        public int number, randomSeed, jumps, presses, netHits;
+        public bool landed, slowMotion, contacted, passed, measuredAtSetter;
+        public bool athleteGrounded, charging, jumpLanded;
+        public float jumpTime, jumpLandingTime, heldNow, timeSinceFeed, facingNow, approachSpeed;
+        public Vector3 takeoffFeet, takeoffVelocity, jumpLandingFeet, currentMovement;
+        public float flightTime, clickTime = -1, contactTime = -1, landingTime, passApex,
+            jumpHeight, chargeSeconds, closestArmGap = 999, aimD90, adjustmentStart, predictedTime;
+        public Vector3 feedOrigin, feedVelocity, contactPoint, incoming, outgoing, playerAtTouch,
+            moveAtTouch, landingCenter, setterCrossing, feet, currentBall, currentVelocity, trialStart;
+        public Vector2 mouseAdjustment;
+        public float facingAtTouch, crouchAtTouch;
+    }
+
+    internal enum Drill { Front, Short, Left, Right }
+
+    internal sealed class TrainingTrial
+    {
+        public const float Dt = 1f / 120f;
+        public const float PassPlane = 2.20f;
+        public const float ArmRadius = 0.059f;
+        public readonly VolleyBall Ball = new VolleyBall();
+        public readonly PlayerMotor Player;
+        public readonly AthleteView Body;
+        public TrialReport Report { get; private set; }
+        public Drill Drill { get; private set; }
+        public bool Easy { get; private set; } = true;
+        public bool Tracking => Clock >= 0 && !Report.contacted && !Ball.Landed;
+        public float Clock { get; private set; }
+        public float Remaining => Report.predictedTime - Clock;
+        public int CameraIndex;
+        public bool HasAppeared => Clock >= 0;
+        public bool RepeatDue => Ball.Landed && Ball.FlightTime - Ball.LandTime > 2.75f;
+        public bool DidPass, DidBounce, DidNet, DidDeflect;
+        private Vector3 stance;
+        private Vector2 adjustment;
+        private int count;
+        private ArmPose last;
+        private struct ArmPose
+        {
+            public Vector3 l0, l1, r0, r1;
+            public Vector3 Hands => (l1 + r1) * 0.5f;
+        }
+
+        public TrainingTrial(AthleteProfile athlete, AthleteView body)
+        {
+            Player = new PlayerMotor(athlete);
+            Body = body;
+            Begin(Drill.Front, true, 2.2f);
+        }
+
+        public void Begin(Drill next, bool easy, float wait, bool reset = true)
+        {
+            if (reset) Player.Reset();
+            else Player.LastPress = -100;
+            Clock = -wait;
+            adjustment = Vector2.zero;
+            Drill = next;
+            Easy = easy;
+            DidPass = DidBounce = DidNet = DidDeflect = false;
+            bool shortBall = next == Drill.Short;
+            float side = next == Drill.Left ? -1.65f : next == Drill.Right ? 1.65f : 0;
+            Vector3 origin = shortBall ? new Vector3(0, 3, 1) : new Vector3(-side * 0.32f, 2.7f, 5.8f);
+            float t = shortBall ? 0.664f : next == Drill.Front ? 1.34f : 1.52f;
+            // Feed at forearm height, never towards the moving player.
+            Vector3 target = new Vector3(side, 1.03f, shortBall ? -1.905f : -4.33f);
+            Vector3 initial = shortBall ? new Vector3(0, 0.30525f, -4.375f) :
+                VolleyBall.Aim(origin, target, t, true);
+            stance = target - Vector3.forward * 0.67f;
+            stance.y = 0;
+            Ball.Launch(origin, initial, Vector3.zero, !shortBall);
+            Report = new TrialReport {
+                mode = easy ? "Easy" : "Pro", build = Application.version, number = ++count,
+                startedUtc = DateTime.UtcNow.ToString("o"), trialStart = Player.Feet,
+                drill = shortBall ? "DEF-001" : next == Drill.Front ? "REC-001" :
+                    next == Drill.Left ? "REC-003-L" : "REC-003-R",
+                title = shortBall ? "网前短吊" : next == Drill.Front ? "正面垫球" :
+                    next == Drill.Left ? "向左接球" : "向右接球",
+                randomSeed = 2863 + (int)next * 731,
+                feedOrigin = origin, feedVelocity = initial, predictedTime = t,
+                adjustmentStart = (float)CalibrationMath.AdjustmentStart(0, t),
+                result = "准备", bodyPart = ""
+            };
+            last = UpdateBody();
+        }
+
+        public void UpdateView() { last = UpdateBody(); }
+
+        private ArmPose UpdateBody()
+        {
+            var p = Player;
+            Body.Pose(p.Feet, p.Yaw, p.Velocity, p.Grounded, p.Crouch, p.Receive,
+                p.Stride, CameraIndex == 0);
+            ArmPose a;
+            Body.ArmPoints(out a.l0, out a.l1, out a.r0, out a.r1);
+            return a;
+        }
+
+        public void Tick(MotionInput input)
+        {
+            Clock += Dt;
+            var r = Report;
+            bool tracking = Tracking;
+            if (input.Pass && tracking) { r.clickTime = Clock; r.presses++; }
+            if (tracking && !Easy && Clock >= r.adjustmentStart && Clock <= r.predictedTime + 0.12f)
+            {
+                adjustment += input.Mouse;
+                adjustment.x = Mathf.Clamp(adjustment.x, -185, 185);
+                adjustment.y = Mathf.Clamp(adjustment.y, -185, 185);
+                r.mouseAdjustment = adjustment / 185;
+            }
+            int jumps = Player.Jumps;
+            Vector3 feet = Player.Feet;
+            float speed = Player.Speed;
+            Player.Tick(Dt, input, Clock, Easy, tracking, stance, Remaining);
+            if (Player.Jumps > jumps)
+            {
+                r.jumps++;
+                r.chargeSeconds = Player.LastCharge;
+                r.jumpHeight = Player.LastRise;
+                r.approachSpeed = speed;
+                r.jumpTime = Clock;
+                r.takeoffFeet = feet;
+                r.takeoffVelocity = Player.Velocity + Vector3.up * (9.81f * Dt);
+                r.jumpLanded = false;
+                r.jumpLandingTime = 0;
+                r.jumpLandingFeet = Vector3.zero;
+            }
+            if (r.jumps > 0 && Player.LandedSpeed > 0)
+            {
+                r.jumpLanded = true;
+                r.jumpLandingTime = Clock;
+                r.jumpLandingFeet = Player.Feet;
+            }
+            var now = UpdateBody();
+            if (Clock >= 0)
+            {
+                if (r.result == "准备") r.result = "来球";
+                Vector3 start = Ball.Position;
+                int hits = Ball.NetHits;
+                bool landed = Ball.Landed;
+                Ball.Step(Dt);
+                if (Ball.NetHits > hits) DidNet = true;
+                if (!r.contacted && !Ball.Landed && Ball.Position.z < -0.15f)
+                    Contact(start, now);
+
+                if (r.passed && !landed)
+                {
+                    r.passApex = Mathf.Max(r.passApex, Ball.Position.y);
+                    if (!r.measuredAtSetter && start.y >= PassPlane && Ball.Position.y < PassPlane)
+                    {
+                        r.measuredAtSetter = true;
+                        r.setterCrossing = Vector3.Lerp(start, Ball.Position,
+                            Mathf.InverseLerp(start.y, Ball.Position.y, PassPlane));
+                    }
+                }
+                if (Ball.Landed && !landed)
+                {
+                    DidBounce = true;
+                    r.landed = true;
+                    r.landingCenter = Ball.FirstLanding;
+                    r.landingTime = Ball.LandTime;
+                    if (!r.contacted) r.result = "未接到";
+                    else if (r.passed) r.result = Ball.FirstLanding.z > 0 ? "一传过网" :
+                        Ball.NetHits > 0 ? "触网" : "垫球完成";
+                }
+            }
+            last = now;
+        }
+
+        // Sub-sample relative motion: an arm may travel as far as the ball during a swing.
+        private void Contact(Vector3 start, ArmPose now)
+        {
+            Vector3 incoming = Ball.Velocity;
+            var r = Report;
+            for (int k = 1; k <= 3; k++)
+            {
+                float a = k / 3f;
+                Vector3 p = Vector3.Lerp(start, Ball.Position, a);
+                Vector3 lw = Vector3.Lerp(last.l1, now.l1, a), rw = Vector3.Lerp(last.r1, now.r1, a);
+                Vector3 near = Closest(p, Vector3.Lerp(last.l0, now.l0, a), lw);
+                Vector3 other = Closest(p, Vector3.Lerp(last.r0, now.r0, a), rw);
+                if ((other - p).sqrMagnitude < (near - p).sqrMagnitude) near = other;
+                if (Player.Receive >= 0.78f)
+                {
+                    var hands = Closest(p, lw, rw);
+                    if ((hands - p).sqrMagnitude < (near - p).sqrMagnitude) near = hands;
+                }
+                float gap = Vector3.Distance(p, near) - (VolleyBall.Radius + ArmRadius);
+                r.closestArmGap = Mathf.Min(r.closestArmGap, Mathf.Max(0, gap));
+                if (gap <= 0)
+                {
+                    if (Player.Active)
+                    {
+                        Record(p, incoming, "前臂");
+                        Receive(p, now);
+                    }
+                    else Deflect(p, near, ArmRadius, "手臂");
+                    return;
+                }
+                Vector3 hips = Player.Feet + Vector3.up * (0.87f - Player.Crouch * 0.30f);
+                var trunk = Closest(p, hips, hips + Vector3.up * 0.50f);
+                var head = hips + Vector3.up * 0.73f + Player.Forward * 0.06f;
+                if ((p - head).magnitude <= 0.238f) { Deflect(p, head, 0.133f, "头部"); return; }
+                if ((p - trunk).magnitude <= 0.285f) { Deflect(p, trunk, 0.18f, "躯干"); return; }
+            }
+        }
+
+        private static Vector3 Closest(Vector3 q, Vector3 a, Vector3 b)
+        {
+            var d = b - a;
+            return a + d * Mathf.Clamp01(Vector3.Dot(q - a, d) / Mathf.Max(1e-7f, d.sqrMagnitude));
+        }
+
+        private void Record(Vector3 p, Vector3 velocity, string part)
+        {
+            var r = Report;
+            r.contacted = true;
+            r.bodyPart = part;
+            r.contactTime = Clock;
+            r.contactPoint = p;
+            r.incoming = velocity;
+            r.playerAtTouch = Player.Feet;
+            r.moveAtTouch = Player.Velocity;
+            r.facingAtTouch = Player.Yaw;
+            r.crouchAtTouch = Player.Crouch;
+        }
+
+        private void Deflect(Vector3 p, Vector3 near, float radius, string part)
+        {
+            var n = (p - near).normalized;
+            var rel = Ball.Velocity - Player.Velocity;
+            if (Vector3.Dot(rel, n) >= 0) return;
+            Record(p, Ball.Velocity, part);
+            var outSpeed = Vector3.Reflect(rel, n) * 0.48f + Player.Velocity;
+            Ball.Strike(near + (radius + VolleyBall.Radius + 0.001f) * n, outSpeed, Ball.Spin);
+            Report.outgoing = outSpeed;
+            Report.result = part + "碰球";
+            DidDeflect = true;
+        }
+
+        private void Receive(Vector3 at, ArmPose now)
+        {
+            var r = Report;
+            float side = Vector3.Dot(at - Player.Feet, Player.Right);
+            float mismatch = Mathf.Clamp01(Mathf.Abs(side) / 0.29f +
+                (1 - Player.Receive) * 0.65f + Player.Speed * 0.064f);
+            float off = Mathf.Clamp01(Mathf.Abs(Vector3.Dot(Player.Forward, Vector3.right)));
+            float instability = Mathf.Clamp01(mismatch + off * 0.5f);
+            r.aimD90 = Mathf.Lerp(0.25f, 1.1f, instability);
+            // Keep contact noise stable for R, separately from the initial ball state.
+            System.Random rng = new System.Random(r.randomSeed);
+            double gaussian = Math.Sqrt(-2 * Math.Log(1 - rng.NextDouble())) *
+                CalibrationMath.SigmaFromD90(r.aimD90);
+            double phi = 2 * Math.PI * rng.NextDouble();
+            float dx = (float)(gaussian * Math.Cos(phi));
+            float dz = (float)(gaussian * Math.Sin(phi));
+            Vector2 trim = r.mouseAdjustment;
+            float inertia = Easy ? 0.08f : 0.21f;
+            Vector3 goal = new Vector3(1.04f + side * 2.5f + dx + trim.x * 2.25f +
+                Mathf.Clamp(Player.Forward.x * (Easy ? 0.3f : 1.6f), -1.6f, 1.6f),
+                PassPlane, -1.04f + dz);
+            float duration = 0.99f + trim.y * 0.12f;
+            Vector3 send = VolleyBall.Aim(at, goal, duration, Drill != Drill.Short);
+            send += Player.Velocity * inertia + Player.Forward * (trim.y * 1.9f);
+            // An off-centre strike retains more of the incoming horizontal impulse.
+            Vector3 relative = r.incoming - Player.Velocity;
+            Vector3 residual = new Vector3(relative.x, 0, relative.z) * (Easy ? 0.02f : 0.061f);
+            send += residual * instability;
+            send.y += Mathf.Clamp((now.Hands.y - last.Hands.y) / Dt, -1, 2) * 0.13f;
+            send = Vector3.ClampMagnitude(send, 9.75f);
+            Ball.Strike(at, send, new Vector3(-1.4f, side * 6f, -trim.x * 4f));
+            r.outgoing = send;
+            r.passed = true;
+            r.result = "已垫起";
+            DidPass = true;
+        }
+
+        public string Snapshot(string camera, bool slow)
+        {
+            var r = Report;
+            r.flightTime = Ball.FlightTime;
+            r.netHits = Ball.NetHits;
+            r.currentBall = Ball.Position;
+            r.currentVelocity = Ball.Velocity;
+            r.feet = Player.Feet;
+            r.currentMovement = Player.Velocity;
+            r.facingNow = Player.Yaw;
+            r.athleteGrounded = Player.Grounded;
+            r.charging = Player.Charging;
+            r.heldNow = Player.Hold;
+            r.timeSinceFeed = Clock;
+            r.slowMotion = slow;
+            r.view = camera;
+            r.feedbackPhase = Clock < 0 ? "准备" : Ball.Landed ? "落地" : "飞行";
+            if (r.closestArmGap > 900) r.closestArmGap = -1;
+            string json = JsonUtility.ToJson(r);
+            if (r.closestArmGap < 0) r.closestArmGap = 999;
+            return json;
+        }
+    }
+}

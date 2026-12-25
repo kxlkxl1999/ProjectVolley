@@ -1,0 +1,158 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace ProjectVolley
+{
+    /// <summary>Batch checks through the same tick, arm transforms and contacts as live play.</summary>
+    public static class TrainingChecks
+    {
+        public static void Verify(AthleteProfile profile, Shader shader)
+        {
+            var root = new GameObject("Temporary training checks");
+            try
+            {
+                var trial = new TrainingTrial(profile, new AthleteView(root.transform, shader));
+                CheckMovement(trial, profile);
+                var idle = Feed(trial, Drill.Front, false, false);
+                Require(!idle.passed && idle.presses == 0 && idle.landed, "passive contact", idle);
+                var shortBall = Feed(trial, Drill.Short, true, true);
+                Require(!shortBall.contacted && shortBall.landed, "short ball out of reach", shortBall);
+                var approach = Feed(trial, Drill.Short, false, true, runForward: true);
+                Require(approach.passed && approach.moveAtTouch.sqrMagnitude < 0.001f &&
+                        Mathf.Abs(approach.playerAtTouch.z + 2.575f) < 0.06f,
+                    $"DEF-001 run and brake, velocity={approach.moveAtTouch}", approach);
+
+                var early = Feed(trial, Drill.Front, false, true, pressLead: 60);
+                var late = Feed(trial, Drill.Front, false, true, pressLead: -3);
+                Require(early.presses == 1 && early.clickTime < early.predictedTime - 0.45f &&
+                        !early.passed && early.landed, "Pro early click expired", early);
+                Require(late.presses == 1 && late.clickTime > late.predictedTime &&
+                        !late.passed && late.landed, "Pro late click cannot rescue", late);
+
+                var easy = Feed(trial, Drill.Front, true, true, 80);
+                var center = Feed(trial, Drill.Front, false, true);
+                var push = Feed(trial, Drill.Front, false, true, force: 60);
+                var cushion = Feed(trial, Drill.Front, false, true, force: -60);
+                Require(push.outgoing.z > center.outgoing.z + 0.1f &&
+                        cushion.outgoing.z < center.outgoing.z - 0.1f &&
+                        push.setterCrossing.z > center.setterCrossing.z + 0.10f &&
+                        cushion.setterCrossing.z < center.setterCrossing.z - 0.10f,
+                    $"Pro force: cushion={cushion.outgoing}/{cushion.setterCrossing}, " +
+                    $"neutral={center.outgoing}/{center.setterCrossing}, push={push.outgoing}", push);
+                var left = Feed(trial, Drill.Front, false, true, -80);
+                var right = Feed(trial, Drill.Front, false, true, 80);
+                var after = Feed(trial, Drill.Front, false, true, 80, true);
+                var replay = Feed(trial, Drill.Front, false, true, 80);
+                Require(easy.mouseAdjustment == Vector2.zero, "Easy ignores trim", easy);
+                Require(left.setterCrossing.x < center.setterCrossing.x - 0.1f &&
+                        right.setterCrossing.x > center.setterCrossing.x + 0.1f,
+                    $"Pro trim: left={left.setterCrossing}, center={center.setterCrossing}", right);
+                Require((after.setterCrossing - right.setterCrossing).magnitude < 0.001f &&
+                        after.mouseAdjustment.x > 0, "trim after click", after);
+                Require((replay.landingCenter - right.landingCenter).magnitude < 0.001f &&
+                        (replay.outgoing - right.outgoing).magnitude < 0.001f &&
+                        replay.contactTime == right.contactTime, "repeat same feed", replay);
+                Feed(trial, Drill.Left, false, true);
+                Feed(trial, Drill.Right, false, true);
+            }
+            finally
+            {
+                // AthleteView creates its own temporary meshes and shared colour materials.
+                var generated = new HashSet<UnityEngine.Object>();
+                foreach (var filter in root.GetComponentsInChildren<MeshFilter>())
+                    generated.Add(filter.sharedMesh);
+                foreach (var renderer in root.GetComponentsInChildren<MeshRenderer>())
+                    foreach (var material in renderer.sharedMaterials) generated.Add(material);
+                UnityEngine.Object.DestroyImmediate(root);
+                foreach (var obj in generated) if (obj) UnityEngine.Object.DestroyImmediate(obj);
+            }
+        }
+
+        private static TrialReport Feed(TrainingTrial t, Drill drill, bool easy, bool click,
+            float trim = 0, bool adjustAfterClick = false, float force = 0,
+            int? pressLead = null, bool runForward = false)
+        {
+            t.Begin(drill, easy, 1.4f);
+            int side = drill == Drill.Left ? -1 : drill == Drill.Right ? 1 : 0;
+            int at = Mathf.RoundToInt((1.4f + t.Report.predictedTime) / TrainingTrial.Dt);
+            int press = at - (pressLead ?? (easy ? 38 : 20));
+            int shift = press + (adjustAfterClick ? 7 : -7);
+            for (int i = 0; i < 780 && !t.Ball.Landed; i++)
+            {
+                // The default profile travels about 2.44 m after 98 ticks of W and braking.
+                // Never teleport to the target or modify the feed to force a reception.
+                t.Tick(new MotionInput {
+                    Move = runForward && i < 98 ? Vector2.up : i < 59 ? Vector2.right * side : Vector2.zero,
+                    Pass = click && i == press,
+                    Mouse = i == shift ? new Vector2(trim, force) : Vector2.zero
+                });
+            }
+            var r = t.Report;
+            if (click && !pressLead.HasValue && (drill != Drill.Short || runForward))
+                Require(r.contacted && r.passed && r.presses == 1 && r.landed &&
+                        r.passApex > TrainingTrial.PassPlane && r.measuredAtSetter &&
+                        Mathf.Abs(r.playerAtTouch.x - side * 1.65f) < 0.10f, "receive", r);
+            return r;
+        }
+
+        private static void Require(bool ok, string check, TrialReport r)
+        {
+            if (!ok) throw new InvalidOperationException(
+                $"Training {check} {r.drill}/{r.mode} result={r.result} part={r.bodyPart} " +
+                $"click={r.clickTime:F3} contact={r.contactTime:F3} gap={r.closestArmGap:F4} " +
+                $"feet={r.playerAtTouch} apex={r.passApex:F3} crossing={r.setterCrossing} " +
+                $"trim={r.mouseAdjustment} landed={r.landed} landing={r.landingCenter}");
+        }
+
+        private static void CheckMovement(TrainingTrial t, AthleteProfile profile)
+        {
+            var p = t.Player;
+            void Check(bool ok, string label)
+            {
+                if (!ok) throw new InvalidOperationException(
+                    $"Movement {label} t={t.Clock:F3} feet={p.Feet} velocity={p.Velocity} " +
+                    $"hold={p.LastCharge:F3} rise={p.LastRise:F3} jumps={p.Jumps} grounded={p.Grounded}");
+            }
+            t.Begin(Drill.Front, false, 10f);
+            for (int i = 0; i < 60; i++) t.Tick(new MotionInput { Move = Vector2.up });
+            Check(p.Feet.z > PlayerMotor.Start.z + 0.5f && p.Speed > 0, "run");
+            for (int i = 0; i < 60; i++) t.Tick(default);
+            Check(p.Speed < 0.001f, "brake");
+
+            void Jump(int chargeTicks, bool sprint, float expected)
+            {
+                t.Begin(Drill.Front, false, 10f);
+                var run = new MotionInput { Move = sprint ? Vector2.up : Vector2.zero, Sprint = sprint };
+                if (sprint)
+                {
+                    p.Feet = new Vector3(0, 0, -11);
+                    for (int i = 0; i < 72; i++) t.Tick(run);
+                }
+                for (int i = 0; i < chargeTicks; i++)
+                {
+                    run.JumpDown = i == 0;
+                    t.Tick(run);
+                    Check(p.Grounded && p.Jumps == 0, "early takeoff");
+                }
+                run.JumpDown = false;
+                run.JumpUp = true;
+                t.Tick(run);
+                Check(!p.Grounded && p.Jumps == 1 && p.Velocity.y > 0, "release");
+                float carry = p.Velocity.z, peak = p.Feet.y;
+                Check(!sprint || carry > 0, "approach carry");
+                for (int i = 0; i < 180 && !p.Grounded; i++)
+                {
+                    t.Tick(new MotionInput { Move = Vector2.down });
+                    peak = Mathf.Max(peak, p.Feet.y);
+                    Check(Mathf.Abs(p.Velocity.z - carry) < 0.001f, "airborne steering");
+                }
+                Check(p.Grounded && Mathf.Abs(peak - expected) < 0.005f,
+                    $"jump height actual={peak:F4} expected={expected:F4}");
+            }
+            Jump(5, false, profile.quickRise);
+            Jump(42, false, profile.standingRise);
+            Jump(42, true, profile.runningRise);
+        }
+    }
+}

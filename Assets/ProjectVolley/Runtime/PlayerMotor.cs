@@ -1,0 +1,148 @@
+using UnityEngine;
+
+namespace ProjectVolley
+{
+    internal struct MotionInput
+    {
+        public Vector2 Move;
+        public bool Sprint, JumpDown, JumpUp, Pass;
+        public Vector2 Mouse;
+    }
+
+    // All distances are in metres, angles in degrees. This motor owns the feet.
+    internal sealed class PlayerMotor
+    {
+        public static readonly Vector3 Start = new Vector3(0, 0, -5);
+        public Vector3 Feet, Velocity;
+        public float Yaw, Pitch, Crouch, Stride, Receive;
+        public bool Grounded, Charging;
+        public float Hold, LastRise, LastCharge, LandedSpeed;
+        public int Jumps;
+        public float LastPress = -100;
+        public Vector3 Forward => Quaternion.Euler(0, Yaw, 0) * Vector3.forward;
+        public Vector3 Right => Quaternion.Euler(0, Yaw, 0) * Vector3.right;
+        public float Speed => new Vector2(Velocity.x, Velocity.z).magnitude;
+        private readonly AthleteProfile profile;
+        private float landing, pressAge, holdPose, nextJump, peakRun;
+        public float Charge => Charging ? Mathf.Clamp01(Hold / profile.fullSeconds) : 0;
+        public bool Active => Receive > 0.23f && pressAge < holdPose + 0.04f;
+
+        public PlayerMotor(AthleteProfile athlete)
+        {
+            profile = athlete;
+            Reset();
+        }
+
+        public void Reset()
+        {
+            Feet = Start;
+            Velocity = Vector3.zero;
+            Yaw = Crouch = Stride = Receive = Hold = LastRise = LastCharge = 0;
+            Pitch = 7;
+            Jumps = 0;
+            Grounded = true;
+            Charging = false;
+            LastPress = -100;
+            pressAge = 100;
+            holdPose = landing = nextJump = peakRun = LandedSpeed = 0;
+        }
+
+        public void CancelCharge()
+        {
+            Charging = false;
+            Hold = 0;
+        }
+
+        public void Tick(float dt, MotionInput input, float time, bool easy, bool tracking,
+            Vector3 desiredFeet, float remaining)
+        {
+            LandedSpeed = 0;
+            if (!tracking)
+            {
+                Yaw = Mathf.DeltaAngle(0, Yaw + input.Mouse.x * 0.105f);
+                Pitch = Mathf.Clamp(Pitch - input.Mouse.y * 0.098f, -82f, 79f);
+            }
+
+            if (input.Pass)
+            {
+                // Only a new press starts an attempt. Pressing again while extended
+                // keeps the platform up without snapping the hands back to the hips.
+                LastPress = time;
+                pressAge = 0;
+                holdPose = easy ? 0.72f : 0.25f;
+            }
+            pressAge += dt;
+            Receive = Mathf.MoveTowards(Receive, pressAge <= holdPose ? 1 : 0,
+                dt * (pressAge <= holdPose ? (easy ? 14 : 9) : 6));
+            nextJump -= dt;
+            if (Grounded)
+            {
+                if (input.JumpDown && nextJump <= 0) { Charging = true; Hold = 0; }
+                if (Charging) Hold = Mathf.Min(profile.fullSeconds, Hold + dt);
+                float c = Charging ? Mathf.Lerp(0.25f, 1, Charge) : 0;
+                Crouch = Mathf.MoveTowards(Crouch, Mathf.Max(c, landing), dt * 9f);
+                landing = Mathf.MoveTowards(landing, 0, dt * 4.2f);
+
+                var axis = Vector2.ClampMagnitude(input.Move, 1f);
+                float forwardLimit = axis.y < 0 ? profile.backwardSpeed :
+                    (input.Sprint ? profile.sprintSpeed : profile.forwardSpeed);
+                var goal = Forward * (axis.y * forwardLimit) + Right * (axis.x * profile.lateralSpeed);
+                var offset = desiredFeet - Feet;
+                offset.y = 0;
+                if (easy && tracking && remaining < 0.36f && remaining > 0 && offset.magnitude < 0.52f)
+                {
+                    // A real braking step. No position correction or teleport on contact.
+                    if (Active || axis.sqrMagnitude < 0.01f)
+                        goal = Vector3.ClampMagnitude(offset / Mathf.Max(remaining, 0.08f), 2.4f);
+                }
+                float rate = Vector3.Dot(Velocity, goal - Velocity) < 0
+                    ? profile.braking : profile.acceleration;
+                Velocity = Vector3.MoveTowards(Velocity, goal, rate * dt);
+                peakRun = Mathf.Max(Vector3.Dot(Velocity, Forward), peakRun - dt * 6);
+                Stride = Mathf.Repeat(Stride + Speed * dt * 3.7f, Mathf.PI * 2);
+
+                if (input.JumpUp && Charging)
+                {
+                    float approach = Mathf.InverseLerp(1.5f, profile.sprintSpeed, peakRun);
+                    LastCharge = Hold;
+                    LastRise = profile.JumpRise(Hold, approach);
+                    Velocity *= Mathf.Lerp(0.9f, 0.48f, Charge);
+                    Velocity.y = Mathf.Sqrt(19.62f * LastRise);
+                    peakRun = 0;
+                    Jumps++;
+                    CancelCharge();
+                    Grounded = false;
+                }
+            }
+
+            Feet += Velocity * dt;
+            if (!Grounded)
+            {
+                Feet.y -= 4.905f * dt * dt;
+                Velocity.y -= 9.81f * dt;
+                Crouch = Mathf.MoveTowards(Crouch, 0, 10 * dt);
+                if (Feet.y <= 0)
+                {
+                    Feet.y = 0;
+                    LandedSpeed = -Velocity.y;
+                    Velocity.y = 0;
+                    Grounded = true;
+                    nextJump = 0.075f;
+                    landing = Mathf.Clamp(LandedSpeed * 0.16f, 0.28f, 0.72f);
+                }
+            }
+            // Run beyond the painted lines, but stay inside the gym and on our side of the net.
+            Bound(ref Feet.z, ref Velocity.z, -15.1f, -0.35f);
+            Bound(ref Feet.x, ref Velocity.x, -10.9f, 10.9f);
+        }
+
+        private static void Bound(ref float position, ref float speed, float min, float max)
+        {
+            if (position < min || position > max)
+            {
+                position = Mathf.Clamp(position, min, max);
+                speed = 0;
+            }
+        }
+    }
+}

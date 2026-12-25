@@ -58,21 +58,19 @@ namespace ProjectVolley.Editor
             var athlete = lab.athlete;
             Require(athlete.JumpRise(0f, 0f) <= athlete.JumpRise(1f, 0f) &&
                 athlete.JumpRise(1f, 0f) <= athlete.JumpRise(1f, 1f), "Invalid jump profile.");
-            var end = FeedPreview.Sample(FeedPreview.FlightTime);
-            Require(Math.Abs(end.y - FeedPreview.Radius) < 0.00001f &&
-                Math.Abs(end.z + 2.5f) < 0.00001f, "DEF-001 missed the expected position.");
-            Require(FeedPreview.Sample(1d / 4.375d).y - FeedPreview.Radius > 2.43f,
-                "DEF-001 does not clear the net.");
+            VolleyBall.Verify();
+            TrainingChecks.Verify(athlete, lab.courtShader);
+            FeedbackDialog.Verify(Path.Combine("Temp", "VolleyChecks", Guid.NewGuid().ToString("N")));
             Debug.Log($"TrainingLab verification PASS. Height={athlete.height:F2}, " +
-                $"jump reach={athlete.standingReach + athlete.runningRise:F2}, landing={end:F3}.");
+                $"jump reach={athlete.standingReach + athlete.runningRise:F2}, physics, movement, receives and feedback.");
         }
 
         public static void BuildWindows()
         {
             EditorSceneManager.OpenScene(Scene);
             Verify();
-            Directory.CreateDirectory("Builds/Windows");
-            var report = BuildPipeline.BuildPlayer(new[] { Scene }, "Builds/Windows/ProjectVolley.exe",
+            Directory.CreateDirectory("Builds/Phase1");
+            var report = BuildPipeline.BuildPlayer(new[] { Scene }, "Builds/Phase1/ProjectVolley.exe",
                 BuildTarget.StandaloneWindows64, BuildOptions.None);
             Require(report.summary.result == BuildResult.Succeeded, "Windows build failed.");
         }
