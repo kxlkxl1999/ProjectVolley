@@ -8,7 +8,7 @@ namespace ProjectVolley
 {
     public sealed class FeedbackDialog : IDisposable
     {
-        public static string DirectoryPath => Path.Combine(Application.persistentDataPath, "Feedback");
+        public static string DirectoryPath => Path.Combine(ReleaseInfo.Root, "Feedback");
         internal readonly string folder;
         private Action<Stream> saveTrajectory;
         public FeedbackDialog() : this(DirectoryPath) { }

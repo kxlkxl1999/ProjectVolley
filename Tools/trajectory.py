@@ -2,6 +2,7 @@
 import argparse
 import csv
 import gzip
+import hashlib
 import json
 import math
 import sys
@@ -20,6 +21,12 @@ def load(path):
         if (h["format"] != "ProjectVolley/1" or h["trialId"] != note["trialId"]
                 or not 0 < h["count"] <= 1440):
             raise ValueError("Wrong trial or format")
+        t = note["telemetry"]
+        for key in ("build", "buildId", "codeSha256", "sourceCommit", "profileSha256", "drill", "randomSeed"):
+            if key in t and t[key] != h["report"].get(key):
+                raise ValueError("Mismatched note/trajectory field: " + key)
+        if t.get("profileSha256") and hashlib.sha256(h["athleteJson"].encode()).hexdigest() != t["profileSha256"]:
+            raise ValueError("Wrong athlete parameters")
         rows = []
         for tick in range(h["count"]):
             row = json.loads(next(stream))
@@ -51,6 +58,7 @@ def report(path, csv_path=None):
     note, h, rows = load(path)
     t = note["telemetry"]
     result = dict(trialId=note["trialId"], drill=t["drill"], build=t.get("build"),
+                  release={k:t.get(k) for k in ("buildId", "sourceCommit", "modified", "codeSha256", "profileSha256")},
                   mode=t["mode"], outcome=t["result"], origin=t["feedOrigin"],
                   velocity=t["feedVelocity"], contactSeconds=t.get("contactTime"),
                   apex=t.get("passApex"), frameCount=len(rows))

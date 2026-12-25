@@ -174,7 +174,7 @@ namespace ProjectVolley
                 GUI.Label(new Rect(x,y,w,42),text,style);
             }
             Fill(new Rect(58,48,1164,624),dark);
-            Text(90,68,415,"反馈存档",29,white);
+            Text(90,68,415,$"本版反馈    v{Application.version}",29,white);
             Text(256,72,590,$"本机   /   {notes.Count} 条      {(notes.Count>0 ? $"已选 {index+1}" : "")}",16,mint);
             Fill(Back,tile);
             Text(1056,71,132,"Esc   返回",17,white);

@@ -234,7 +234,7 @@ namespace ProjectVolley
                 comments += progress.Count(item.Id);
             }
             Label(new Rect(46, 33, 157, 60), "技术清单", 30, White);
-            Label(new Rect(211, 42, 182, 42), $"训练场    /    第 {progress.Round} 轮", 17, Mint);
+            Label(new Rect(211, 42, 205, 42), $"v{Application.version}    /    第 {progress.Round} 轮", 17, Mint);
             Label(new Rect(435, 38, 353, 32), $"共 {SkillCatalog.All.Length} 项    ·    可试打 {playable} 项    ·    已试打 {tried} 项", 16, White);
             Fill(new Rect(435, 76, 330, 4), Tile);
             if (tried > 0) Fill(new Rect(435, 76, 330f * tried / playable, 4), Mint);
@@ -304,7 +304,7 @@ namespace ProjectVolley
             Detail(400, "观察重点", item.Focus);
             Fill(new Rect(828, 500, 388, 1), Tile);
             Label(new Rect(828, 511, 188, 36), $"本轮反馈   {progress.Count(item.Id)} 条", 16, Gold);
-            Label(new Rect(1024, 511, 192, 36), $"此前累计   {progress.Previous(item.Id)} 条", 16,
+            Label(new Rect(1024, 511, 192, 36), $"本版往轮   {progress.Previous(item.Id)} 条", 16,
                 Slate, TextAnchor.MiddleRight);
             bool resume = progress.Tested(item.Id) || progress.Count(item.Id) > 0;
             string action = resume ? "继续试打" : "开始试打";

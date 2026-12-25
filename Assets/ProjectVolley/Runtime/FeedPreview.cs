@@ -48,7 +48,7 @@ namespace ProjectVolley
             CourtView.Create(transform, courtShader);
             font = Font.CreateDynamicFontFromOSFont(new[] { "Microsoft YaHei UI", "Microsoft YaHei", "SimHei" }, 18);
             hud = new TrainingHud(font);
-            Progress = new SkillProgress(Testing ? PreviewSmokeTest.Scratch : Application.persistentDataPath);
+            Progress = new SkillProgress(Testing ? PreviewSmokeTest.Scratch : ReleaseInfo.Root);
             menu = new SkillMenu(font);
             Dialog = Testing ? new FeedbackDialog(System.IO.Path.Combine(PreviewSmokeTest.Scratch,"Feedback")) : new FeedbackDialog();
             Trial = new TrainingTrial(athlete, new AthleteView(transform, courtShader));

@@ -69,8 +69,9 @@ namespace ProjectVolley.Editor
         {
             EditorSceneManager.OpenScene(Scene);
             Verify();
-            Directory.CreateDirectory("Builds/Calibration");
-            var report = BuildPipeline.BuildPlayer(new[] { Scene }, "Builds/Calibration/ProjectVolley.exe",
+            string folder = "Builds/v" + PlayerSettings.bundleVersion;
+            Directory.CreateDirectory(folder);
+            var report = BuildPipeline.BuildPlayer(new[] { Scene }, folder + "/ProjectVolley.exe",
                 BuildTarget.StandaloneWindows64, BuildOptions.None);
             Require(report.summary.result == BuildResult.Succeeded, "Windows build failed.");
         }

@@ -93,6 +93,24 @@ namespace ProjectVolley
             var folder = Path.Combine(Scratch,"Feedback");
             var before = Directory.GetFiles(folder,"*.json");
             string original = before.Length == 1 ? File.ReadAllText(before[0]) : "";
+            var r = replay.Report;
+            Check(r.buildId == Application.buildGUID && r.codeSha256?.Length == 64 &&
+                r.sourceCommit?.Length == 40 && r.profileSha256?.Length == 64 &&
+                r.physicsHz == 120 && original.Contains(r.buildId), "release identity");
+            var copy = ReleaseInfo.RootFor(Scratch, Application.version, r.buildId);
+            var other = ReleaseInfo.RootFor(Scratch, Application.version, "different-build");
+            Directory.CreateDirectory(Path.Combine(copy,"Feedback"));
+            File.Copy(before[0],Path.Combine(copy,"Feedback","note.json"));
+            var oldRelease = new SkillProgress(copy);
+            oldRelease.Attempt(Drill.Front);
+            var newRelease = new SkillProgress(other);
+            var empty = new ArchiveMenu();
+            empty.Open(Path.Combine(other,"Feedback"));
+            Check(oldRelease.Count("REC-001")==1 && newRelease.Round==1 &&
+                !newRelease.Tested("REC-001") && newRelease.Previous("REC-001")==0 &&
+                empty.Selected==null && newRelease.StartRound() && new SkillProgress(copy).Round==1,
+                "release isolation");
+            Debug.Log($"Isolated build {r.buildId} at {r.sourceCommit} (dirty={r.modified})");
             Vector3 chosenEye = view.transform.position;
             lab.OpenFeedback();
             foreach (char c in "上轮触球处复查") InputSystem.QueueTextEvent(keys,c);

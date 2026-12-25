@@ -1,4 +1,4 @@
-ProjectVolley  /  技术试打与单球回放  /  Windows x64  0.4.0
+ProjectVolley  /  技术试打与单球回放  /  Windows x64  0.5.0
 
 请先完整解压，再双击 ProjectVolley.exe。保留旁边所有数据目录和运行库。
 
@@ -52,11 +52,11 @@ ProjectVolley  /  技术试打与单球回放  /  Windows x64  0.4.0
     Enter        查看已存回放。从回放里保存的意见会定位到对应帧和机位。
     T            按存档参数重新喂球。R、连续喂球仍用这组参数。M 重新选项恢复新预设。
     Esc          从存档回放返回列表，再按一次返回清单或训练。
-    旧版本反馈只有参数，Enter 可重新试打，不能补录过去的动作。
+    只显示当前发行包的反馈。要复查旧版，请打开原来的游戏包。
 
 记录目录
-    %USERPROFILE%\AppData\LocalLow\ProjectVolley\ProjectVolley\Feedback
-    每条新意见有 JSON、同名 .jsonl.gz 逐帧轨迹和可选 WAV。旧版本无轮次的意见也会保留。
+    %USERPROFILE%\AppData\LocalLow\ProjectVolley\ProjectVolley\Releases\v0.5.0\<构建编号>\Feedback
+    每条意见有 JSON、同名 .jsonl.gz 逐帧轨迹和可选 WAV。构建编号见 ProjectVolley.build.json。
     反馈框点「查看本地目录」可以找到这些文件。不要在未保存时按 Esc。
 
 当前是单人单球动作原型，每次只处理一次人体触球。可试打项目还需要实际手感校准。

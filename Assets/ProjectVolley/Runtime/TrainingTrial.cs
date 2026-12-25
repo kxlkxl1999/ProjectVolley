@@ -10,6 +10,9 @@ namespace ProjectVolley
         internal TrialReport Copy() => (TrialReport)MemberwiseClone();
         public string build, drill, title, mode, view, result, bodyPart, startedUtc, feedbackPhase;
         public string group, action = "", prompt;
+        public string buildId, sourceCommit, codeSha256, profileSha256;
+        public bool modified;
+        public int physicsHz;
         public int round;
         public int setTarget;
         public string lastButton = "";
@@ -71,6 +74,7 @@ namespace ProjectVolley
         private Vector3 stance;
         private Vector2 adjustment;
         private int count;
+        private readonly AthleteProfile profile;
         private ArmPose last;
         private struct ArmPose
         {
@@ -80,6 +84,7 @@ namespace ProjectVolley
 
         public TrainingTrial(AthleteProfile athlete, AthleteView body)
         {
+            profile = athlete;
             Player = new PlayerMotor(athlete);
             brakeRate = Mathf.Max(.01f, athlete.braking);
             Body = body;
@@ -108,6 +113,10 @@ namespace ProjectVolley
             Item = SkillCatalog.Find(next);
             Report = new TrialReport {
                 mode = easy ? "Easy" : "Pro", build = Application.version, number = ++count,
+                buildId = ReleaseInfo.Current.buildId, sourceCommit = ReleaseInfo.Current.sourceCommit,
+                codeSha256 = ReleaseInfo.Current.codeSha256, modified = ReleaseInfo.Current.modified,
+                profileSha256 = ReleaseInfo.Digest(JsonUtility.ToJson(profile)),
+                physicsHz = Mathf.RoundToInt(1f / Dt),
                 startedUtc = DateTime.UtcNow.ToString("o"), trialStart = Player.Feet,
                 drill = Item.Id, title = Item.Title, group = Item.Group, prompt = Item.Focus,
                 randomSeed = 2863 + (int)next * 731, result = "准备", bodyPart = ""

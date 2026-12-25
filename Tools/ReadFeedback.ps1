@@ -3,7 +3,8 @@
     查看训练反馈。默认按保存时间从早到晚列出当前轮。
 .DESCRIPTION
     仅在本机读取 Feedback 目录的完整 JSON 记录，列出关联录音路径，不播放或上传录音。
-    DataRoot 指向含有 TrainingRounds.json 和 Feedback 子目录的游戏数据目录。
+    默认读取当前发行包。-Manifest 指向另一个发行包的 ProjectVolley.build.json。
+    -DataRoot 显式指定含 TrainingRounds.json 和 Feedback 的单版目录（也可指定旧版根目录）。
     旧记录没有轮次时，仅在 -All 下列出。-AsObject 保留完整的 Telemetry 供后续分析。
 .EXAMPLE
     .\Tools\ReadFeedback.ps1
@@ -28,10 +29,21 @@ param(
     [string]$Drill,
     [switch]$NewestFirst,
     [switch]$AsObject,
-    [string]$DataRoot = (Join-Path $env:USERPROFILE 'AppData\LocalLow\ProjectVolley\ProjectVolley')
+    [string]$Manifest,
+    [string]$DataRoot
 )
 
 $ErrorActionPreference = 'Stop'
+if (-not $DataRoot) {
+    if (-not $Manifest) {
+        $project = Split-Path -Parent $PSScriptRoot
+        $version = (Select-String -LiteralPath (Join-Path $project 'ProjectSettings\ProjectSettings.asset') -Pattern '^  bundleVersion: ([\d.]+)$').Matches.Groups[1].Value
+        $Manifest = Join-Path $project "Builds\v$version\ProjectVolley.build.json"
+    }
+    $stamp = Get-Content -LiteralPath $Manifest -Raw -Encoding UTF8 | ConvertFrom-Json
+    if ($stamp.version -notmatch '^\d+(\.\d+)+$' -or $stamp.buildId -notmatch '^[a-f0-9]{32}$') { throw '无法确认发行版' }
+    $DataRoot = Join-Path $env:USERPROFILE "AppData\LocalLow\ProjectVolley\ProjectVolley\Releases\v$($stamp.version)\$($stamp.buildId)"
+}
 $folder = Join-Path $DataRoot 'Feedback'
 if (-not $All -and -not $Round) {
     $state = Join-Path $DataRoot 'TrainingRounds.json'
@@ -81,6 +93,11 @@ function Read-TrialNote([System.IO.FileInfo]$File) {
         -not (Test-Path -LiteralPath $track -PathType Leaf)) { $track = $null }
     [pscustomobject]@{
         SavedUtc = $saved
+        Build = $t.build
+        BuildId = $t.buildId
+        Commit = $t.sourceCommit
+        CodeSha256 = $t.codeSha256
+        ProfileSha256 = $t.profileSha256
         Round = [int]$t.round
         Drill = [string]$t.drill
         Title = [string]$t.title
@@ -109,6 +126,7 @@ if ($AsObject) { $sorted; return }
 $scope = if ($All) { '全部轮次' } else { "第 $Round 轮" }
 if ($Drill) { $scope += " / $Drill" }
 "$scope  ·  $($records.Count) 条反馈  ·  本机时间"
+"目录    $DataRoot"
 foreach ($item in $sorted) {
     $t = $item.Telemetry
     $label = if ($item.Round -gt 0) { "第 $($item.Round) 轮" } else { '未标轮次' }
