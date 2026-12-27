@@ -15,6 +15,7 @@ namespace ProjectVolley
                 bool jump = drill == Drill.JumpSet || drill == Drill.Dump || drill == Drill.OneSet;
                 bool fast = drill == Drill.SetQuick || drill == Drill.LowSet;
                 int due = Mathf.RoundToInt((t.Report.predictedTime+.2f)/Dt);
+                float early = 0, middle = 0;
                 for (int n=due;n>=-390 && !t.Ball.Landed;--n)
                 {
                     bool press = n == (easy ? 30 : lead) && active;
@@ -25,6 +26,44 @@ namespace ProjectVolley
                         Pass = press && !fast, RightClick = press && fast,
                         SetTarget = n == 10 ? number : 0
                     });
+                    if (drill == Drill.SetHigh && (n == 212 || n == 130 || n == 52))
+                    {
+                        t.Body.ArmPoints(out var left,out _,out var right,out var hand);
+                        if (n == 212) early = hand.y;
+                        if (n == 130) middle = hand.y;
+                        if (n == 52)
+                        {
+                            if (middle < early+.15f || hand.y < middle+.15f || hand.y < 1.68f)
+                                throw new InvalidOperationException($"Set gather: {early}, {middle}, {hand.y}");
+                            var l = left-t.Body.Root.Find("Left shoulder").position;
+                            var r = right-t.Body.Root.Find("Right shoulder").position;
+                            if (Vector3.Dot(l,t.Player.Forward) < .12f || Vector3.Dot(r,t.Player.Forward) < .12f ||
+                                Vector3.Dot(l,t.Player.Right) > -.09f || Vector3.Dot(r,t.Player.Right) < .09f)
+                                throw new InvalidOperationException($"Set elbow plane: {l}, {r}");
+                            if (!t.SetterLocked || t.SetViewYaw(-60) != t.SetViewYaw(60))
+                                throw new InvalidOperationException("Setter tracked incoming horizontal motion");
+                        }
+                    }
+                    if (drill == Drill.OneSet && n == 43)
+                    {
+                        t.Body.ArmPoints(out _,out _,out _,out var hand);
+                        if (!t.Player.Grounded || Mathf.Abs(Vector3.Dot(hand-t.Player.Feet,t.Player.Right)) > .18f)
+                            throw new InvalidOperationException("Tape reach before takeoff");
+                    }
+                    if (drill == Drill.SetHigh && t.Report.passed)
+                    {
+                        float age = t.Clock-t.Report.contactTime;
+                        if ((age < Dt*.5f && t.Ball.Velocity.y >= 0) ||
+                            (age > .055f && age < .09f && t.Ball.Velocity.y <= 0))
+                            throw new InvalidOperationException($"Set cushion/release at {age}s");
+                    }
+                    if (drill == Drill.Dump && t.Report.passed)
+                    {
+                        float age = t.Clock-t.Report.contactTime;
+                        if ((age < .35f && !t.LockView) || (age < .08f && t.SetViewYaw(65) > 6) ||
+                            (age > .43f && t.LockView))
+                            throw new InvalidOperationException($"Dump follow-through at {age}s");
+                    }
                 }
                 return t.Report;
             }

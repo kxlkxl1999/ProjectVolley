@@ -35,6 +35,7 @@ namespace ProjectVolley
         private TrialReport viewTrial;
         private bool wasTracking;
         private Vector2 releaseBias;
+        private Vector2 followRate;
         private static readonly string[] Cameras = { "第一人称", "背后跟随", "侧面观察" };
         private readonly string session = DateTime.UtcNow.ToString("yyyyMMdd-HHmmss");
         internal float Speed => slow ? 0.25f : 1;
@@ -425,6 +426,7 @@ namespace ProjectVolley
                     viewTrial = Trial.Report;
                     wasTracking = false;
                     releaseBias = Vector2.zero;
+                    followRate = Vector2.zero;
                 }
                 // Face the ball during the approach. Never force a turn behind the player.
                 Vector3 toBall = b.Position - pos;
@@ -446,11 +448,26 @@ namespace ProjectVolley
                     float x = Mathf.Clamp(angle * .90f + p.Receive * 11f, -78, 61);
                     float y = Mathf.Clamp(Vector3.SignedAngle(p.Forward,
                         new Vector3(toBall.x, 0, toBall.z), Vector3.up), -65f, 65f);
+                    if (Trial.IsSet) y = Trial.SetViewYaw(y);
                     var tracked = Quaternion.Euler(x, p.Yaw + y, 0);
                     target = Trial.IsSet ? Quaternion.Slerp(target,tracked,Trial.SetViewBlend) : tracked;
                 }
-                float weight = 1 - Mathf.Exp(-dt * (Trial.LockView ? 24 : 13));
-                look = snap ? target : Quaternion.Slerp(look, target, weight);
+                if (tracking && !snap && dt>0)
+                {
+                    // Carry angular velocity across contact. Pitch and yaw
+                    // settle independently so looking up never rolls the horizon.
+                    var from = look.eulerAngles;
+                    var to = target.eulerAngles;
+                    float smooth = Trial.IsSet ? .104f : Trial.Report.passed ? .092f : .059f;
+                    float pitch = Mathf.SmoothDampAngle(from.x,to.x,ref followRate.x,smooth,520,dt);
+                    float yaw = Mathf.SmoothDampAngle(from.y,to.y,ref followRate.y,smooth,365,dt);
+                    look = Quaternion.Euler(Mathf.Clamp(Mathf.DeltaAngle(0,pitch),-82,79),yaw,0);
+                }
+                else
+                {
+                    followRate = Vector2.zero;
+                    look = snap ? target : Quaternion.Slerp(look,target,1-Mathf.Exp(-dt*13));
+                }
                 view.fieldOfView = 76;
                 view.transform.SetPositionAndRotation(pos, look);
             }
@@ -464,19 +481,19 @@ namespace ProjectVolley
                 view.transform.position = eye;
                 view.transform.LookAt(pos + p.Forward * 1.25f + Vector3.up * 1.33f);
             }
+            else if (Trial.NetTest)
+            {
+                view.fieldOfView = 51;
+                view.transform.position = new Vector3(4.3f,2.05f,-2.55f);
+                view.transform.LookAt(new Vector3(0,1.6f,-.52f));
+            }
             else
             {
-                if (Trial.NetTest)
-                {
-                    view.fieldOfView = 51;
-                    view.transform.position = new Vector3(4.3f,2.05f,-2.55f);
-                    view.transform.LookAt(new Vector3(0,1.6f,-.52f));
-                    return;
-                }
                 view.transform.position = new Vector3(9.5f, 2.55f, Trial.IsServe ? -8.3f : -4.7f);
                 view.transform.LookAt(new Vector3(0, 1.65f, Trial.IsServe ? -7.05f : -2.75f));
                 view.fieldOfView = 46;
             }
+            Replay.CaptureView(Trial);
         }
 
         private static Texture2D MakePanels()

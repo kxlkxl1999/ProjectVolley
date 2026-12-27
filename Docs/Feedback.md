@@ -1,6 +1,6 @@
 # 给刚才这一球留反馈
 
-**0.8.0 · 按发行包隔离，按球记录，按轮复查**
+**0.9.0 · 按发行包隔离，按球记录，按轮复查**
 
 启动游戏会显示「技术清单」，训练中也能按 **M** 打开。左栏选技术分组，中栏选项目，右栏显示来球、操作和观察重点。左右键换组，上下键或滚轮选项目，PgUp / PgDn 翻页。按 Enter 或点「开始试打」「继续试打」进入已开放的项目。只想浏览时，按 M 或 Esc 返回训练。
 
@@ -66,7 +66,7 @@ python .\Tools\trajectory.py $record.JsonPath
 在反馈面板点「查看本地目录」，或将下方路径粘贴到 Windows 文件资源管理器地址栏。
 
 ```text
-%USERPROFILE%\AppData\LocalLow\ProjectVolley\ProjectVolley\Releases\v0.8.0\<构建编号>\Feedback
+%USERPROFILE%\AppData\LocalLow\ProjectVolley\ProjectVolley\Releases\v0.9.0\<构建编号>\Feedback
 ```
 
 每次保存都会新建一个 UTF-8 JSON 文件和同名 .jsonl.gz 轨迹文件，有语音时会多一份同名的 WAV 文件。旧版记录留在原目录。缺少轮次的记录归入历史，按轮筛选时不会混入第 1 轮。
@@ -83,7 +83,7 @@ python .\Tools\trajectory.py $record.JsonPath
 | `telemetry.mode`、`telemetry.number`、`telemetry.view`、`telemetry.feedbackPhase` | 模式、球次、视角和记录时所处的阶段 |
 | `telemetry.predictedTime`、`clickTime`、`contactTime`、`landingTime` | 同一快照中的预计时刻、按键时刻、触球时刻和球落地时刻 |
 
-复查 0.8.0 的二传时，先看 `telemetry.setTarget`、`action` 和 `bodyPart`。4 号位传球要看球下降至约 2.95 米时的位置，攻手未扣时的最终落点可能越过边线。后排 1、6 号位则用 `landingCenter.z` 的绝对值评估落地距网距离。
+复查 0.9.0 的二传时，先看 `telemetry.setTarget`、`action` 和 `bodyPart`。4 号位传球要看球下降至约 2.95 米时的位置，攻手未扣时的最终落点可能越过边线。后排 1、6 号位则用 `landingCenter.z` 的绝对值评估落地距网距离。
 
 快照中的距离用米、时间用秒。判断一传到位时，先看 `measuredAtSetter` 是否为真，再看 `setterCrossing`。它记录球下降到 2.20 米高度时的位置。还没到这个高度时，不能拿默认坐标判断球路。
 
@@ -113,6 +113,12 @@ $notes | ForEach-Object {
 ```
 
 `-Round` 和 `-All` 二选一，两者都省略时按当前轮筛选。首次运行尚无进度文件时，当前轮默认为 1。若要复查一份备份，可加 `-DataRoot 'D:\VolleyReview'`。传入的目录应包含 `TrainingRounds.json` 和 `Feedback` 子目录。使用 `-AsObject` 获取原始时间 `SavedUtc`、录音路径 `AudioPath`、记录路径 `JsonPath` 和完整的 `Telemetry` 快照。
+
+### 镜头和身体朝向
+
+0.9.0 起，轨迹的 `state.viewSample` 为真时，`viewPosition`、`viewRotation`、`viewFov` 分别给出训练镜头的世界坐标、旋转四元数、垂直视场角。每个物理步最多记第一次显示的镜头。若同一渲染帧推进了多个物理步，只有最后一步有实际镜头。缺样和旧版数据不能把零值当成镜头朝向。
+
+`yaw` 和 `pitch` 是操作朝向，`local[0].rotation` 是角色根节点的旋转。分析转头、跟球与解锁分别对比头部骨骼、画面镜头和操作朝向。回放下提交意见时，`replay.eye`、`replay.rotation` 仍只代表回看时的观察机位。
 
 ### 球网记录
 

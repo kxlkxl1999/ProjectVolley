@@ -21,7 +21,7 @@ namespace ProjectVolley
         // The hips travel with the motor. Reach, landing and the push off the
         // floor move the joints around that centre; no limb is pinned to the ball.
         internal void StretchForSave(SaveMotion motion, Vector3 direction, float weight,
-            float afterReach, float rise, int hand, float offset)
+            float afterReach, float rise, int hand, float offset, float playing)
         {
             if (weight <= 0) return;
             bool roll = motion == SaveMotion.Roll, airborne = motion == SaveMotion.Dive;
@@ -43,7 +43,9 @@ namespace ProjectVolley
                 float turn = SaveBlend(afterReach, .065f, .75f);
                 float curl = tuck * (1 - SaveBlend(afterReach, .38f, .655f));
                 float bank = 77f + 13f * land + 13f*curl;
-                var diagonal = Quaternion.AngleAxis(-hand * 90 * across, Vector3.up);
+                // Keep travelling out to the side as the back comes under.
+                // Don't face backwards in the middle of the roll.
+                var diagonal = Quaternion.AngleAxis(-hand * (90 * across - 27 * curl), Vector3.up);
                 torso = diagonal * Quaternion.AngleAxis(-hand * bank, Vector3.forward) *
                         Quaternion.AngleAxis(-hand * 270 * turn, Vector3.up);
                 belt = diagonal * Quaternion.AngleAxis(-hand * (51 + 39 * tuck + 16*curl), Vector3.forward) *
@@ -55,6 +57,10 @@ namespace ProjectVolley
                 pelvis = Mathf.Max(pelvis, .098f - lowShoulder);
                 brace = unfold;
             }
+            // Without the separate dig the arms prepare to brace the fall.
+            // Leave a clear gap between the palms instead of joining them.
+            float openReach = (1-playing)*(1-brace);
+            if (!roll) brace = Mathf.Max(brace,1-playing);
 
             var basePoint = new Vector3(0, Mathf.Lerp(pelvis, .44f, rise), -.09f * rise);
             torso = Quaternion.Slerp(torso, heading * Quaternion.Euler(59, 0, 0), rise);
@@ -66,7 +72,8 @@ namespace ProjectVolley
             // Rotate around the collar, including when the back faces the floor.
             // A world-up offset would detach the neck during a shoulder roll.
             var collar = trunk.localPosition + trunk.localRotation * Vector3.up * .545f;
-            var look = roll ? torso * Quaternion.Euler(36*tuck, -hand*11*tuck, hand*(17+6*tuck)) :
+            float shoulderLoad = roll ? tuck*(1-SaveBlend(afterReach,.43f,.66f)) : 0;
+            var look = roll ? torso * Quaternion.Euler(35*tuck, -hand*13*tuck, -hand*(9+21*shoulderLoad)) :
                 heading * Quaternion.Euler(24f - 9f * rise, 0, 0);
             look = Quaternion.Slerp(look, heading * Quaternion.Euler(22, 0, 0),
                 roll ? SaveBlend(afterReach, .57f, .80f) : 0);
@@ -82,9 +89,11 @@ namespace ProjectVolley
                 bool reaching = hand == 0 || hand == side;
                 bool joined = hand == 0;
                 var restPole = limb.fore.localPosition - .5f * (limb.upper.localPosition + limb.hand.localPosition);
-                var shoulder = MoveShoulder(limb, side, (reaching ? .036f : .008f)*weight,
-                    (.022f+.024f*brace)*weight, .013f*weight);
-                var support = heading * new Vector3(side * .275f, .049f, .465f - .12f * rise);
+                float rollLoad = reaching ? 0 : shoulderLoad;
+                var shoulder = MoveShoulder(limb, side, ((reaching ? .036f : .008f)-.034f*rollLoad)*weight,
+                    (.022f+.024f*brace+.042f*rollLoad)*weight, (.013f+.028f*rollLoad)*weight);
+                var support = heading * new Vector3(side * .275f, .049f + .064f*openReach,
+                    .465f + .32f*openReach - .12f*rise);
                 var wrist = support;
                 var handRotation = heading;
                 var shape = HandShape.Floor;
@@ -210,6 +219,9 @@ namespace ProjectVolley
     internal sealed partial class TrainingTrial
     {
         private SaveMotion save;
+        private bool saveArmed;
+        private float digExtension;
+        private float leanIn;
         private int saveHand;
         private float saveAge, reachAt, slideAt, saveEnd, saveOffset, saveDrag, readyDrop;
         private float SaveCrouch => Mathf.Max(Player.Crouch, readyDrop);
@@ -229,7 +241,9 @@ namespace ProjectVolley
                 Player.Velocity = Vector3.zero;
             }
             save = SaveMotion.None;
-            saveAge = readyDrop = 0;
+            saveArmed = false;
+            digExtension = 0;
+            saveAge = readyDrop = leanIn = 0;
         }
 
         // Only this setup method knows the selected drill. The low feeds have
@@ -265,12 +279,15 @@ namespace ProjectVolley
         internal string DiveHint()
         {
             if (Diving)
+            {
+                if (!saveArmed && Tracking) return "向前腾身  ·  现在点左键救球";
                 return saveAge < slideAt ? Report.action : saveAge < saveEnd - .59f ?
                     (save == SaveMotion.Roll ? "侧滚缓冲" : "着地缓冲") : "撑地起身";
+            }
             if (Report.contacted || Ball.Landed) return "";
             float side = Report.feedVelocity.x;
             string key = side < -1 ? "A" : side > 1 ? "D" : "W";
-            string command = "Shift + " + key + (Drill == Drill.Dive ? " + 空格 + 左键" : " + 左键");
+            string command = "Shift + " + key + (Drill == Drill.Dive ? " → 空格起扑 → 左键" : " + 左键");
             if (Remaining < .39f) return "先看落点，下一球试着早点启动";
             return Remaining < .62f ? "现在扑救   " + command : "等球下降   " + command;
         }
@@ -282,10 +299,14 @@ namespace ProjectVolley
             float drop = Tracking && !Diving && Player.Grounded
                 ? .52f * Ease(-Ball.Velocity.y, .2f, 5.25f)
                 * Ease((stance - Player.Feet).magnitude, .22f, 1.28f) : 0;
-            readyDrop = Mathf.MoveTowards(readyDrop, drop, Dt*2.6f);
             if (!Diving)
             {
-                if (!Tracking || !Player.Grounded || !input.Pass || !input.Sprint ||
+                bool forward = input.Sprint && input.Move.y > 0 && Mathf.Abs(input.Move.x)<.73f;
+                leanIn = Mathf.MoveTowards(leanIn, forward && drop>0 ?
+                    Ease(Remaining,.58f,.22f)*Mathf.Clamp01(drop*3.4f) : 0, Dt*4.2f);
+                readyDrop = Mathf.MoveTowards(readyDrop, Mathf.Max(drop,.74f*leanIn), Dt*3f);
+                bool leap = input.JumpDown && forward;
+                if (!Tracking || !Player.Grounded || !(input.Pass || leap) || !input.Sprint ||
                     input.Move.sqrMagnitude < .1f) return;
                 var v = Ball.Velocity;
                 var p = Ball.Position - Player.Feet;
@@ -302,9 +323,11 @@ namespace ProjectVolley
                 float approach = Mathf.Max(0, Vector3.Dot(Player.Velocity, direction));
                 float reach = 1.10f + Mathf.Min(.525f, left) * 3.27f + approach * .075f;
                 bool side = Mathf.Abs(lateral) > .73f;
-                // Space modifies a forward sprawl; a held key or a press on the
-                // same tick is valid. Consume the charge so key-up won't jump.
+                // A low, reachable forward chase takes off horizontally on Space.
+                // The player's separate dig command can arrive during flight.
                 bool airborne = input.Move.y > 0 && (input.JumpDown || Player.Charging);
+                saveArmed = input.Pass;
+                digExtension = saveArmed ? 1 : 0;
                 save = side ? SaveMotion.Roll : distance > reach ? SaveMotion.FlatHand :
                     airborne ? SaveMotion.Dive : SaveMotion.Lunge;
                 Player.CancelCharge();
@@ -354,6 +377,10 @@ namespace ProjectVolley
                 saveDrag = 8.10f;
             }
 
+            if (input.Pass && Tracking) saveArmed = true;
+            if (saveArmed) digExtension = Mathf.MoveTowards(digExtension,1,Dt*(Easy ? 12f : 10f));
+            readyDrop = Mathf.MoveTowards(readyDrop, 0, Dt*2.6f);
+            leanIn = Mathf.MoveTowards(leanIn,0,Dt*3.2f);
             input = default;
             saveAge += Dt;
             if (saveAge >= saveEnd) { ResetDive(); return; }
@@ -361,10 +388,18 @@ namespace ProjectVolley
             if (saveAge > slideAt)
             {
                 if (saveAge - Dt <= slideAt) Player.LandedSpeed = 2.1f;
-                driveVelocity = Vector3.MoveTowards(driveVelocity, Vector3.zero, saveDrag * Dt);
+                if (save == SaveMotion.Roll)
+                {
+                    // Transfer the remaining push through the opposite shoulder
+                    // in the original direction, fading before the feet plant.
+                    float carry = Ease(saveAge-reachAt,.76f,.19f);
+                    var roll = (saveDir*.91f + Player.Forward*.29f)*carry;
+                    driveVelocity = Vector3.MoveTowards(driveVelocity,roll,Mathf.Max(4,saveDrag)*Dt);
+                }
+                else driveVelocity = Vector3.MoveTowards(driveVelocity, Vector3.zero, saveDrag * Dt);
             }
             var velocity = Vector3.Lerp(launchVelocity, driveVelocity, Ease(saveAge - .5f * Dt, 0, PushTime));
-            Player.Grounded = save != SaveMotion.Dive || saveAge < reachAt - .115f || saveAge > slideAt;
+            Player.Grounded = save != SaveMotion.Dive || saveAge < Mathf.Max(PushTime,reachAt-.21f) || saveAge > slideAt;
             Player.Crouch = Mathf.Min(Ease(saveAge, 0, .14f), 1 - Ease(saveAge, saveEnd - .32f, saveEnd));
             // Reserve space for the outstretched arm, not just the root point.
             // Apply extra braking only after the reach so the feed and contact
@@ -381,14 +416,15 @@ namespace ProjectVolley
             Player.Feet = candidate;
         }
 
-        private float Extension => Ease(saveAge, .015f, reachAt * .935f) *
+        private float Extension => Ease(saveAge, 0, reachAt * .935f) *
             (1 - Ease(saveAge, saveEnd - .36f, saveEnd));
 
         private void DivePose()
         {
             if (Diving)
                 Body.StretchForSave(save, saveDir, Extension, saveAge - reachAt,
-                    Ease(saveAge, saveEnd - .59f, saveEnd - .25f), saveHand, saveOffset);
+                    Ease(saveAge, saveEnd - .59f, saveEnd - .25f), saveHand, saveOffset,
+                    Mathf.SmoothStep(0,1,digExtension));
             previousL = tipL;
             previousR = tipR;
             Body.SaveFingers(Diving && save != SaveMotion.FlatHand ? saveHand : 0, out tipL, out tipR);
@@ -411,6 +447,7 @@ namespace ProjectVolley
         private void DiveContact(Vector3 start, ArmPose now)
         {
             if (!Diving) { Contact(start, now); return; }
+            if (!saveArmed) return;
             // Sweep the actual articulated arms and fingertips. The other hand
             // braces on the floor during a one-handed save, never a phantom bridge.
             for (int i = 1; i <= 5; i++)
@@ -522,6 +559,21 @@ namespace ProjectVolley
             }
             foreach (bool easy in new[] { true, false })
             {
+                // Same key order as the recorded sprint. Space up must not turn
+                // the dive into a standing jump. Leaping alone cannot play it.
+                foreach (int click in new[] { 109, -1, 131 })
+                {
+                    t.Begin(Drill.Dive,easy,0);
+                    bool inAir=false;
+                    for (int i=0;i<170;i++)
+                    {
+                        t.Tick(new MotionInput { Sprint=i>=27, Move=i>=28 ? Vector2.up : Vector2.zero,
+                            JumpDown=i==89, JumpUp=i==102, Pass=i==click });
+                        if (i==109) inAir=t.save==SaveMotion.Dive && !t.Player.Grounded;
+                    }
+                    if (!inAir || t.Player.Jumps>0 || t.Report.passed!=(click==109))
+                        throw new InvalidOperationException($"Dive sequence {easy} {click}: {t.Report.action}, airborne={inAir}, hit={t.Report.passed}, gap={t.Report.closestArmGap}");
+                }
                 Play(Drill.Lunge, easy, Vector2.up, 65, SaveMotion.Lunge, true);
                 Play(Drill.Dive, easy, Vector2.up, 65, SaveMotion.Lunge, true);
                 Play(Drill.Dive, easy, Vector2.up, 65, SaveMotion.Dive, true, space:65);

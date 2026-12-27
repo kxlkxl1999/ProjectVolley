@@ -29,6 +29,7 @@ namespace ProjectVolley
                     Drill == Drill.Line ? 0 : Drill == Drill.BackAttack ? -4 : 13;
             }
             r.initialYaw = Player.Yaw;
+            bodyYaw = Player.Yaw;
             if (IsServe) { HoldServiceBall(); UpdateView(); return; }
             Ball.Launch(r.feedOrigin,r.feedVelocity,Vector3.zero,air);
             var preview = new VolleyBall();

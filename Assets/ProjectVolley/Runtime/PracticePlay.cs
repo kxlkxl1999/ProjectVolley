@@ -79,7 +79,7 @@ namespace ProjectVolley
             bool passive = Drill == Drill.Head || Drill == Drill.Chest;
             float age = Report.contacted ? Clock - Report.contactTime : -Remaining;
             float w = p.Receive;
-            if (!Report.contacted)
+            if (!Report.contacted && (Remaining > -.065f || Clock<0))
             {
                 passType = "双臂垫球";
                 var intercept = Intercept(.48f);
@@ -97,6 +97,15 @@ namespace ProjectVolley
             }
             bool overhead = passType == "双手上手";
             bool platform = passType == "双臂垫球";
+            // Move to a partial preparation before the press. This is separate
+            // from Player.Active, so hands can settle again without playing it.
+            if (!passive && Clock>=0 && !NetTest)
+            {
+                float near = Ease(Mathf.Abs(handSide),1.24f,.72f);
+                float prep = Ease(age,-.49f,-.085f) * Ease(age,.235f,.015f)
+                    * near * (overhead ? .74f : platform ? .24f : .39f);
+                w = prep + (1-prep)*w;
+            }
             float load = Mathf.SmoothStep(0, 1, (age + .47f) / .39f) *
                          Mathf.SmoothStep(1, 0, (age + .04f) / .27f);
             float extend = Mathf.SmoothStep(0, 1, age / .16f);
@@ -110,13 +119,18 @@ namespace ProjectVolley
             {
                 float pace = Mathf.Abs(Vector3.Dot(Report.incoming,p.Forward));
                 float amount = Easy ? 1 : Mathf.Clamp01(-Report.mouseAdjustment.y*1.25f);
-                cushion = Mathf.InverseLerp(10,15,pace) * amount *
+                float absorb = Mathf.InverseLerp(10,15,pace) * amount;
+                // Hold the low platform briefly on a hard dig. Sending it
+                // upward at the same time would cancel the give at the wrist.
+                height -= .16f * extend * absorb;
+                cushion = absorb *
                     Mathf.SmoothStep(0,1,age/.07f) * Mathf.SmoothStep(1,0,(age-.07f)/.155f);
             }
-            Body.Pose(p.Feet, p.Yaw, p.Velocity, p.Grounded, p.Crouch + passBend,
+            float lean = platform || overhead ? 0 : Mathf.Sign(handSide)*w;
+            Body.Pose(p.Feet, bodyYaw, p.Velocity, p.Grounded, p.Crouch + passBend,
                 platform ? w : 0, p.Stride, CameraIndex == 0, step * load,
                 height, Mathf.Clamp(handSide, -.25f, .25f), impact: platform ? ContactPulse() : 0,
-                cushion: cushion);
+                cushion: cushion, sideReach: lean);
             if (w < .01f || Clock < 0 || platform) return;
             float shoulder = 1.365f - .32f * (p.Crouch + passBend);
             if (overhead)
@@ -132,8 +146,8 @@ namespace ProjectVolley
             {
                 bool left = passType == "左手";
                 Body.RaiseArms(left ? w : 0, left ? 0 : w, .39f,
-                    Mathf.Clamp(handSide - Mathf.Sign(handSide)*.2f, -.58f, .58f),
-                    Mathf.Clamp(handHeight - shoulder - .095f, -.47f, .44f) + .1f * extend, HandShape.Dig);
+                    Mathf.Clamp(handSide - Mathf.Sign(handSide)*.2f - .18f*lean, -.58f, .58f),
+                    Mathf.Clamp(handHeight - shoulder - .095f + .08f*w, -.47f, .44f) + .1f * extend, HandShape.Dig);
             }
         }
 

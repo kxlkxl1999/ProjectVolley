@@ -17,6 +17,12 @@ namespace ProjectVolley
             public Vector3 ball, velocity, center;
             public Vector3 leftElbow, leftHand, rightElbow, rightHand;
             public Quaternion rotation;
+            // The rendered direction can differ from motor yaw and pitch.
+            // A tick skipped by the renderer has no camera sample.
+            public bool viewSample;
+            public Vector3 viewPosition;
+            public Quaternion viewRotation;
+            public float viewFov;
             public float yaw, pitch, clock, crouch, receive, stride, hold, rise;
             public Vector3 feet, movement, spin;
             public MotionInput input, motor;
@@ -112,6 +118,16 @@ namespace ProjectVolley
             foreach (var node in nodes) pose[cursor++].Capture(node);
             if (touch || floor || Finished || (Count == 2 && Available))
                 UpdateSummary(t,camera,slow);
+        }
+
+        internal void CaptureView(TrainingTrial trial, Camera camera)
+        {
+            if (Count == 0 || Source != trial.Report) return;
+            ref Frame f = ref frames[(start+Count-1)%Capacity];
+            if (f.viewSample || f.clock != trial.Clock || f.camera != trial.CameraIndex) return;
+            camera.transform.GetPositionAndRotation(out f.viewPosition,out f.viewRotation);
+            f.viewFov = camera.fieldOfView;
+            f.viewSample = true;
         }
 
         internal Frame Display(float tick, Transform[] nodes, Transform ball)

@@ -118,30 +118,54 @@ namespace ProjectVolley
 
         // Feed the archived raw controls into today's drill, not the old poses
         // or contact decisions. Changes to tosses and key bindings can change hits.
-        private static bool AuditInput(TrainingTrial trial, ReplayTake saved)
+        private static bool AuditInput(FeedPreview lab, ReplayTake saved)
         {
+            var trial = lab.Trial;
             var source = saved.Report;
             int index = System.Array.FindIndex(SkillCatalog.All,s => s.Id == source.drill && s.Playable);
             if (index < 0) return false;
+            int camera = trial.CameraIndex;
+            trial.CameraIndex = 0;
             trial.Begin(SkillCatalog.All[index].Task,source.mode=="Easy",
                 Mathf.Max(0,TrainingTrial.Dt-saved.At(0).clock));
+            lab.Present(0,true);
             var root = trial.Body.Root;
             var lu = root.Find("Left upper arm");
             var ru = root.Find("Right upper arm");
             var lf = root.Find("Left forearm");
             var rf = root.Find("Right forearm");
             float upper=0, fore=0;
+            float after=0, turn=0, maxSpeed=0, gap=0, elbow=0;
+            Vector3 hand=Vector3.zero;
+            var shorts = root.Find("Shorts");
+            var shirt = root.Find("Raglan jersey");
+            bool valid=true;
             for (int i=0; i<saved.Count; i++)
             {
                 var tick = saved.At(i);
+                var previous = lab.view.transform.rotation;
                 trial.Tick(tick.input);
+                lab.Present(TrainingTrial.Dt);
+                if (trial.Report.passed && trial.LockView)
+                {
+                    after += TrainingTrial.Dt;
+                    turn = Mathf.Max(turn,Quaternion.Angle(previous,lab.view.transform.rotation));
+                }
+                trial.Body.ArmPoints(out var arm,out var wrist,out _,out _);
+                if (!trial.Report.contacted && i>0 && trial.Remaining<.56f)
+                    maxSpeed=Mathf.Max(maxSpeed,(hand-wrist).magnitude/TrainingTrial.Dt);
+                hand=wrist;
+                if (trial.Report.passed && Mathf.Abs(trial.Report.contactTime-trial.Clock)<.001f)
+                    elbow=Vector3.Dot(arm-lu.position,trial.Player.Forward);
+                if (trial.Drill == Drill.Brake) gap=Mathf.Max(gap,Vector3.Distance(shorts.position,shirt.position));
                 upper = Mathf.Max(upper,Mathf.Max(lu.localScale.y,ru.localScale.y));
                 fore = Mathf.Max(fore,Mathf.Max(lf.localScale.y,rf.localScale.y));
-                if (!(trial.Ball.Position.sqrMagnitude < 1e6f && trial.Player.Feet.sqrMagnitude < 1e6f)) return false;
+                if (!(trial.Ball.Position.sqrMagnitude < 1e6f && trial.Player.Feet.sqrMagnitude < 1e6f)) { valid=false; break; }
             }
+            trial.CameraIndex=camera;
             var r = trial.Report;
-            Debug.Log($"Input audit {source.drill} #{source.number}: {saved.Count} ticks, hit {source.contacted}->{r.contacted}, upper={upper:F3} fore={fore:F3}, {r.action}");
-            return trial.Drill != Drill.Short || upper < .35f && fore < .34f;
+            Debug.Log($"Input audit {source.drill} #{source.number}: {saved.Count} ticks, hit {source.contacted}->{r.contacted}, upper={upper:F3} fore={fore:F3}, {r.action} {r.result}, at={r.contactTime:F3} z={r.contactPoint.z:F3} vz={r.incoming.z:F3}, jumps={r.jumps} follow={after:F3} turn={turn:F2} hand={maxSpeed:F2} elbow={elbow:F2} gap={gap:F4}");
+            return valid && gap<.001f && turn<6f && (trial.Drill != Drill.Short || upper < .35f && fore < .34f);
         }
 
         private static IEnumerator ReplayCheck(FeedPreview lab, Keyboard keys)
@@ -300,7 +324,15 @@ namespace ProjectVolley
             {
                 var saved = replay.Read(note.path,note.trialId);
                 bool press = false;
-                for (int i=0; i<saved.Count; i++) press |= saved.At(i).input.Pass;
+                bool cameraRecorded=false;
+                for (int i=0; i<saved.Count; i++)
+                {
+                    var f=saved.At(i);
+                    press |= f.input.Pass;
+                    cameraRecorded |= f.viewSample && f.camera==0 && f.viewFov==76 &&
+                        f.viewPosition.y>0 && Mathf.Abs(Quaternion.Dot(f.viewRotation,f.viewRotation)-1)<.001f;
+                }
+                Check(cameraRecorded,"saved live camera sample");
                 Check(press && saved.Contact == saved.Bookmark && saved.Landing > saved.Contact &&
                     saved.At(saved.Contact).ball == touch, "saved input and event timestamps");
                 InputSystem.QueueStateEvent(keys,new KeyboardState());
@@ -375,7 +407,7 @@ namespace ProjectVolley
                     var source = item.telemetry;
                     if (item.Playable)
                     {
-                        Check(AuditInput(lab.Trial,replay.Read(item.path,item.trialId)), "input audit "+source.number);
+                        Check(AuditInput(lab,replay.Read(item.path,item.trialId)), "input audit "+source.number);
                         reviewed++;
                     }
                     if (!lab.Retry(source) || lab.Trial.IsServe) continue;

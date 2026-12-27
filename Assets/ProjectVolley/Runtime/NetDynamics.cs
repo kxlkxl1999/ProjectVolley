@@ -40,24 +40,28 @@ namespace ProjectVolley
                     start = at, speed = speed, normal = normal,
                     point = new Vector2(contact.x,contact.y),
                     duration = Mathf.Min(period,span/Mathf.Max(.1f,slide)),
-                    damping = -Mathf.Log(Mathf.Lerp(.18f,.46f,tension))
+                    damping = -Mathf.Log(Mathf.Lerp(.038f,.29f,tension))
                 };
             }
 
             // First half-cycle of a damped spring. d'(0) = incident speed,
             // d'(duration) = -speed * exp(-damping). Units are metres and s.
+            // More energy is lost on unloading than during the initial pocket.
+            // Use the same envelope for displacement and its exact derivative.
+            private float Envelope(float u) => speed * Mathf.Exp(-damping*u*(.4f+.6f*u));
+
             internal float Depth(float age)
             {
                 float u = age/duration;
                 if (u <= 0 || u >= 1) return 0;
-                return speed * duration/Mathf.PI * Mathf.Exp(-damping*u) * Mathf.Sin(Mathf.PI*u);
+                return duration/Mathf.PI * Envelope(u) * Mathf.Sin(Mathf.PI*u);
             }
 
             internal float Rate(float age)
             {
                 float u = Mathf.Clamp01(age/duration);
-                return speed * Mathf.Exp(-damping*u) *
-                    (Mathf.Cos(Mathf.PI*u) - damping/Mathf.PI * Mathf.Sin(Mathf.PI*u));
+                return Envelope(u) *
+                    (Mathf.Cos(Mathf.PI*u) - damping*(.4f+1.2f*u)/Mathf.PI * Mathf.Sin(Mathf.PI*u));
             }
 
             internal Vector3 Offset(float x, float y, float time)
@@ -76,7 +80,9 @@ namespace ProjectVolley
                 {
                     // After separating, the lighter mesh vibrates freely.
                     float t = local-duration;
-                    float amplitude = Mathf.Min(.094f,speed*Mathf.Exp(-damping)*.017f);
+                    // Keep the initial recoil below the separation speed so
+                    // vibration cannot strike a departing ball a second time.
+                    float amplitude = Mathf.Min(.094f,Envelope(1f)*.045f);
                     depth = -amplitude*Mathf.Sin(21*t)*Mathf.Exp(-5.8f*t);
                 }
                 float anchor = Mathf.Clamp01((4.8f-Mathf.Abs(x))/

@@ -75,6 +75,7 @@ namespace ProjectVolley
         public bool DidPass, DidBounce, DidNet, DidDeflect;
         private Vector3 stance;
         private Vector2 adjustment;
+        private float bodyYaw, lastLookLock;
         private int count;
         private readonly AthleteProfile profile;
         private ArmPose last;
@@ -131,6 +132,8 @@ namespace ProjectVolley
             Report.recordedLaunch = true;
             Report.feedDrag = Ball.Air;
             Report.initialYaw = Player.Yaw;
+            bodyYaw = Player.Yaw;
+            lastLookLock = Clock-1;
             Report.trialStart = Player.Feet;
             last = UpdateBody();
         }
@@ -199,15 +202,19 @@ namespace ProjectVolley
             var p = Player;
             if (IsNet || IsDive || IsServe)
             {
-                Body.Pose(p.Feet, p.Yaw, p.Velocity, p.Grounded, IsDive ? SaveCrouch : p.Crouch, p.Receive,
+                // DivePose owns the airborne phase of a horizontal save.
+                // Do not blend a vertical jump into its takeoff for one frame.
+                Body.Pose(p.Feet, bodyYaw, p.Velocity, p.Grounded || Diving, IsDive ? SaveCrouch : p.Crouch, p.Receive,
                     p.Stride, CameraIndex == 0, extendedKnee: IsAttack ? 158f :
-                        Drill == Drill.Block || Drill == Drill.MoveBlock ? 170f : 0);
+                        Drill == Drill.Block || Drill == Drill.MoveBlock ? 170f : 0, loadForward: leanIn);
                 if (IsNet) NetPose();
                 else if (IsDive) DivePose();
                 else ServePose();
             }
             else PassPose();
             Body.LookAtBall(Ball.Position, Diving);
+            if (!LockView && !Diving)
+                Body.LookAround(Mathf.DeltaAngle(bodyYaw,p.Yaw),p.Pitch,Ease(Clock-lastLookLock,0,.22f));
             ArmPose a;
             Body.ArmPoints(out a.l0, out a.l1, out a.r0, out a.r1);
             return a;
@@ -238,6 +245,13 @@ namespace ProjectVolley
             if (!Diving) Player.Tick(Dt, input, Clock, Easy && !IsNet && !IsDive && !IsServe,
                 LockView, stance, Remaining, IsAttack || ServeJump, Drill == Drill.Block || Drill == Drill.MoveBlock);
             if (WaitingServe || (IsServe && Clock < 0)) HoldServiceBall();
+            // Small free-look turns start at the neck. Align shoulders when
+            // the feet move or a play begins. Keep the control axes unchanged.
+            float turn = Mathf.DeltaAngle(bodyYaw,Player.Yaw);
+            bool align = LockView || Diving || Player.Speed > .25f || Player.Charging || Player.Active;
+            if (LockView || Diving) lastLookLock = Clock;
+            float swivel = align ? 0 : Mathf.Clamp(turn,-24,24);
+            bodyYaw = Mathf.MoveTowardsAngle(bodyYaw,Player.Yaw-swivel,Dt*(align ? 350 : 165));
             if (Player.Jumps > jumps)
             {
                 r.jumps++;
@@ -296,11 +310,13 @@ namespace ProjectVolley
                     else if (IsServe) r.result = r.landingCenter.z <= 0 ? "未过网" :
                         (Mathf.Abs(r.landingCenter.x) > 4.5f || r.landingCenter.z > 9) ? "发球出界" : "发球界内";
                     else if (r.passed && !IsNet && !IsServe && !IsDive) r.result = Ball.FirstLanding.z > 0 ? "一传过网" :
-                        Ball.NetHits > 0 ? "触网" : "垫球完成";
+                        Ball.NetHits > hitsAtReceive ? "触网" : "垫球完成";
                 }
             }
             last = now;
         }
+
+        private int hitsAtReceive;
 
         // Sub-sample relative motion: an arm may travel as far as the ball during a swing.
         private void Contact(Vector3 start, ArmPose now)
@@ -327,6 +343,7 @@ namespace ProjectVolley
                     if (Player.Active)
                     {
                         r.action = passType;
+                        hitsAtReceive = Ball.NetHits;
                         Record(p, incoming, passType == "双臂垫球" ? "前臂" : passType);
                         Receive(p, now);
                     }

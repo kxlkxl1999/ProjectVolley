@@ -14,6 +14,7 @@ namespace ProjectVolley
             {
                 var trial = new TrainingTrial(profile, new AthleteView(root.transform, shader));
                 VerifyArticulation(trial.Body);
+                VerifyPreparation(trial);
                 CheckMovement(trial, profile);
                 var idle = Feed(trial, Drill.Front, false, false);
                 Require(!idle.passed && idle.presses == 0 && idle.landed, "passive contact", idle);
@@ -70,6 +71,30 @@ namespace ProjectVolley
                     foreach (var material in renderer.sharedMaterials) generated.Add(material);
                 UnityEngine.Object.DestroyImmediate(root);
                 foreach (var obj in generated) if (obj) UnityEngine.Object.DestroyImmediate(obj);
+            }
+        }
+
+        private static void VerifyPreparation(TrainingTrial t)
+        {
+            t.Begin(Drill.Front,true,1.5f);
+            var root = t.Body.Root;
+            t.Tick(new MotionInput { Mouse = Vector2.right*160 });
+            if (Vector3.Angle(root.forward,Vector3.forward)>.1f ||
+                Vector3.Angle(root.Find("Head").forward,Vector3.forward)<14f)
+                throw new InvalidOperationException("Small look should lead with the head");
+            t.Tick(new MotionInput { Mouse = Vector2.right*280 });
+            float yaw = Vector3.Angle(root.forward,Vector3.forward);
+            if (yaw<.1f || yaw>2f) throw new InvalidOperationException("Large look should ease the body around");
+
+            t.Begin(Drill.High,true,0);
+            float height=0;
+            for (int i=0; i<220; ++i)
+            {
+                t.Tick(default);
+                t.Body.ArmPoints(out _,out var hand,out _,out _);
+                if (t.Remaining>0) height=Mathf.Max(height,hand.y);
+                if (i==219 && (t.Report.passed || height<1.46f || hand.y>1.28f))
+                    throw new InvalidOperationException($"Unplayed high feed: peak={height}, rest={hand.y}");
             }
         }
 

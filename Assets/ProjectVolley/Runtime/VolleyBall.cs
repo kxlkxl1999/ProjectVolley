@@ -18,7 +18,8 @@ namespace ProjectVolley
         private bool floating;
         private double releaseTime;
         private Vector3 driftAxis;
-        private float phaseX, phaseY;
+        private const float WakeInterval = .2f;
+        private Vector2[] wakeKnots;
         public Vector3 Position { get; private set; }
         public Vector3 Velocity { get; private set; }
         public Vector3 Spin { get; private set; }
@@ -58,8 +59,16 @@ namespace ProjectVolley
             driftAxis = Vector3.Cross(Vector3.up,velocity).normalized;
             Strike(point,velocity,driftAxis*.35f);
             var rng = new System.Random(seed);
-            phaseX = (float)rng.NextDouble()*2*Mathf.PI;
-            phaseY = (float)rng.NextDouble()*2*Mathf.PI;
+            if (wakeKnots == null) wakeKnots = new Vector2[14];
+            Vector2 previous = Vector2.zero;
+            for (int i=0; i<wakeKnots.Length; ++i)
+            {
+                // Alternating pressure changes, not a repeating sine. A first
+                // difference limits cumulative side velocity during a long flight.
+                var next = new Vector2((float)rng.NextDouble()*2-1,(float)rng.NextDouble()*2-1);
+                wakeKnots[i] = next-previous;
+                previous = next;
+            }
             releaseTime = elapsed;
             floating = true;
         }
@@ -68,9 +77,11 @@ namespace ProjectVolley
         {
             float t = (float)(elapsed-releaseTime);
             float strength = Mathf.SmoothStep(0,1,t/.12f)*Mathf.InverseLerp(4,12,Velocity.magnitude);
-            float lateral = 1.85f*Mathf.Sin(10*t+phaseX) + 1.05f*Mathf.Sin(17*t+phaseY);
-            float vertical = .72f*Mathf.Sin(11.5f*t+phaseY)+.37f*Mathf.Sin(19*t+phaseX);
-            return (driftAxis*lateral + Vector3.up*vertical)*strength;
+            float phase = t/WakeInterval;
+            int i = Mathf.FloorToInt(phase);
+            var force = Vector2.Lerp(wakeKnots[i%wakeKnots.Length],wakeKnots[(i+1)%wakeKnots.Length],
+                Mathf.SmoothStep(0,1,phase-i));
+            return (driftAxis*(force.x*2.85f) + Vector3.up*(force.y*3.35f))*strength;
         }
 
         // For v' = acceleration - drag * v, displacement is b * v0 + c * acceleration.
@@ -336,6 +347,14 @@ namespace ProjectVolley
             var floater = Fly(0,24);
             Check(floater == Fly(0,24) && Mathf.Abs(floater.x) < .25f &&
                 Vector3.Distance(floater,Fly(0,938))>.01f, "repeatable low spin wake");
+            float sideways = 0, vertical = 0;
+            for (int seed=0; seed<16; ++seed)
+            {
+                var offset = Fly(0,seed)-flat;
+                sideways = Mathf.Max(sideways,Mathf.Abs(offset.x));
+                vertical = Mathf.Max(vertical,Mathf.Abs(offset.y));
+            }
+            Check(sideways>.025f && vertical>.025f && sideways<.32f && vertical<.36f, "two-axis float wake");
             Vector3 target = new Vector3(0, Radius, -2.5f);
             foreach (bool drag in new[] { false, true })
             {
@@ -382,6 +401,9 @@ namespace ProjectVolley
                 return peak;
             }
             float mesh = Compression(0,1.9f,20);
+            Check(ball.Velocity.z > -1f && ball.Position.z > -.26f,$"hard mesh fall {ball.Position} {ball.Velocity}");
+            Compression(0,2.4f,7);
+            Check(ball.Velocity.z < -1.8f && ball.Velocity.z > -2.2f,$"tape return {ball.Velocity}");
             Check(mesh>.18f && mesh<.40f && mesh>Compression(0,1.9f,5) &&
                 mesh>Compression(0,2.4f,20) && mesh>Compression(4.64f,1.9f,20),
                 "tension and speed change compression");

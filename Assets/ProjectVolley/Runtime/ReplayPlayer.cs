@@ -83,6 +83,11 @@ namespace ProjectVolley
             recording.Capture(trial,original,originalBall.rotation,view,slow,input);
         }
 
+        internal void CaptureView(TrainingTrial trial)
+        {
+            if (!Active) recording.CaptureView(trial,camera);
+        }
+
         internal bool Open(TrainingTrial current, string view, bool slow)
         {
             if (Active || !Available) return false;

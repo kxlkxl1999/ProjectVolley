@@ -57,7 +57,7 @@ namespace ProjectVolley
         public void Pose(Vector3 feet, float yawDegrees, Vector3 velocity, bool grounded,
             float crouch, float receive, float stridePhase, bool firstPerson,
             float lateralPlant = 0, float platformHeight = -1, float platformSide = 0, float extendedKnee = 0,
-            float impact = 0, float cushion = 0)
+            float impact = 0, float cushion = 0, float sideReach = 0, float loadForward = 0)
         {
             root.SetPositionAndRotation(feet, Quaternion.Euler(0, yawDegrees, 0));
             palmOffset[0] = palmOffset[1] = Vector3.zero;
@@ -69,11 +69,13 @@ namespace ProjectVolley
             float sway = grounded ? run * Mathf.Sin(stridePhase) : 0;
             float fall = grounded ? 0 : Mathf.Clamp01(.45f - velocity.y * .11f);
             float drop = .32f*c;
+            float jog = grounded ? Mathf.SmoothStep(0,1,run*1.3f)*(1-r)*(1-c)*(1-loadForward) : 0;
             Vector3 centre = new Vector3(.024f*sway, .896f-drop-.035f*Mathf.Abs(sway), -.036f-.166f*c);
+            centre += new Vector3(.053f*sideReach,.038f*jog,.158f*loadForward);
             hips.localPosition = trunk.localPosition = centre;
-            trunk.localPosition += Vector3.back * (.034f*cushion);
             hips.localRotation = Quaternion.Euler(0, -sway*10,0);
-            trunk.localRotation = Quaternion.Euler(11+17*c+run*7+r*6, sway*11*(1-r), -sway*3);
+            trunk.localRotation = Quaternion.Euler(11+17*c+run*7+r*6-6*jog+19*loadForward,
+                sway*11*(1-r)+sideReach*8, -sway*3-17*sideReach);
             Vector3 neck = centre + trunk.localRotation * new Vector3(0,.533f,0);
             head.localPosition = neck + new Vector3(0,.185f,.058f);
             head.localRotation = Quaternion.Euler(-9*fall+6*r,0,-sway*3);
@@ -104,6 +106,7 @@ namespace ProjectVolley
                 Vector3 hip = centre + hips.localRotation * new Vector3(side*.094f,0,0);
                 float lift = grounded ? .165f*run*Mathf.Max(0,side*Mathf.Cos(stridePhase)) : .08f*(1-fall);
                 Vector3 foot = new Vector3(side*(.192f+.063f*c-.06f*run),lift,side*.042f);
+                foot.x -= side*.037f*jog;
                 if (grounded)
                 {
                     // Lateral shuffle: the inside foot closes but never crosses the other shoe.
@@ -142,6 +145,17 @@ namespace ProjectVolley
                 float swing = -stride*.22f;
                 Vector3 elbow = shoulder+new Vector3(side*.068f,-.317f,.025f+swing);
                 Vector3 wrist = elbow+new Vector3(-side*.078f,-.082f+swing*.59f,.282f+.037f*run);
+                if (jog>0)
+                {
+                    // Opposite arm and leg advance together. Keep the elbow
+                    // bent on the return swing instead of carrying a platform.
+                    float pump = -side*Mathf.Sin(stridePhase)*Mathf.Lerp(.52f,1,Mathf.Abs(motion.normalized.z));
+                    var upper = Quaternion.Euler(8-43*pump,0,side*8);
+                    var fore = Quaternion.Euler(-9-49*pump,-side*14,0);
+                    var drive = shoulder + upper * (Vector3.down*.315f);
+                    elbow = Vector3.Lerp(elbow,drive,jog);
+                    wrist = Vector3.Lerp(wrist,drive+fore*(Vector3.forward*.31f),jog);
+                }
                 if (!grounded)
                 {
                     elbow += new Vector3(side*.045f,.21f,.16f)*(1-fall);
@@ -178,6 +192,13 @@ namespace ProjectVolley
             var collar = trunk.localPosition + trunk.localRotation*new Vector3(0,.526f,0);
             var skull = head.localPosition + head.localRotation * new Vector3(0,-.068f,-.025f);
             Segment(neckBone,collar,skull);
+        }
+
+        internal void LookAround(float yaw, float pitch, float weight)
+        {
+            var look = Quaternion.Euler(Mathf.Clamp(pitch,-48,32),Mathf.Clamp(yaw,-58,58),0);
+            head.localRotation = Quaternion.Slerp(head.localRotation,look,weight);
+            PlaceNeck();
         }
 
         // Anatomical gaze for the visible rig only. The player's camera and the

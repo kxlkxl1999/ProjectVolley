@@ -122,8 +122,13 @@ namespace ProjectVolley
                 var offset = limb.hand.localRotation * Vector3.forward * (.065f*w);
                 Vector3 palm = Vector3.Lerp(limb.hand.localPosition,centre,w);
                 Vector3 wrist = palm-offset;
+                // An overhead setting window needs both elbows in front of
+                // the shoulders and open to the sides, even on a back set.
+                // Steering the hinge leaves the swept palm centre untouched.
+                var pole = shape == HandShape.Set ? new Vector3(side,-.25f,.40f)
+                    : new Vector3(side*.55f,-.7f,-.55f);
                 var elbow = BendArm(shoulder,wrist,limb.fore.localPosition,
-                    new Vector3(side*.55f,-.7f,-.55f),w,platform ? .012f : (float?)null);
+                    pole,w,platform ? .012f : (float?)null);
                 PlaceArm(limb,shoulder,elbow,wrist);
                 limb.hand.localPosition = wrist;
                 limb.grip.Pose(shape,w,pulse);

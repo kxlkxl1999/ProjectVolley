@@ -104,7 +104,7 @@ namespace ProjectVolley
                 Text(x,y+146,560,trial.IsSet ? "1 / 2 / 3 / 4 / 6 选位置，7 二次进攻。锁定前右键点地或滚轮切换。" :
                     trial.IsServe ? "滚轮换发球。跳飘和大力跳发要向前助跑，点空格全力起跳。" :
                     trial.IsAttack ? "末步松开空格，先下沉再全力起跳。助跑速度会影响高度。" :
-                    trial.IsDive ? "向前扑救时加空格可鱼跃。极低远球用手背，侧扑用 A 或 D。" :
+                    trial.IsDive ? "鱼跃先按空格起扑，空中点左键。极低远球用手背，侧扑用 A 或 D。" :
                     "Shift 助跑，松开空格才起跳。Q 切模式，Pro 在触球前微调。",15,Slate);
                 Text(x,y+180,560,"M 返回清单，P / N 换项目。R 重置，E 保持站位，G 连续。",15,Slate);
                 Text(x,y+217,560,"V 回放，C 定位触球。B 保存反馈与轨迹，L 查看本机存档。",15,Mint);

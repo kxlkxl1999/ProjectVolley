@@ -8,13 +8,32 @@ namespace ProjectVolley
         private enum SettingForm { Overhead, Platform, Single }
         private SettingForm settingForm;
         private float setForward, setLateral;
-        private float lastSetPoseTime;
+        private float lastSetPoseTime, setImpactHeight;
         private Vector3 setReach;
         private bool leftSettingHand;
 
-        // The input switch remains discrete. Only the camera's following gain ramps up.
+        // Keep the last-third input switch. The eyes can look up without
+        // chasing the incoming ball from side to side as it crosses the brow.
         internal float SetViewBlend => Mathf.SmoothStep(0, 1,
-            (Clock-Report.predictedTime*(2f/3f))/.26f);
+            (Clock-Report.predictedTime*(2f/3f))/.36f);
+
+        internal float SetViewYaw(float ballYaw)
+        {
+            // Along the net for front-row routes. For a back set keep
+            // looking down the same axis rather than turning through 180°.
+            float axis = -90f;
+            if (NetTarget == 1 || NetTarget == 6)
+            {
+                var line = new Vector3(NetTarget == 1 ? 3.30f : 0,0,-2.75f)-Report.trialStart;
+                axis = Mathf.Atan2(line.x,line.z)*Mathf.Rad2Deg;
+            }
+            float offset = Mathf.DeltaAngle(Player.Yaw,axis);
+            if (Mathf.Abs(offset) > 90f) offset = Mathf.DeltaAngle(Player.Yaw,axis+180f);
+            offset = Mathf.Clamp(offset,-65,65);
+            if (NetTarget != 7 || !Report.passed) return offset;
+            float follow = Mathf.SmoothStep(0,1,(Clock-Report.contactTime)/.38f);
+            return offset + follow*Mathf.Clamp(ballYaw-offset,-42,42);
+        }
 
         private void BeginSetting(Drill drill, out Vector3 start, out float yaw, out float seconds)
         {
@@ -97,7 +116,7 @@ namespace ProjectVolley
             if (!r.contacted) ReadSet();
             float age = Clock-swingStart;
             float since = r.contacted ? Clock-r.contactTime : -1;
-            float prepare = Mathf.SmoothStep(0,1,(.81f-Remaining)/.54f);
+            float prepare = Mathf.SmoothStep(0,1,Clock/(r.predictedTime*.86f));
             float push = Mathf.SmoothStep(0,1,age/(Easy ? .062f : .082f));
             float effort = push*Mathf.SmoothStep(1,0,(age-(Easy ? .375f : .29f))/.08f);
             // Pre-positioning never awards a pass without a fresh button press.
@@ -109,16 +128,21 @@ namespace ProjectVolley
             lastSetPoseTime = Clock;
             bool platform = settingForm == SettingForm.Platform;
             bool single = settingForm == SettingForm.Single;
-            float release = Mathf.SmoothStep(0,1,(since-.019f)/.088f);
+            float release = Mathf.SmoothStep(0,1,(since-.032f)/.106f);
             float compress = ContactPulse();
             float wrist = compress-.60f*release;
-            float extension = r.contacted ? 1 : effort;
-            float aim = prepare;
-            float y = platform ? -.385f-.07f*extension+.115f*release :
-                .436f+.145f*extension-.035f*compress+.106f*release;
-            float forward = setForward-.056f;
+            // Keep a compact two-hand window through the loading step. The
+            // near-tape arm only reaches sideways after the actual takeoff.
+            float airborne = Player.Grounded ? 0 : Mathf.SmoothStep(0,1,(Clock-r.jumpTime)/.135f);
+            float reach = !platform && netFeedPoint.y > 2.4f ? airborne : 1;
+            if (r.contacted) reach = 1;
+            float extension = effort*reach;
+            float y = platform ? -.385f-.07f*(r.contacted ? 1 : effort)+.115f*release :
+                .436f+.145f*extension+(single ? .025f*reach : 0);
+            if (r.contacted && !platform)
+                y = Mathf.Lerp(setImpactHeight-.049f*compress,single ? .712f : .687f,release);
+            float forward = setForward-.056f-(platform ? 0 : .024f*compress);
             float lateral = setLateral;
-            if (single) y += .025f;
             if (!platform && release > 0)
             {
                 // The two-handed set-over stays in the same triangle as a
@@ -131,23 +155,26 @@ namespace ProjectVolley
             // from the forehead to the waist in one physics tick. This also
             // bounds the reachable contact when a late set turns into a dig.
             setReach = Vector3.MoveTowards(setReach,new Vector3(lateral,y,forward),7f*dt);
-            float lift = Mathf.Lerp(.055f,setReach.y,aim);
-            float front = Mathf.Lerp(.26f,setReach.z,aim);
-            float side = setReach.x*aim;
-            if (platform || single)
+            // Raise from the neutral low stance over the whole incoming arc.
+            // No frozen collar pose or sudden step to a fully extended arm.
+            float gather = hold*Mathf.SmoothStep(0,1,Clock/(r.predictedTime*.68f));
+            float lift = Mathf.Lerp(.025f,setReach.y,prepare);
+            float front = Mathf.Lerp(.26f,setReach.z,prepare);
+            float side = setReach.x*prepare;
+            if (platform)
             {
-                // Start at the collar. On a tight ball only the reaching
-                // hand leaves the ready position, the other stays tucked.
-                Body.RaiseArms(hold,hold,.26f,0,.055f,HandShape.Set);
-                if (platform)
-                    Body.RaiseArms(hold*aim,hold*aim,setReach.z,setReach.x,setReach.y,HandShape.Platform,compress);
-                else
-                    Body.RaiseArms(leftSettingHand ? hold*aim : 0,leftSettingHand ? 0 : hold*aim,
-                        setReach.z,setReach.x,setReach.y,HandShape.Set,wrist);
+                Body.RaiseArms(gather,gather,front,side,lift,HandShape.Platform,compress);
+            }
+            else if (single)
+            {
+                Body.RaiseArms(gather,gather,.21f,0,Mathf.Lerp(.025f,.436f,prepare),HandShape.Set);
+                float weight = gather*reach;
+                Body.RaiseArms(leftSettingHand ? weight : 0,leftSettingHand ? 0 : weight,
+                    front,side,lift,HandShape.Set,wrist);
             }
             else
             {
-                Body.RaiseArms(hold,hold,front,side,lift,HandShape.Set,wrist);
+                Body.RaiseArms(gather,gather,front,side,lift,HandShape.Set,wrist);
             }
         }
 
@@ -173,8 +200,10 @@ namespace ProjectVolley
             }
 
             var r = Report;
+            setImpactHeight = setReach.y;
             Record(p,Ball.Velocity,single ? leftSettingHand ? "左手" : "右手" : low ? "前臂" : "双手");
             bool over = NetTarget == 7 && !low;
+            if (over) followThroughUntil = Clock + .40f;
             bool quick = isRightAction && !low && !over;
             r.action = over ? "二次进攻" : low ? "下手调整" :
                 (single ? "单手挑" : Player.Grounded ? "" : "跳传") + (quick ? "快球" : "高球");
@@ -185,7 +214,10 @@ namespace ProjectVolley
             r.result = r.action;
             r.outgoing = velocity;
             DidPass = true;
-            Ball.Strike(p,velocity,Vector3.zero);
+            // Use the same short compliant hand contact as an overhead
+            // reception. The ball settles with the wrists before it leaves.
+            if (!low) cushionTicks = CushionTime;
+            Ball.Strike(p,low ? velocity : r.incoming*.22f,Vector3.zero);
         }
 
         private static Vector3 SetFlight(Vector3 p,int target,bool quick,bool low,float trim,int seed,float d90)
