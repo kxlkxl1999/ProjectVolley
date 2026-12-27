@@ -9,6 +9,7 @@ namespace ProjectVolley
         internal struct PowerStroke
         {
             internal int side;
+            internal float clearanceSide;
             internal Vector3 shoulder, arm, bend;
             internal Quaternion hand;
             internal float duration;
@@ -20,8 +21,13 @@ namespace ProjectVolley
             var limb = limbs[left ? 0 : 1];
             Vector3 shoulder = limb.upper.localPosition;
             Vector3 arm = limb.hand.localPosition - shoulder;
+            // Choose the net-parallel path once. A wrist can cross the
+            // shoulder line during recovery, when switching sides would
+            // reverse the sweep in one frame.
+            float path = (root.forward+root.right*(left ? .14f : -.14f)).x;
             return new PowerStroke {
                 side = left ? -1 : 1,
+                clearanceSide = Mathf.Sign(path),
                 shoulder = Quaternion.Inverse(trunk.localRotation)*(shoulder-trunk.localPosition),
                 arm = arm,
                 bend = Vector3.ProjectOnPlane(limb.fore.localPosition-shoulder,arm).normalized,
@@ -33,7 +39,7 @@ namespace ProjectVolley
         internal void FinishPower(PowerStroke stroke, float age)
         {
             float phase = Mathf.Clamp01(age/stroke.duration);
-            float relax = Mathf.SmoothStep(0,1,(age-stroke.duration-.044f)/.19f);
+            float relax = Mathf.SmoothStep(0,1,(age-stroke.duration)/.25f);
             if (relax >= 1) return;
 
             int side = stroke.side;
@@ -67,16 +73,20 @@ namespace ProjectVolley
             // The palm rolls over the ball and the fingers trail the forearm.
             var plane = Quaternion.LookRotation(axis,Vector3.Cross(axis,Vector3.right));
             var roll = plane*Quaternion.Euler(34,0,-side*18);
-            var hand = Quaternion.Slerp(stroke.hand,roll,Mathf.SmoothStep(0,1,phase/.26f));
+            // Begin pronating in the first frame of follow-through, while
+            // the arm still points above the tape. Ease out of the snap so
+            // the fingers are already turning when the ball leaves.
+            float snap = Mathf.Clamp01(phase/.235f);
+            var hand = Quaternion.Slerp(stroke.hand,roll,snap*(1.55f-.55f*snap));
             hand = Quaternion.Slerp(hand,Quaternion.Euler(58,-side*31,-side*48),finish);
             // Near the tape let the swing travel along the net. Turn the
             // entire arm and palm together to retain the open elbow.
             float depth = -root.TransformPoint(shoulder).z;
-            if (depth < .96f)
+            if (depth < 1.14f)
             {
                 var fore = root.TransformDirection(reach);
                 var tip = fore + root.TransformDirection(hand*Vector3.forward)*.18f;
-                float along = Mathf.Abs(fore.x)>.035f ? Mathf.Sign(fore.x) : -side;
+                float along = stroke.clearanceSide;
                 float shift = Mathf.Max(NetClearance(fore,depth-.05f,along),NetClearance(tip,depth-.046f,along));
                 var steer = Quaternion.AngleAxis(along*shift,Vector3.up);
                 reach = steer*reach;
@@ -94,10 +104,15 @@ namespace ProjectVolley
 
         private static float NetClearance(Vector3 reach,float space,float along)
         {
-            if (reach.z <= space) return 0;
+            // Ease into the clearance constraint before the tangent. For
+            // a hard cutoff, d(acos)/dx is unbounded at first contact.
+            const float margin = .185f;
+            if (reach.z <= space-margin || reach.z <= 0) return 0;
             float radius = Mathf.Max(.001f,new Vector2(reach.x,reach.z).magnitude);
-            float target = Mathf.Acos(Mathf.Clamp(space/radius,-1,1));
-            return Mathf.Clamp((target-Mathf.Atan2(reach.x*along,reach.z))*Mathf.Rad2Deg,0,45);
+            float soft = Mathf.Max(0,space-reach.z+margin);
+            float target = Mathf.Acos(Mathf.Clamp((space-soft*soft/(4*margin))/radius,-1,1));
+            float ease = Mathf.SmoothStep(0,1,(reach.z-space+margin)/margin);
+            return ease*Mathf.Clamp((target-Mathf.Atan2(reach.x*along,reach.z))*Mathf.Rad2Deg,0,45);
         }
     }
 }

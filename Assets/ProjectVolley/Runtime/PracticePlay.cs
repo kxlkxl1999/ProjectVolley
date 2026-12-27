@@ -118,8 +118,9 @@ namespace ProjectVolley
             if (!passive && Clock>=0 && !NetTest)
             {
                 float near = Ease(Mathf.Abs(handSide),1.24f,.72f);
-                float prep = Ease(age,-.49f,-.085f) * Ease(age,.235f,.015f)
-                    * near * (overhead ? .74f : platform ? .24f : .39f);
+                float wide = Mathf.Clamp01(Mathf.Abs(Vector3.Dot(stance-Report.trialStart,p.Right)));
+                float prep = Ease(age,-.52f,-.085f) * Ease(age,.235f,.015f)
+                    * near * (overhead ? .74f : platform ? .24f+.21f*wide : .39f);
                 w = prep + (1-prep)*w;
             }
             float load = Mathf.SmoothStep(0, 1, (age + .47f) / .39f) *
@@ -150,10 +151,12 @@ namespace ProjectVolley
                     Mathf.SmoothStep(0,1,age/.07f) * Mathf.SmoothStep(1,0,(age-.07f)/.155f);
             }
             float lean = platform || overhead ? 0 : Mathf.Sign(handSide)*w;
+            float plant = step * Ease(age,-.47f,-.096f) * Ease(age,.45f,.39f);
+            float recover = Mathf.InverseLerp(.006f,.38f,age);
             Body.Pose(p.Feet, bodyYaw, p.Velocity, p.Grounded, p.Crouch + passBend,
-                platform ? w : 0, p.Stride, CameraIndex == 0, step * load,
+                platform ? w : 0, p.Stride, CameraIndex == 0, plant,
                 height, Mathf.Clamp(handSide, -.25f, .25f), impact: platform ? ContactPulse() : 0,
-                cushion: cushion, sideReach: lean, drive: p.Drive);
+                cushion: cushion, sideReach: lean, drive: p.Drive, stepRecovery: recover);
             if (w < .01f || Clock < 0 || platform) return;
             float shoulder = 1.365f - .32f * (p.Crouch + passBend);
             if (overhead)

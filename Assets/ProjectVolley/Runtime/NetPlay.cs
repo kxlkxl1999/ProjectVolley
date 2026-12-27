@@ -37,7 +37,7 @@ namespace ProjectVolley
         private bool waitingForPlant, shuffle;
         private const int PlantTicks = 10;
         private int plantTicks;
-        private float blockLean, blockRecovery;
+        private float blockLean, blockRecovery, blockReady;
         private bool strikingLeft;
         private static readonly int[] Routes = { 4, 3, 2, 1, 6, 7 };
         internal int NetTarget { get; private set; }
@@ -57,6 +57,7 @@ namespace ProjectVolley
             strikingLeft = false;
             plantTicks = 0;
             blockLean = blockRecovery = 0;
+            blockReady = 1;
             Body.ResetNetArms();
             peakTime = -10;
             isRightAction = leftReach = twoHands = stretch = attackLocked = false;
@@ -128,7 +129,8 @@ namespace ProjectVolley
             bool aligned = Remaining > 0 && distance > -0.25f && distance < 3.4f &&
                 Mathf.Abs(lateral) < 0.86f && Mathf.Abs(input.Move.x) < 0.45f;
             bool advancing = aligned && input.Move.y > 0.2f;
-            bool planted = aligned && stepBlend > 0 && input.Move.y >= 0 && distance < ClosingStep;
+            bool planted = aligned && stepBlend > 0 && input.Move.y >= 0 &&
+                (distance < ClosingStep || (waitingForPlant || plantTicks > 0) && distance < .97f);
             if (advancing && stepBlend == 0) shuffle = Mathf.Sin(Player.Stride) < -0.1f;
             stepBlend = Mathf.MoveTowards(stepBlend, advancing || planted ? 1 : 0, 10f * Dt);
             // Release commits to a physical plant. A tap and a long hold
@@ -163,13 +165,67 @@ namespace ProjectVolley
             if (advancing) Player.BrakeForPlant(ref input, distance);
         }
 
+        // The plant and the landing both own their support pose. Cross-fade
+        // the ordinary running lean and arm pump on the ground so that they
+        // cannot disappear or return in a single frame at the boundary.
+        private float AttackGait
+        {
+            get
+            {
+                if (!Player.Grounded) return 1;
+                if (Report.jumpLanded && Clock-Report.jumpLandingTime < .12f)
+                    return Mathf.SmoothStep(0,1,(Clock-Report.jumpLandingTime)/.12f);
+                return 1-stepBlend*Mathf.SmoothStep(0,1,Mathf.InverseLerp(1.37f,.59f,ToPlant));
+            }
+        }
+
+        // Keep the landing impulse and the jump height in the motor. The
+        // visible knee bend begins on the penultimate stride and unwinds
+        // through toe-off, before the heels trail the hips in flight.
+        private float AttackCrouch
+        {
+            get
+            {
+                if (!Player.Grounded)
+                    return .075f * Mathf.SmoothStep(1,0,(Clock-Report.jumpTime)/.05f);
+                float release = plantTicks > 0 ? 1f-plantTicks/(float)PlantTicks : 0;
+                // The motor reports landing before ApproachPose clears the
+                // previous run-up. Never apply that load on the landing tick.
+                float dip = Player.LandedSpeed > 0 ? 0 :
+                    stepBlend * Mathf.SmoothStep(0,1,Mathf.InverseLerp(1.38f,.66f,ToPlant));
+                float plant = Mathf.Max(.33f*dip,.42f*Mathf.SmoothStep(0,1,release/.44f));
+                float takeoff = Mathf.SmoothStep(0,1,(release-.45f)/.55f);
+                float bend = Mathf.Lerp(plant,.075f,takeoff);
+                if (!Report.jumpLanded) return bend;
+                float age = Clock - Report.jumpLandingTime;
+                float absorb = .54f*Mathf.SmoothStep(0,1,age/.094f)*Mathf.SmoothStep(1,0,(age-.094f)/.21f);
+                return Mathf.Max(bend,absorb);
+            }
+        }
+
         private void ApproachPose(float swingAge)
         {
             if (Player.LandedSpeed > 0) stepBlend = 0;
+            // Preserve the landing stance across the switch to ground gait.
+            // Carry a small part of the braking distance under the hips,
+            // then let normal walking take over if the player keeps running.
+            if (!Player.Grounded || Report.jumpLanded)
+            {
+                float age = Player.Grounded ? Clock-Report.jumpLandingTime :
+                    Clock-Report.jumpTime+Dt-2*Report.takeoffVelocity.y/9.81f;
+                if (age > -.155f && age < .26f)
+                {
+                    var drift = Vector3.ProjectOnPlane(Report.takeoffVelocity,Vector3.up);
+                    var travel = Player.Grounded ? Report.jumpLandingFeet-Player.Feet : Vector3.zero;
+                    float weight = Mathf.SmoothStep(0,1,(age+.155f)/.155f) *
+                        Mathf.SmoothStep(1,0,(age-.086f)/.174f);
+                    Body.LandingStance(travel+Vector3.ClampMagnitude(drift*.048f,.11f),weight);
+                }
+            }
             float d = ToPlant;
             float phase = Mathf.InverseLerp(2.87f, 1.95f, d) +
-                Mathf.InverseLerp(1.95f, 1.05f, d) +
-                Mathf.InverseLerp(1.05f, .36f, d);
+                Mathf.InverseLerp(1.95f, .93f, d) +
+                Mathf.InverseLerp(.93f, .50f, d);
             float air = Player.Grounded ? 0 : Clock - Report.jumpTime;
             // The closing foot has to arrive before takeoff even when the
             // player releases farther from the net than the reference drill.
@@ -177,7 +233,7 @@ namespace ProjectVolley
             phase = Mathf.Lerp(phase,3,Mathf.SmoothStep(0,1,release));
             float adjust = shuffle && d > 2.76f ? Mathf.Sin(Mathf.PI * Mathf.InverseLerp(3.40f, 2.76f, d)) : 0;
             if (stepBlend > 0 && air < 0.12f)
-                Body.ApproachFeet(phase, stepBlend * Mathf.SmoothStep(1, 0, air / 0.12f), adjust);
+                Body.ApproachFeet(phase, stepBlend * Mathf.SmoothStep(1, 0, air / 0.12f), adjust,d);
             float lift = Mathf.SmoothStep(0, 1, air / 0.22f);
             float gather = stepBlend * Mathf.SmoothStep(0, 1, phase / .92f);
             float load = Mathf.Lerp(gather, 1, lift) * Mathf.SmoothStep(1, 0, (air - 0.48f) / 0.2f);
@@ -200,7 +256,13 @@ namespace ProjectVolley
                 // A release can abort the block before contact. After impact
                 // maintain the wall through descent, then absorb the landing.
                 if (r.passed && (Player.Grounded || blockRecovery > 0)) blockRecovery += Dt;
-                bool brace = r.passed && blockRecovery < .14f;
+                bool brace = r.passed && r.jumpTime <= r.contactTime && blockRecovery < .14f;
+                // The previous touch belongs to its jump only. On another
+                // takeoff bring both hands back to the ready position during
+                // the knee bend. Only the button can extend them above it.
+                bool preparing = !r.passed || !Player.Grounded || Player.Charging ||
+                    input.JumpDown || click || input.Held || brace;
+                blockReady = Mathf.MoveTowards(blockReady,preparing ? 1 : 0,Dt*6.3f);
                 blockLift = Mathf.MoveTowards(blockLift, input.Held || click || brace ? 1 : 0, Dt*9);
                 float speed = Vector3.Dot(Player.Velocity,Player.Right);
                 blockLean = Mathf.MoveTowards(blockLean,Mathf.Clamp(speed/3.8f,-1,1),Dt*6);
@@ -282,16 +344,18 @@ namespace ProjectVolley
                 float height = Player.Feet.y/Mathf.Max(.01f,Player.LastRise);
                 // A held block stays fully extended on descent even when
                 // the ball misses the hands. Unload once both feet land.
-                float extend = Report.passed ? Mathf.SmoothStep(1,0,blockRecovery/.14f) :
+                bool returning = Report.passed && Report.jumpTime <= Report.contactTime;
+                float extend = returning ? Mathf.SmoothStep(1,0,blockRecovery/.14f) :
                     Report.jumpLanded ? Mathf.SmoothStep(1,0,(Clock-Report.jumpLandingTime)/.14f) :
                     !Player.Grounded && Player.Velocity.y<0 ? 1 :
                     Mathf.SmoothStep(0,1,Mathf.InverseLerp(.05f,.87f,height));
-                handWeight = blockLift*extend;
+                handWeight = Mathf.SmoothStep(0,1,blockLift)*extend;
                 twoHands = true;
                 float offset = Report.mouseAdjustment.x * 0.18f;
                 // Hands start in front of the net. Raising them above the tape
                 // and activating the actual palm test still require the button.
-                Body.BlockPose(Report.passed ? blockLift : 1,handWeight,blockLean,offset);
+                float ready = Mathf.Max(handWeight,Mathf.SmoothStep(0,1,blockReady));
+                Body.BlockPose(ready,handWeight,blockLean,offset);
                 return;
             }
 
@@ -307,11 +371,13 @@ namespace ProjectVolley
             if (handWeight <= 0) return;
             // Zero is a point inside the swing, never the end of a blend.
             // On a miss this same arc carries on without waiting for a ball.
-            float angle = through * (tip ? 3.2f : 11.6f);
+            // Meet the back of the descending ball with an open palm. Rolling
+            // the arm over too soon makes the fingertips graze its underside.
+            // The lag is part of the stroke, independent of the click window.
+            float angle = tip ? through*3.2f : (through-.016f)*11.6f;
             Vector3 aim = Quaternion.AngleAxis(angle * Mathf.Rad2Deg,Vector3.right) * attackAim;
-            float pulse = Mathf.SmoothStep(0,1,(through+.03f)/.10f);
-            Body.RaiseArms(leftReach ? handWeight : 0, leftReach ? 0 : handWeight,
-                aim.z, aim.x, aim.y, tip ? HandShape.Tip : HandShape.Spike, pulse);
+            float pulse = Mathf.SmoothStep(0,1,(through+(tip ? .03f : .041f))/.10f);
+            Body.AttackReach(leftReach,handWeight,aim,tip,pulse);
         }
 
         // Intersect the moving ball and moving palm in their relative frame.
@@ -498,6 +564,8 @@ namespace ProjectVolley
             var palm = t.Body.Root.Find("Right hand");
             var forearm = t.Body.Root.Find("Right forearm");
             var shoe = t.Body.Root.Find("Court shoe");
+            var belt = t.Body.Root.Find("Shorts");
+            float extension = 0;
             for (int n = Mathf.RoundToInt(t.Report.predictedTime/Dt); n >= -65; n--)
             {
                 var input = AttackExample(n,false,false);
@@ -512,6 +580,23 @@ namespace ProjectVolley
                     throw new InvalidOperationException("Spike lost elbow lead or heel recovery");
                 if (n == -13 && shoe.localPosition.z < .06f)
                     throw new InvalidOperationException("Spike did not swing the legs forward");
+                // Measure the advancing ankle relative to the hips. The
+                // leg should open, not tuck again, as the wrist rolls over.
+                if (n <= 9 && n >= -10)
+                {
+                    float length = (shoe.localPosition+Vector3.up*.097f-belt.localPosition).magnitude;
+                    if (length < extension-.002f)
+                        throw new InvalidOperationException($"Spike second knee tuck at {n}: {extension:F3} -> {length:F3}");
+                    extension = length;
+                }
+                if (t.Report.passed && t.Clock-t.Report.contactTime < .5f*Dt)
+                {
+                    var gap = t.Report.contactPoint-t.last.r1;
+                    float ahead = Vector3.Dot(gap,t.Player.Forward);
+                    Debug.Log($"Spike palm contact: ball above={gap.y:F3} ahead={ahead:F3}");
+                    if (gap.y > .12f || ahead < .032f)
+                        throw new InvalidOperationException($"Spike hit under ball: {gap:F3}");
+                }
                 float wristTurn = Quaternion.Angle(hand,palm.localRotation);
                 float armTurn = Quaternion.Angle(fore,forearm.localRotation);
                 if (wristTurn > 12.1f || armTurn > 80)
@@ -570,6 +655,22 @@ namespace ProjectVolley
             if (!t.Report.passed || palm.localPosition.y > 1.38f)
                 throw new InvalidOperationException("Expected a block followed by a relaxed landing");
 
+            // BLK-001 #21: after a successful block, a second jump without
+            // holding the button used to move each wrist 50 cm in one tick.
+            float peakWrist = 0, peakElbow = 0;
+            for (int i=0;i<112;i++)
+            {
+                var wrist = palm.localPosition;
+                var elbow = forearm.localPosition;
+                t.Tick(new MotionInput { JumpDown=i==0, JumpUp=i==14 });
+                peakWrist = Mathf.Max(peakWrist,Vector3.Distance(wrist,palm.localPosition));
+                peakElbow = Mathf.Max(peakElbow,Vector3.Distance(elbow,forearm.localPosition));
+                if (i==45 && (t.Player.Grounded || palm.localPosition.y < 1.38f || palm.localPosition.y>1.86f))
+                    throw new InvalidOperationException($"Second jump lost its ready guard {palm.localPosition:F3}");
+            }
+            if (t.Report.jumps != 2 || peakWrist>.095f || peakElbow>.095f)
+                throw new InvalidOperationException($"Block repeat jumps={t.Report.jumps}, wrist={peakWrist:F3}, elbow={peakElbow:F3}");
+
             t.Begin(Drill.Block,false,0);
             // Too early. Keep the wall until the feet return, without
             // needing a ball impulse to trigger the landing phase.
@@ -627,7 +728,7 @@ namespace ProjectVolley
     {
         // Each integer phase ends with a foot on the floor. The right foot
         // leads into the long braking stride, then the left closes beside it.
-        internal void ApproachFeet(float phase, float weight, float shuffle)
+        internal void ApproachFeet(float phase, float weight, float shuffle, float distance)
         {
             int step = Mathf.Min(2, (int)phase);
             float t = phase - step;
@@ -636,44 +737,103 @@ namespace ProjectVolley
                 int side = i * 2 - 1;
                 var leg = limbs[i];
                 bool stepping = i == step % 2;
-                float lift = stepping ? Mathf.Sin(Mathf.PI * t) * (step == 2 ? .118f : .214f) : 0;
+                float swing = step == 2 ? Mathf.Clamp01(1.22f*t) : t;
+                float lift = stepping ? Mathf.Sin(Mathf.PI * swing) * (step == 2 ? .073f : .159f) : 0;
                 if (i == 1) lift += .066f * shuffle;
-                float start = side * (step == 0 ? .12f : step == 1 ? -.23f : .29f);
-                float end = side * (step == 0 ? -.23f : step == 1 ? .29f : -.085f);
-                float advance = Mathf.Lerp(start, end, Mathf.SmoothStep(0, 1, t));
-                if (!stepping)
+                float start = stepping ? (step==0 ? -.25f : -.32f) : (step==0 ? .16f : step==1 ? .23f : .30f);
+                float end = step==0 ? .23f : step==1 ? .30f : .095f;
+                float travel = step == 0 ? .92f : step == 1 ? 1.02f : .43f;
+                // Match the rearward local velocity of the supporting foot
+                // at touchdown. Sweep the trailing heel up before it swings.
+                float advance = Mathf.Lerp(start,end,Mathf.SmoothStep(0,1,swing)) + travel*swing*swing*(1-swing);
+                if (step == 0 && distance > 2.87f)
+                {
+                    float push = Mathf.InverseLerp(3.09f,2.87f,distance);
+                    advance = stepping ? -.04f-.21f*push : .04f+.12f*push;
+                    if (!stepping) lift += .06f*Mathf.Sin(Mathf.PI*push);
+                }
+                else if (!stepping)
                 {
                     // Keep the support shoe stationary in court coordinates
                     // until toe-off. During the plant the right foot stays down.
-                    float travel = step == 0 ? .92f*t : step == 1 ? .90f*t : .38f*t;
-                    advance = start - travel;
-                    if (step < 2)
+                    advance = start - travel*t;
+                    if (step == 2)
                     {
-                        lift += .09f * Mathf.SmoothStep(0, 1, (end - advance + .08f) / .24f);
-                        advance = Mathf.Max(end, advance);
+                        // Release may accelerate the closing foot, but the
+                        // support foot stays down until the body catches up.
+                        advance = .30f-Mathf.Clamp(.93f-distance,0,.43f);
+                    }
+                    else
+                    {
+                        float toe = Mathf.InverseLerp(start+.19f,travel,travel*t);
+                        lift += .14f * Mathf.SmoothStep(0,1,toe);
+                        advance = Mathf.Max(-.32f,advance)-.066f*Mathf.Sin(Mathf.PI*toe);
                     }
                 }
                 else if (step > 0)
                 {
-                    lift += .09f * Mathf.SmoothStep(1, 0, t * 2);
+                    lift += .14f * Mathf.SmoothStep(1,0,swing*1.35f);
                 }
                 var hip = hips.localPosition + hips.localRotation * new Vector3(side * .094f, 0, 0);
                 var foot = Vector3.Lerp(leg.shoe.localPosition,
                     new Vector3(side * (.13f + .045f * Mathf.Clamp01(phase - 2)), lift, advance), weight);
-                // Constrain the ankle by the two leg lengths without moving the root.
-                var ankle = foot + Vector3.up * .097f;
-                Vector3 delta = ankle - hip;
-                float reach = Mathf.Sqrt(Mathf.Max(0, .854f * .854f - delta.y * delta.y - delta.x * delta.x));
-                delta.z = Mathf.Clamp(delta.z, -reach, reach);
-                ankle = hip + delta;
-                var bend = Vector3.ProjectOnPlane(new Vector3(.22f * side, 0, 1), delta).normalized;
-                var knee = (hip + ankle) * .5f + bend * Mathf.Sqrt(Mathf.Max(.0001f, .427f * .427f - .25f * delta.sqrMagnitude));
-                Segment(leg.thigh, hip, knee);
-                Segment(leg.calf, knee, ankle);
-                leg.shoe.localPosition = ankle - Vector3.up * .097f;
+                PoseApproachLeg(leg,hip,foot,side);
                 leg.shoe.localRotation = Quaternion.Slerp(leg.shoe.localRotation,
-                    Quaternion.Euler(lift * 55, side * 8 - 16 * Mathf.Clamp01(phase - 1), 0), weight);
+                    Quaternion.Euler(lift*122,side*8-16*Mathf.Clamp01(phase-1),0),weight);
             }
+        }
+
+        internal void LandingStance(Vector3 drift, float weight)
+        {
+            var local = Vector3.ClampMagnitude(root.InverseTransformDirection(drift),.19f);
+            for (int i=0;i<2;++i)
+            {
+                int side = i*2-1;
+                var leg = limbs[i];
+                var target = new Vector3(side*.19f,0,side*.042f)+local;
+                PoseApproachLeg(leg,leg.thigh.localPosition,Vector3.Lerp(leg.shoe.localPosition,target,weight),side);
+                leg.shoe.localRotation = Quaternion.Slerp(leg.shoe.localRotation,Quaternion.Euler(0,side*9,0),weight);
+            }
+        }
+
+        // Constrain the ankle by the two leg lengths without moving the root.
+        private static void PoseApproachLeg(Limb leg,Vector3 hip,Vector3 foot,int side)
+        {
+            var ankle = foot + Vector3.up * .097f;
+            Vector3 delta = ankle - hip;
+            float reach = Mathf.Sqrt(Mathf.Max(0, .854f * .854f - delta.y * delta.y - delta.x * delta.x));
+            delta.z = Mathf.Clamp(delta.z, -reach, reach);
+            ankle = hip + delta;
+            var bend = Vector3.ProjectOnPlane(new Vector3(.22f * side, 0, 1), delta).normalized;
+            var knee = (hip + ankle) * .5f + bend * Mathf.Sqrt(Mathf.Max(.0001f, .427f * .427f - .25f * delta.sqrMagnitude));
+            Segment(leg.thigh, hip, knee);
+            Segment(leg.calf, knee, ankle);
+            leg.shoe.localPosition = ankle - Vector3.up * .097f;
+        }
+
+        internal void AttackReach(bool left, float weight, Vector3 aim, bool tip, float pulse)
+        {
+            // RaiseArms starts at the neutral collar. Here the shoulder is
+            // already retracted by the draw, so carry that offset into the
+            // stroke without moving the swept palm or its contact timing.
+            var arm = limbs[left ? 0 : 1];
+            int side = left ? -1 : 1;
+            Vector3 draw = arm.upper.localPosition;
+            Vector3 hinge = arm.fore.localPosition;
+            RaiseArms(left ? weight : 0,left ? 0 : weight,aim.z,aim.x,aim.y,
+                tip ? HandShape.Tip : HandShape.Spike,pulse);
+            if (weight >= 1) return;
+            var rest = trunk.localPosition+trunk.localRotation*new Vector3(side*.201f,.483f,0);
+            var offset = Quaternion.Inverse(trunk.localRotation)*
+                (arm.upper.localPosition-rest+(draw-rest)*(1-weight));
+            var shoulder = MoveShoulder(arm,side,offset.y,offset.z,-side*offset.x);
+            var wrist = arm.hand.localPosition;
+            // The elbow stays ahead of the drawn wrist until extension.
+            // Pulling it back toward the neutral pose reverses its velocity
+            // while the shoulder is still travelling forward.
+            var pole = tip ? arm.fore.localPosition-shoulder : new Vector3(side*.26f,.6f,.9f);
+            var elbow = BendArm(shoulder,wrist,hinge,pole,weight);
+            PlaceArm(arm,shoulder,elbow,wrist);
         }
 
         internal void BlockPose(float weight, float extend, float lean, float lateral)
@@ -711,23 +871,26 @@ namespace ProjectVolley
         {
             // Swing on a shoulder-centred arc through the bottom, rather than
             // passing straight from behind the hip to behind the head.
-            float rising = Mathf.SmoothStep(0,1,(release*.083f+air)/.227f);
+            float rising = Mathf.SmoothStep(0,1,(release*.083f+air)/.260f);
             float gather = Mathf.Lerp(50,-64,Mathf.SmoothStep(0,1,(phase-.85f)/1.26f));
             float carry = Mathf.Lerp(gather,154,rising)*Mathf.Deg2Rad;
-            float cock = Mathf.SmoothStep(0,1,(air-.095f)/.113f);
+            float cock = Mathf.SmoothStep(0,1,(air-.102f)/.145f);
             float coil = cock*load*Mathf.SmoothStep(1,0,(swingAge-.022f)/.12f);
             float fold = Mathf.SmoothStep(0,1,foldAge/.126f)*load;
             float point = Mathf.SmoothStep(1,0,(swingAge-.045f)/.186f);
             float recover = Mathf.SmoothStep(1,0,(swingAge-.157f)/.125f);
+            float balance = Mathf.SmoothStep(1,0,(foldAge-.085f)/.25f);
+            float shoulderDrive = load*Mathf.SmoothStep(0,1,(swingAge-.07f)/.10f) *
+                Mathf.SmoothStep(1,0,foldAge/.13f);
             trunk.localRotation *= Quaternion.Euler(-25*coil + 17*fold,
-                (left ? -1 : 1)*(24*coil-12*fold), 0);
+                (left ? -1 : 1)*(24*coil-12*fold), (left ? -1 : 1)*8*shoulderDrive);
             SetCollar();
             if (air > 0) AttackLegs(air,swingAge,load,left);
             for (int i = 0; i < 2; i++)
             {
                 int side = 2*i-1;
                 bool hitting = left == (i == 0);
-                float w = load * (hitting ? recover : Mathf.Max(point,fold));
+                float w = load * (hitting ? recover : Mathf.Max(point,fold)*balance);
                 if (w <= 0) continue;
                 var limb = limbs[i];
                 var shoulder = MoveShoulder(limb,side,.04f*rising*w,
@@ -759,7 +922,7 @@ namespace ProjectVolley
                 limb.hand.localRotation = Quaternion.Slerp(limb.hand.localRotation,rotation,w);
                 limb.grip.Pose(hitting ? HandShape.Windup : HandShape.Reach,w);
             }
-            GuideArm(left,swingAge,attackLead,load*Mathf.SmoothStep(0,1,(air-.06f)/.105f));
+            GuideArm(left,swingAge,attackLead,load*balance*Mathf.SmoothStep(0,1,(air-.06f)/.105f));
         }
 
         // Heel recovery and the subsequent forward swing counter the trunk
@@ -773,12 +936,16 @@ namespace ProjectVolley
                 var leg = limbs[i];
                 int side = i*2-1;
                 bool hitting = left == (i==0);
-                float swing = Mathf.SmoothStep(0,1,(swingAge-(hitting ? .10f : .082f))/.16f);
+                float swing = Mathf.SmoothStep(0,1,(swingAge-(hitting ? .092f : .073f))/.183f);
                 var hip = leg.thigh.localPosition;
                 var tucked = new Vector3(side*.064f,-.57f,hitting ? -.46f : -.40f);
                 var through = new Vector3(side*.064f,-.79f,hitting ? .19f : .25f);
                 var original = leg.shoe.localPosition + Vector3.up*.097f - hip;
-                var axis = Vector3.Lerp(original,Vector3.Lerp(tucked,through,swing),w);
+                // Rotate the heel around the hip and unfold the knee
+                // continuously. A chord through the two targets shortens
+                // the leg by 8 cm halfway through, causing a second tuck.
+                var arc = Vector3.Slerp(tucked,through,swing);
+                var axis = Vector3.Slerp(original,arc,w);
                 var bend = Vector3.ProjectOnPlane(new Vector3(.14f*side,0,1),axis).normalized;
                 var knee = hip + .5f*axis + bend*Mathf.Sqrt(Mathf.Max(.0001f,.427f*.427f-.25f*axis.sqrMagnitude));
                 Segment(leg.thigh,hip,knee);

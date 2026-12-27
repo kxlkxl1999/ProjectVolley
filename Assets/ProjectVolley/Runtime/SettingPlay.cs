@@ -14,6 +14,45 @@ namespace ProjectVolley
         private float browTime;
         private Vector3 browPoint;
 
+        // Only a standing overhead set has spare leg drive. Keep a running
+        // rescue or an actual jump entirely under control of the motor.
+        private float SettingCrouch
+        {
+            get
+            {
+                // The pass may move in and out of overhead reach while the
+                // setter is still running. Do not switch off a loaded knee
+                // for one frame when ReadSet changes the hand selection.
+                if (!Player.Grounded || Player.Charging || Report.jumpLanded ||
+                    browTime != Report.predictedTime || browPoint.y > 2.4f)
+                    return Player.Crouch;
+                float gather = Mathf.SmoothStep(0,1,(.53f-Remaining)/.34f);
+                // The setter loads while reading the pass. A late click
+                // must not start the loading phase on the release tick.
+                float drive = Report.presses == 0 ? 1 :
+                    Mathf.SmoothStep(1,0,(Clock-swingStart-.04f)/.175f);
+                float recover = Mathf.SmoothStep(1,0,(-Remaining-.04f)/.23f);
+                return Mathf.Max(Player.Crouch,.14f*gather*drive*recover);
+            }
+        }
+
+        // The compliant contact lasts six ticks. Use the same incoming
+        // velocity and quadratic transition as ReleaseOverhead. Follow the
+        // integrated vertical motion up to release, then finish the reach.
+        private float FingerDrive(float age, out float compression)
+        {
+            float u = Mathf.Clamp01(age/(CushionTime*Dt));
+            float down = Mathf.Max(.1f,-.22f*Report.incoming.y);
+            float up = Mathf.Max(.1f,Report.outgoing.y);
+            float bottom = Mathf.Sqrt(down/(up+down));
+            float load = Mathf.Min(u,bottom);
+            float depth = load*(down-(up+down)*load*load/3);
+            float push = Mathf.InverseLerp(bottom,1,u);
+            float send = push*push;
+            compression = depth*(CushionTime*Dt)/.049f*(1-send);
+            return .72f*send+.28f*Mathf.SmoothStep(0,1,(age-CushionTime*Dt)/.072f);
+        }
+
         // Keep the last-third input switch. The eyes can look up without
         // chasing the incoming ball from side to side as it crosses the brow.
         internal float SetViewBlend => Mathf.SmoothStep(0, 1,
@@ -111,6 +150,18 @@ namespace ProjectVolley
                 settingForm = SettingForm.Overhead;
                 setForward = Mathf.Clamp(f,.17f,.4f);
                 setLateral = Mathf.Clamp(s,-.17f,.17f)*Mathf.SmoothStep(1,0,Remaining/.42f);
+                if (Remaining < .14f && aboveBrow)
+                {
+                    // A moving setter leans and turns. Measured from the
+                    // feet, the target can sit a palm-width off the middle
+                    // of the hands. Frame the pass from the shoulder line.
+                    float centre = Mathf.SmoothStep(0,1,(.14f-Remaining)/.13f);
+                    float late = Mathf.SmoothStep(0,1,-Remaining/.016f);
+                    var meet = Vector3.Lerp(browPoint,Ball.Position+Ball.Velocity*Dt,late);
+                    var arm = Body.SetWindow(meet);
+                    setForward = Mathf.Lerp(setForward,Mathf.Clamp(arm.z+.056f,.17f,.4f),centre);
+                    setLateral = Mathf.Lerp(setLateral,Mathf.Clamp(arm.x,-.17f,.17f),centre);
+                }
             }
             else
             {
@@ -156,15 +207,16 @@ namespace ProjectVolley
             // never an extended pose waiting for the collision solver.
             float rise = Mathf.SmoothStep(0,1,age/.22f)*Mathf.SmoothStep(1,0,(age-.22f)/.12f);
             handWeight = Mathf.SmoothStep(0,1,age/.09f)*Mathf.SmoothStep(1,0,(age-.18f)/.04f);
-            float hold = r.contacted ? Mathf.SmoothStep(1,0,(since-.135f)/.22f)
+            float hold = r.contacted ? Mathf.SmoothStep(1,0,(since-.123f)/.328f)
                 : Mathf.SmoothStep(1,0,(-Remaining-.14f)/.19f);
             if (hold <= 0) return;
             float dt = Mathf.Max(0,Clock-lastSetPoseTime);
             lastSetPoseTime = Clock;
             bool platform = settingForm == SettingForm.Platform;
             bool single = settingForm == SettingForm.Single;
-            float release = Mathf.SmoothStep(0,1,(since-.032f)/.106f);
-            float compress = ContactPulse();
+            float compress = 0;
+            float release = !platform && r.contacted ? FingerDrive(since,out compress) : 0;
+            if (platform) compress = ContactPulse();
             float wrist = compress-.60f*release;
             // Keep a compact two-hand window through the loading step. The
             // near-tape arm only reaches sideways after the actual takeoff.
@@ -366,6 +418,15 @@ namespace ProjectVolley
             if (settingForm == SettingForm.Platform) return "来球偏远 · 左右键均垫高球";
             if (NetTarget == 3) return "3号位 · 左键半高，右键快球";
             return route+" · 左键高球，右键平快";
+        }
+    }
+
+    public sealed partial class AthleteView
+    {
+        internal Vector3 SetWindow(Vector3 point)
+        {
+            var shoulderLine = trunk.localPosition+trunk.localRotation*new Vector3(0,.483f,0);
+            return root.InverseTransformPoint(point)-shoulderLine;
         }
     }
 }

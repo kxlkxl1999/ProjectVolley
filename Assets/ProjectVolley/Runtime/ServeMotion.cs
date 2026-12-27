@@ -7,7 +7,7 @@ namespace ProjectVolley
         // The free arm leads high, then drives its elbow down and folds across
         // the stomach. Rotate the upper arm before the forearm so the hand
         // follows an arc. The two bone lengths stay fixed throughout the pull.
-        private void GuideArm(bool hittingLeft,float age,float lead,float weight)
+        private void GuideArm(bool hittingLeft,float age,float lead,float weight,float reach = 0)
         {
             if (weight <= 0) return;
             int index = hittingLeft ? 1 : 0;
@@ -19,7 +19,7 @@ namespace ProjectVolley
             var rest = arm.upper.localPosition;
             var shoulder = Vector3.Lerp(rest,MoveShoulder(arm,side,.052f*(1-draw),.047f,.015f),weight);
             arm.shoulder.localPosition = shoulder;
-            float angle = Mathf.Lerp(43,-83,draw)*Mathf.Deg2Rad;
+            float angle = Mathf.Lerp(43+13*reach,-83,draw)*Mathf.Deg2Rad;
             var upper = new Vector3(side*(.12f+.10f*draw),Mathf.Sin(angle),Mathf.Cos(angle)).normalized;
             var lower = Vector3.Slerp(new Vector3(-side*.10f,.82f,.56f),
                 new Vector3(-side*.76f,-.025f,.65f),fold).normalized;
@@ -35,7 +35,7 @@ namespace ProjectVolley
         // Palm targets are in the server's frame, independent of the tracking
         // camera. The rendered hand and the swept collision point are identical.
         internal void ServeMotion(float lift, float load, float age, float impact,
-            bool under, bool floating, bool carrying, float planted, float airborne, PowerStroke stroke, float weight)
+            bool under, bool floating, bool carrying, float planted, float airborne, PowerStroke stroke, float weight, float flight)
         {
             // Ball.Step advances the toss in the tick that releases it. Pass
             // through the strike pose on that same clock, one tick before ETA.
@@ -46,6 +46,7 @@ namespace ProjectVolley
                 ? Mathf.SmoothStep(0,1,(impact >= 0 ? impact-.115f : age-.245f)/.16f)
                 : Mathf.SmoothStep(0,1,(age-strikeAge)/.19f);
             float coil = load*(1-swing);
+            float draw = Mathf.Sin(Mathf.PI*flight)*(1-swing);
             if (under)
             {
                 // Keep serve heading independent of the side-on stance. Transfer
@@ -56,9 +57,8 @@ namespace ProjectVolley
             }
             else
             {
-                trunk.localRotation *= Quaternion.Euler((-(9+15*airborne)*coil+13*airborne*follow)*weight,
-                    (20*coil-11*follow)*weight,0);
-                if (airborne > 0) AttackLegs(.23f*airborne,age,airborne,false);
+                trunk.localRotation *= Quaternion.Euler((-(9+7*airborne+8*draw)*coil+13*airborne*follow)*weight,
+                    (20*coil+9*draw-11*follow)*weight,-4*draw*weight);
             }
             head.localPosition = trunk.localPosition+trunk.localRotation*Vector3.up*.533f+
                 new Vector3(0,.185f,.058f);
@@ -77,7 +77,7 @@ namespace ProjectVolley
             if (under || release < 1)
                 ServeArm(0,left,Quaternion.Slerp(toss,Quaternion.Euler(36,9,57),retract),
                     new Vector3(-.67f,-.65f,-1),HandShape.Toss,0,weight);
-            if (!under) GuideArm(false,age,TrainingTrial.ServeLead,release*weight);
+            if (!under) GuideArm(false,age,TrainingTrial.ServeLead,release*weight,draw);
             if (stroke.Active)
             {
                 FinishPower(stroke,impact);
@@ -99,7 +99,7 @@ namespace ProjectVolley
                 var plane = Quaternion.Euler(-theta,yaw,0);
                 var direction = plane*Vector3.down;
                 var anchor = trunk.localPosition+trunk.localRotation*new Vector3(.201f,.483f,0);
-                right = anchor+direction*.692f;
+                right = anchor+direction*.697f;
                 var rotation = Quaternion.LookRotation(direction,plane*Vector3.right)*Quaternion.Euler(0,0,90);
                 // Carry the hinge plane through the bottom of the pendulum.
                 // A fixed downwards pole flips as the arm passes vertical.
@@ -116,8 +116,12 @@ namespace ProjectVolley
             // tangent continues into the sweep, even if the player misses.
             const float endSlope = .83f;
             float whip = u*u*((3-endSlope)+(endSlope-2)*u);
-            var wound = Vector3.Lerp(new Vector3(.205f,1.75f,-.25f),new Vector3(.165f,1.67f,-.31f),lead);
+            var wound = Vector3.Lerp(new Vector3(.205f,1.75f,-.25f)+new Vector3(-.027f,.08f,-.09f)*draw,
+                new Vector3(.165f,1.67f,-.31f),lead);
             right = Vector3.Lerp(right,wound,load);
+            // Route the wrist outside the shoulder. A straight line through
+            // its socket makes the elbow pole reverse during the toss.
+            right.x += .215f*Mathf.Sin(Mathf.PI*load);
             var contact = new Vector3(.026f,2.05f,.322f);
             right = Vector3.Lerp(right,contact,whip);
             // The wrist clears the crown instead of cutting through the head.
@@ -131,7 +135,7 @@ namespace ProjectVolley
             right = Vector3.Lerp(right,new Vector3(floating ? .16f : -.10f,1.12f,.425f),follow);
             right += tangent * (floating ? .5f*coast*(1-decay*decay)*(1-follow) : elapsed*decay*decay);
             float snap = floating ? 0 : Mathf.SmoothStep(0,1,(age-.139f)/.088f);
-            var windup = Quaternion.Euler(-109-35*lead,18,-24);
+            var windup = Quaternion.Euler(-109-35*lead-15*draw*(1-lead),18,-24);
             var strike = Quaternion.Euler(-83+snap*59,-5,-6);
             var turn = Quaternion.Slerp(Quaternion.Slerp(ready,windup,load),strike,whip);
             turn = Quaternion.Slerp(turn,Quaternion.Euler(29,-15,-35),follow);
@@ -139,6 +143,64 @@ namespace ProjectVolley
             pole = Vector3.Lerp(pole,new Vector3(.26f,.6f,.9f),lead);
             pole = Vector3.Lerp(pole,new Vector3(1,-.27f,-.25f),whip);
             ServeArm(1,right,turn,pole,floating ? HandShape.Float : HandShape.Spike,snap,weight);
+        }
+
+        private readonly Vector3[] lastPlant = new Vector3[2];
+        private readonly Quaternion[] lastSole = new Quaternion[2];
+        private bool servicePlanted;
+        internal void ResetServiceSteps() => servicePlanted = false;
+
+        // Start from the actual last stride, which may be either foot. Fold
+        // the heels around the hips with a short lag on the hitting side.
+        internal void ServiceSteps(float phase,bool grounded,float landed)
+        {
+            if (grounded && landed < 0)
+            {
+                for (int i=0;i<2;i++)
+                {
+                    lastPlant[i] = limbs[i].shoe.localPosition;
+                    lastSole[i] = limbs[i].shoe.localRotation;
+                }
+                servicePlanted = true;
+                return;
+            }
+            if (landed >= .16f) return;
+            for (int i=0;i<2;i++)
+            {
+                var leg = limbs[i];
+                int side = i*2-1;
+                var hip = leg.thigh.localPosition;
+                var landing = new Vector3(side*.182f,0,side*.026f);
+                Vector3 foot;
+                Quaternion turn;
+                if (grounded)
+                {
+                    float blend = Mathf.SmoothStep(0,1,landed/.16f);
+                    foot = Vector3.Lerp(landing,leg.shoe.localPosition,blend);
+                    turn = Quaternion.Slerp(Quaternion.Euler(0,side*9,0),leg.shoe.localRotation,blend);
+                }
+                else
+                {
+                    float drive = Mathf.SmoothStep(0,1,phase/.22f);
+                    float flex = Mathf.Sin(Mathf.PI*Mathf.Pow(phase,1+side*.12f));
+                    float kick = Mathf.SmoothStep(0,1,(phase-.52f)/.39f);
+                    float reach = Mathf.SmoothStep(0,1,(phase-.77f)/.23f);
+                    var offset = new Vector3(side*.068f,-.83f+(.13f+side*.017f)*flex,
+                        -.11f-(.27f+side*.045f)*flex+.22f*kick);
+                    var target = hip+Vector3.ClampMagnitude(offset,.849f)-Vector3.up*.097f;
+                    foot = Vector3.Lerp(servicePlanted ? lastPlant[i] : landing,target,drive);
+                    foot = Vector3.Lerp(foot,landing,reach);
+                    var ready = Quaternion.Euler(0,side*9,0);
+                    turn = Quaternion.Slerp(servicePlanted ? lastSole[i] : ready,
+                        Quaternion.Euler((19+28*flex)*(1-reach),side*8,0),drive);
+                }
+                var axis = foot + Vector3.up*.097f - hip;
+                var bend = Vector3.ProjectOnPlane(new Vector3(.17f*side,0,1),axis).normalized;
+                var knee = hip+.5f*axis+bend*Mathf.Sqrt(Mathf.Max(.0002f,.427f*.427f-.25f*axis.sqrMagnitude));
+                Segment(leg.thigh,hip,knee);
+                Segment(leg.calf,knee,hip+axis);
+                leg.shoe.SetLocalPositionAndRotation(foot,turn);
+            }
         }
 
         private void UnderhandStance(float weight, float swing, float follow)
@@ -152,7 +214,11 @@ namespace ProjectVolley
                 var leg = limbs[i];
                 int side = i*2-1;
                 var hip = hips.localPosition+hips.localRotation*new Vector3(side*.094f,0,0);
-                var foot = Vector3.Lerp(leg.shoe.localPosition,new Vector3(side*.13f,0,-side*.22f),weight);
+                float settled = Mathf.SmoothStep(0,1,(1-weight-(side>0 ? 0 : .47f))/.53f);
+                float step = follow > .99f ? settled : 1-weight;
+                float lift = Mathf.Sin(Mathf.PI*step);
+                var foot = Vector3.Lerp(new Vector3(side*.13f,0,-side*.22f),leg.shoe.localPosition,step);
+                foot.y += .079f*lift;
                 var ankle = foot+Vector3.up*.097f;
                 var axis = ankle-hip;
                 var bend = Vector3.ProjectOnPlane(hips.localRotation*new Vector3(side*.2f,0,1),axis).normalized;
@@ -160,7 +226,8 @@ namespace ProjectVolley
                 Segment(leg.thigh,hip,knee);
                 Segment(leg.calf,knee,ankle);
                 leg.shoe.localPosition = foot;
-                leg.shoe.localRotation = Quaternion.Slerp(leg.shoe.localRotation,Quaternion.Euler(0,42+side*18,0),weight);
+                leg.shoe.localRotation = Quaternion.Slerp(Quaternion.Euler(0,42+side*18,0),leg.shoe.localRotation,step)
+                    * Quaternion.Euler(18*lift,0,0);
             }
         }
 
@@ -169,7 +236,9 @@ namespace ProjectVolley
             var limb = limbs[index];
             int side = index*2-1;
             float lift = Mathf.InverseLerp(1.35f,2.02f,palm.y);
-            var shoulder = MoveShoulder(limb,side,.063f*lift*weight,.041f*palm.z*weight,.02f*lift*weight);
+            bool pendulum = index == 1 && shape == HandShape.Dig;
+            var shoulder = pendulum ? MoveShoulder(limb,side,0,0,0) :
+                MoveShoulder(limb,side,.063f*lift*weight,.041f*palm.z*weight,.02f*lift*weight);
             rotation = Quaternion.Slerp(limb.hand.localRotation,rotation,weight);
             palm = Vector3.Lerp(limb.hand.localPosition,palm,weight);
             var offset = rotation*Vector3.forward*(.065f*weight);

@@ -15,7 +15,7 @@ namespace ProjectVolley
                 bool jump = drill == Drill.JumpSet || drill == Drill.Dump || drill == Drill.OneSet;
                 bool fast = quick || drill == Drill.SetQuick || drill == Drill.LowSet;
                 int due = Mathf.RoundToInt((t.Report.predictedTime+.2f)/Dt);
-                float early = 0, middle = 0, priorPalm = 0;
+                float early = 0, middle = 0, priorPalm = 0, cushionBottom = 0;
                 bool pin = false;
                 for (int n=due;n>=-390 && !t.Ball.Landed;--n)
                 {
@@ -68,6 +68,10 @@ namespace ProjectVolley
                     if (drill == Drill.SetHigh && t.Report.passed)
                     {
                         float age = t.Clock-t.Report.contactTime;
+                        int tick = Mathf.RoundToInt(age/Dt);
+                        if (tick == 2) cushionBottom = t.last.Hands.y;
+                        if (tick == CushionTime && t.last.Hands.y-cushionBottom < .042f)
+                            throw new InvalidOperationException($"Set arms lagged ball release: rise={t.last.Hands.y-cushionBottom:F3}");
                         if ((age < Dt*.5f && t.Ball.Velocity.y >= 0) ||
                             (age > .055f && age < .09f && t.Ball.Velocity.y <= 0))
                             throw new InvalidOperationException($"Set cushion/release at {age}s");

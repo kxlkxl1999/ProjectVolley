@@ -58,7 +58,7 @@ namespace ProjectVolley
             float crouch, float receive, float stridePhase, bool firstPerson,
             float lateralPlant = 0, float platformHeight = -1, float platformSide = 0, float extendedKnee = 0,
             float impact = 0, float cushion = 0, float sideReach = 0, float loadForward = 0,
-            Vector3 drive = default)
+            Vector3 drive = default, float stepRecovery = 0, float blockFlight = -1)
         {
             root.SetPositionAndRotation(feet, Quaternion.Euler(0, yawDegrees, 0));
             palmOffset[0] = palmOffset[1] = Vector3.zero;
@@ -72,6 +72,8 @@ namespace ProjectVolley
             float free = grounded ? (1-r)*(1-loadForward) : 0;
             Vector3 transfer = root.InverseTransformDirection(drive)*free;
             float flank = Mathf.Clamp(platformSide/.25f,-1,1)*Mathf.SmoothStep(0,1,r);
+            float brace = lateralPlant*(1-run)*(grounded ? 1 : 0);
+            float settle = Mathf.SmoothStep(0,1,(stepRecovery-.46f)/.45f);
             float fall = grounded ? 0 : Mathf.Clamp01(.45f - velocity.y * .11f);
             float drop = .32f*c;
             float jog = grounded ? Mathf.SmoothStep(0,1,run*1.3f)*(1-r)*(1-c)*(1-loadForward) : 0;
@@ -79,10 +81,12 @@ namespace ProjectVolley
             centre += new Vector3(.053f*sideReach+.052f*flank+.037f*transfer.x,
                 .038f*jog+.028f*sprint*jog*Mathf.Cos(2*stridePhase)-.029f*transfer.magnitude,
                 .158f*loadForward+.042f*transfer.z);
+            centre.x += brace*(.063f*(1-settle)-.035f*Mathf.Sin(Mathf.PI*settle));
             hips.localPosition = trunk.localPosition = centre;
-            hips.localRotation = Quaternion.Euler(4*jog, -sway*12+flank*13, flank*7+2*sway);
+            hips.localRotation = Quaternion.Euler(4*jog, -sway*12+flank*13+brace*9*(1-settle), flank*7+2*sway);
             trunk.localRotation = Quaternion.Euler(11+17*c+run*7+r*6+6*jog*sprint+19*loadForward+13*transfer.z,
-                sway*13*(1-r)+sideReach*8+flank*9, -sway*3-17*sideReach+flank*13-10*transfer.x);
+                sway*13*(1-r)+sideReach*8+flank*12+brace*6*(1-settle),
+                -sway*3-17*sideReach+flank*10-10*transfer.x);
             Vector3 neck = centre + trunk.localRotation * new Vector3(0,.533f,0);
             head.localPosition = neck + new Vector3(0,.185f,.058f);
             head.localRotation = Quaternion.Euler(-9*fall+6*r,0,-sway*3);
@@ -129,9 +133,30 @@ namespace ProjectVolley
                     foot.x = side * Mathf.Max(.092f, side * foot.x);
                     foot.z += travel.z - .12f*sprint*recover*motion.normalized.z;
                     foot -= transfer*.066f;
-                    float outside = Mathf.Max(0, lateralPlant*side);
-                    foot.x += side * (.07f * outside + .16f * Mathf.Max(0, -lateralPlant*side));
-                    foot.z += .085f * outside;
+                    if (lateralPlant != 0)
+                    {
+                        // Load the outside shoe, collect the trailing foot and
+                        // only then free the support foot. No simultaneous slide.
+                        bool outside = lateralPlant*side > 0;
+                        float collect = Mathf.SmoothStep(0,1,(stepRecovery-(outside ? .52f : 0))/.48f);
+                        float amount = Mathf.Abs(lateralPlant);
+                        float high = (outside ? .056f : .082f)*Mathf.Sin(Mathf.PI*collect)*amount;
+                        float x = Mathf.Lerp(outside ? .299f : .365f,.192f,collect);
+                        float z = side*.042f+(outside ? .085f*(1-collect) : 0);
+                        foot.x = Mathf.Lerp(foot.x,side*x,amount*(1-run));
+                        foot.z = Mathf.Lerp(foot.z,z,amount*(1-run));
+                        foot.y += high;
+                        lift += 3*high;
+                    }
+                }
+                else if (blockFlight >= 0)
+                {
+                    // The feet leave from the last plant. Do not switch to a
+                    // hitter's trailing heel as soon as grounded turns false.
+                    float toe = Mathf.SmoothStep(0,1,blockFlight/.11f)*(1-fall);
+                    foot.y = .015f*toe;
+                    foot.z -= .081f*toe;
+                    lift = .16f*toe;
                 }
                 else foot.z -= .27f*(1-fall);
                 // Blockers extend almost fully at the apex. The hitter keeps a
@@ -171,7 +196,7 @@ namespace ProjectVolley
                     elbow = Vector3.Lerp(elbow,pumpElbow,jog);
                     wrist = Vector3.Lerp(wrist,pumpElbow+fore*(Vector3.forward*.31f),jog);
                 }
-                if (!grounded)
+                if (!grounded && blockFlight < 0)
                 {
                     elbow += new Vector3(side*.045f,.21f,.16f)*(1-fall);
                     wrist += new Vector3(side*.04f,.48f,.055f)*(1-fall);
@@ -200,6 +225,30 @@ namespace ProjectVolley
                 limb.grip.Pose(HandShape.Ready, 1, stride);
                 if (r > 0) limb.grip.Pose(HandShape.Platform, join, impact);
             }
+        }
+
+        // The controller is ballistic in flight. A rotation around the hips
+        // alone translates the visible body when both heels fold or the
+        // hitting arm swings. Counter-translate the entire articulated rig
+        // about its estimated mass centre. This affects real contact points
+        // as well as the mesh and never moves the motor or a ball in flight.
+        internal void BalanceFlight(float elapsed,float duration)
+        {
+            float weight = Mathf.SmoothStep(0,1,elapsed/.148f)
+                * Mathf.SmoothStep(0,1,(duration-elapsed)/.125f);
+            if (weight <= 0) return;
+            Vector3 centre = .25f*hips.localPosition + .08f*head.localPosition;
+            foreach (var limb in limbs)
+            {
+                var ankle = limb.calf.localPosition+limb.calf.localRotation*Vector3.up*limb.calf.localScale.y;
+                centre += .139f*limb.upper.localPosition + .022f*limb.fore.localPosition +
+                    .014f*limb.hand.localPosition + .05f*limb.thigh.localPosition +
+                    .0725f*limb.calf.localPosition + .03f*ankle + .0075f*limb.shoe.localPosition;
+            }
+            var delta = new Vector3(0,1.01f,.046f)-centre;
+            // Keep the existing contact envelope near the net and during
+            // take-off/landing. The inference is approximate, not a force.
+            TranslatePose(Vector3.ClampMagnitude(delta,.155f)*weight,false);
         }
 
         private void PlaceNeck()

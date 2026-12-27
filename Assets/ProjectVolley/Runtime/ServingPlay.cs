@@ -34,6 +34,7 @@ namespace ProjectVolley
 
         private void BeginServe(bool reset)
         {
+            Body.ResetServiceSteps();
             if (reset) Player.Feet = new Vector3(0,0,ServeJump ? -12.55f : -10.10f);
             releasing = false;
             Body.ResetNetArms();
@@ -164,16 +165,50 @@ namespace ProjectVolley
             if (Report.presses > 0) serveAge = Clock-Report.scheduledActionTime;
         }
 
+        private float ServiceBend
+        {
+            get
+            {
+                if (!ServeJump || WaitingServe) return Player.Crouch;
+                float eta = Remaining - jumpLead;
+                if (!Player.Grounded)
+                {
+                    // Keep the bend we actually took off with, including an
+                    // early jump. Unfold over the first part of the ascent.
+                    float elapsed = Clock-Report.jumpTime;
+                    return ServiceLoad(eta+elapsed+Dt)*Ease(elapsed,.116f,-Dt);
+                }
+                if (Report.jumpLanded)
+                {
+                    float age = Clock - Report.jumpLandingTime;
+                    return .49f * Ease(age,0,.10f) * Ease(age,.33f,.10f);
+                }
+                // Prepare during the last approach stride. A missed jump
+                // releases the bend too, without forcing a take-off.
+                return ServiceLoad(eta);
+            }
+        }
+
+        private static float ServiceLoad(float eta) =>
+            .29f * Ease(eta,.37f,.205f) * Ease(eta,.025f,.205f);
+
         private void ServePose()
         {
             float windup = WaitingServe ? 0 : Mathf.SmoothStep(0,1,(Clock+TossLift)/.43f);
             float age = Report.presses == 0 ? 0 : Mathf.Max(0,serveAge);
             float impact = Report.contacted ? Clock-Report.contactTime : -1;
             float recover = Mathf.SmoothStep(1,0,((Report.presses == 0 ? -Remaining : age-ServeLead)-.26f)/.28f);
+            float flight = 0;
+            if (ServeJump && !WaitingServe)
+            {
+                float duration = Mathf.Max(Dt,2*Report.takeoffVelocity.y/9.81f);
+                if (!Player.Grounded) flight = Mathf.Clamp01((Clock-Report.jumpTime+Dt)/duration);
+                Body.ServiceSteps(flight,Player.Grounded,Report.jumpLanded ? Clock-Report.jumpLandingTime : -1);
+            }
             if (recover <= 0) return;
             Body.ServeMotion(LiftFraction,windup,age,impact,Underhand,Float,WaitingServe || releasing,
                 Player.Grounded ? Mathf.InverseLerp(1.6f,0,Player.Speed) : 0,
-                ServeJump ? Mathf.InverseLerp(0,.42f,Player.Feet.y) : 0, powerStroke, recover);
+                ServeJump ? Mathf.InverseLerp(0,.42f,Player.Feet.y) : 0, powerStroke, recover,flight);
             Body.StabiliseNetArms(Clock);
         }
 

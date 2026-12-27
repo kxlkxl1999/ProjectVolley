@@ -51,6 +51,8 @@ namespace ProjectVolley
             holdPose = landing = nextJump = peakRun = LandedSpeed = 0;
         }
 
+        internal void FinishSave() => Drive = Vector3.zero;
+
         public void CancelCharge()
         {
             Charging = false;

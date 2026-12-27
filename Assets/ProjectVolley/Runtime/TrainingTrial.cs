@@ -217,13 +217,21 @@ namespace ProjectVolley
             {
                 // DivePose owns the airborne phase of a horizontal save.
                 // Do not blend a vertical jump into its takeoff for one frame.
-                Body.Pose(p.Feet, bodyYaw, p.Velocity, p.Grounded || Diving, IsDive ? SaveCrouch : p.Crouch, p.Receive,
+                bool blocker = Drill == Drill.Block || Drill == Drill.MoveBlock;
+                float gait = IsAttack ? AttackGait : 1;
+                Vector3 strideVelocity = new Vector3(p.Velocity.x*gait,p.Velocity.y,p.Velocity.z*gait);
+                Body.Pose(p.Feet, bodyYaw, strideVelocity, p.Grounded || Diving,
+                    IsDive ? SaveCrouch : IsAttack ? AttackCrouch : IsSet ? SettingCrouch :
+                    IsServe ? ServiceBend : blocker ? BlockBend() : p.Crouch, p.Receive,
                     p.Stride, CameraIndex == 0, extendedKnee: IsAttack ? 158f :
                     Drill == Drill.Block || Drill == Drill.MoveBlock ? 170f : 0, loadForward: leanIn,
-                    drive: Diving ? Vector3.zero : p.Drive);
+                    drive: Diving ? p.Drive * (1 - Ease(saveAge, 0, .14f)) : p.Drive*gait,
+                    blockFlight: blocker && !p.Grounded ? Clock-Report.jumpTime+Dt : -1);
                 if (IsNet) NetPose();
                 else if (IsDive) DivePose();
                 else ServePose();
+                if ((IsAttack || ServeJump) && !p.Grounded)
+                    Body.BalanceFlight(Clock-Report.jumpTime+Dt, 2*Report.takeoffVelocity.y/9.81f);
             }
             else PassPose();
             Body.LookAtBall(Ball.Position, Diving);
@@ -232,6 +240,23 @@ namespace ProjectVolley
             ArmPose a;
             Body.ArmPoints(out a.l0, out a.l1, out a.r0, out a.r1);
             return a;
+        }
+
+        private float BlockBend()
+        {
+            // The jump button can be held for an arbitrary time. Load early
+            // and start extending as the ball reaches the blocking window.
+            float Load(float held,float eta) =>
+                Ease(held,0,.105f)*(.13f+.21f*Ease(eta,.34f,.56f));
+            if (!Player.Grounded)
+            {
+                float elapsed = Clock-Report.jumpTime;
+                float initial = Load(Report.chargeSeconds-Dt,Remaining+elapsed+Dt);
+                return initial * Ease(elapsed,.112f,-Dt);
+            }
+            float age = Clock-Report.jumpLandingTime;
+            float absorb = Report.jumpLanded ? .52f*Ease(age,0,.10f)*Ease(age,.33f,.10f) : 0;
+            return Mathf.Max(absorb, Player.Charging ? Load(Player.Hold,Remaining) : 0);
         }
 
         public void Tick(MotionInput input)
