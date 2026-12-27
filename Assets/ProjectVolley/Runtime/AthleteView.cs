@@ -8,7 +8,7 @@ namespace ProjectVolley
     public sealed partial class AthleteView
     {
         private const int Ink = 0x18233D, Navy = 0x263859, Coral = 0xE55036, Gold = 0xFFB749,
-            White = 0xFFF4DF, Skin = 0xD98C63, Blush = 0xB6654E, Hair = 0x241C32, Lock = 0x433046;
+            White = 0xFFF4DF, Skin = 0xFFC096, Blush = 0xDB795D;
         private readonly Transform root, trunk, hips, head, neckBone;
         internal Transform Root => root;
         internal Vector3 ViewCenter => trunk.TransformPoint(Vector3.up * .23f);
@@ -24,7 +24,7 @@ namespace ProjectVolley
 
         public AthleteView(Transform parent, Shader litShader)
         {
-            shader = litShader;
+            shader = Resources.Load<Shader>("Volley/Ink") ?? litShader;
             root = new GameObject("Athlete 11").transform;
             root.SetParent(parent, false);
             hips = Part("Shorts");
@@ -241,17 +241,39 @@ namespace ProjectVolley
         private void FillMesh(Mesh mesh, Renderer renderer)
         {
             var mats = new List<Material>();
+            var outline = new List<int>();
+            if (vertices.Count > 65534) mesh.indexFormat = IndexFormat.UInt32;
             mesh.SetVertices(vertices);
             mesh.subMeshCount = indices.Count;
             foreach (var p in indices)
             {
                 mesh.SetTriangles(p.Value,mats.Count);
                 mats.Add(Paint(p.Key));
+                if ((p.Key & 0x1000000) == 0) outline.AddRange(p.Value);
             }
             mesh.RecalculateNormals();
+            if (outline.Count>0)
+            {
+                mesh.subMeshCount++;
+                mesh.SetTriangles(outline,mats.Count);
+                mats.Add(Outline);
+            }
             renderer.sharedMaterials = mats.ToArray();
             indices.Clear();
             vertices.Clear();
+        }
+
+        private Material line;
+        private Material Outline
+        {
+            get
+            {
+                if (line) return line;
+                line = new Material(shader) { name = "Midnight contour" };
+                line.SetFloat("_Cull",(float)CullMode.Front);
+                line.SetFloat("_Ink",2.45f);
+                return line;
+            }
         }
 
         private Material Paint(int rgb)
@@ -261,9 +283,7 @@ namespace ProjectVolley
                 m = new Material(shader);
                 Color colour = new Color32((byte)(rgb>>16),(byte)(rgb>>8),(byte)rgb,255);
                 m.SetColor("_BaseColor", colour);
-                m.SetFloat("_Smoothness", .21f);
-                m.EnableKeyword("_EMISSION");
-                m.SetColor("_EmissionColor", colour.linear*.27f);
+                m.SetFloat("_Flat", (rgb & 0x2000000) != 0 ? 1 : rgb == Skin ? .35f : 0);
                 colours.Add(rgb,m);
             }
             return m;

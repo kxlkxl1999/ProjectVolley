@@ -1,6 +1,11 @@
-ProjectVolley  /  技术试打与单球回放  /  Windows x64  0.7.0
+ProjectVolley  /  技术试打与单球回放  /  Windows x64  0.8.0
 
 请先完整解压，再双击 ProjectVolley.exe。保留旁边所有数据目录和运行库。
+
+先看新球员和球网
+    按 I 查看 11 号球员，拖动旋转，滚轮缩放，空格切换全身和近景，I 或 Esc 返回。
+    在「拦网争球」选 NET-001 强击挂网、NET-002 白带回弹。先放一球落地，再按 V、J 看特写。
+    用左右方向键逐帧观察网面，V 返回后按 R 重发，触网后点左键救起反弹球。
 
 一轮怎么练
     1  打开游戏进入技术清单。点击分组，再选一项看右侧来球、操作和观察重点。
@@ -38,6 +43,7 @@ ProjectVolley  /  技术试打与单球回放  /  Windows x64  0.7.0
 回看刚才那一球
     V            触球或首次落地后进入回放。按 V 或 Esc 回到训练，训练时间原地暂停。
     C            暂停在触球帧，漏接时定位首次落地。
+    J            首次触网特写，自动切到网边的自由机位。
     G            手部特写，再按一次回到原机位。可用滚轮缩放，按住右键旋转。
                  试试正面垫球，按 V、C、G 后逐帧倒看合掌和并拢拇指，再按 G 看肩肘发力。
     空格         播放或暂停            Home   从头再播
@@ -59,7 +65,7 @@ ProjectVolley  /  技术试打与单球回放  /  Windows x64  0.7.0
     只显示当前发行包的反馈。要复查旧版，请打开原来的游戏包。
 
 记录目录
-    %USERPROFILE%\AppData\LocalLow\ProjectVolley\ProjectVolley\Releases\v0.7.0\<构建编号>\Feedback
+    %USERPROFILE%\AppData\LocalLow\ProjectVolley\ProjectVolley\Releases\v0.8.0\<构建编号>\Feedback
     每条意见有 JSON、同名 .jsonl.gz 逐帧轨迹和可选 WAV。构建编号见 ProjectVolley.build.json。
     反馈框点「查看本地目录」可以找到这些文件。不要在未保存时按 Esc。
 

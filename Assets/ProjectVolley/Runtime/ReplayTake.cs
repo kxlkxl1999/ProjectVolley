@@ -21,6 +21,7 @@ namespace ProjectVolley
             public Vector3 feet, movement, spin;
             public MotionInput input, motor;
             public Vector2 adjustment;
+            public NetState net;
             public bool grounded, charging, locked, slow;
             public int camera, netHits, setTarget;
             public string action;
@@ -55,6 +56,7 @@ namespace ProjectVolley
         internal int Launch { get; private set; }
         internal int Contact { get; private set; }
         internal int Landing { get; private set; }
+        internal int FirstNet { get; private set; }
         internal bool Available => Count > 1 && (Contact >= 0 || Landing >= 0);
         internal bool Finished => Count == Capacity || (Landing >= 0 && Count > Landing + Recovery);
 
@@ -63,7 +65,7 @@ namespace ProjectVolley
         internal void Begin(TrialReport source)
         {
             start = Count = 0;
-            Launch = Contact = Landing = -1;
+            Launch = Contact = Landing = FirstNet = -1;
             Source = source;
             Report = null;
         }
@@ -91,6 +93,7 @@ namespace ProjectVolley
             bool floor = Landing < 0 && Source.landed;
             if (touch) Contact = Count;
             if (floor) Landing = Count;
+            if (FirstNet < 0 && t.Ball.NetHits > 0) FirstNet = Count;
             int index = (start + Count++) % Capacity;
             frames[index] = new Frame {
                 ball = t.Ball.Position, rotation = spin, velocity = t.Ball.Velocity,
@@ -99,7 +102,7 @@ namespace ProjectVolley
                 grounded = t.Player.Grounded, charging = t.Player.Charging, hold = t.Player.Hold,
                 crouch = t.Player.Crouch, receive = t.Player.Receive, stride = t.Player.Stride,
                 rise = t.Player.LastRise, locked = t.LockView, action = t.Report.action,
-                camera = t.CameraIndex, slow = slow, netHits = t.Ball.NetHits,
+                camera = t.CameraIndex, slow = slow, netHits = t.Ball.NetHits, net = t.Ball.Net,
                 input = input, motor = t.Applied, adjustment = t.Report.mouseAdjustment,
                 setTarget = t.IsSet ? t.NetTarget : 0
             };
@@ -123,6 +126,7 @@ namespace ProjectVolley
             x.ball = Vector3.Lerp(x.ball,y.ball,weight);
             x.rotation = Quaternion.Slerp(x.rotation,y.rotation,weight);
             x.center = Vector3.Lerp(x.center,y.center,weight);
+            x.net = NetState.Lerp(x.net,y.net,weight);
             // Discrete impulses should never report a velocity halfway through a collision.
             ball.SetPositionAndRotation(x.ball,x.rotation);
             return x;

@@ -61,7 +61,11 @@ namespace ProjectVolley
 
         public void Pass() => Play(pass);
         public void Floor() => Play(floor);
-        public void Net() => Play(net);
+        public void Net(float speed)
+        {
+            if (!disposed && source && source.isActiveAndEnabled && net)
+                source.PlayOneShot(net, Mathf.Lerp(.36f,1.25f,Mathf.InverseLerp(1,20,speed)));
+        }
         public void Land() => Play(land);
         public void Footstep() => Play((alternate = !alternate) ? left : right);
 

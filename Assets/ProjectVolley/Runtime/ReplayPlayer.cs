@@ -14,6 +14,7 @@ namespace ProjectVolley
         private readonly ReplayCamera rig;
         private readonly Camera camera;
         private readonly ReplayHud hud;
+        private readonly WovenNet net;
         private ReplayTake recording, previous, watching;
         private Vector3 returnPosition;
         private Quaternion returnRotation;
@@ -36,6 +37,7 @@ namespace ProjectVolley
         public float Launch => Stamp(watching.Launch);
         public float Contact => Stamp(watching.Contact);
         public float Landing => Stamp(watching.Landing);
+        public float FirstNet => Stamp(watching.FirstNet);
         public float Height => frame.ball.y;
         public float BallSpeed => frame.velocity.magnitude;
         public string Mode => rig.Mode;
@@ -48,8 +50,9 @@ namespace ProjectVolley
         // nested joints per finger, including nodes hidden by the current view.
         private static Transform[] Parts(Transform root) => root.GetComponentsInChildren<Transform>(true);
 
-        public ReplayPlayer(AthleteView athlete, Transform ball, Camera view, Font font)
+        public ReplayPlayer(AthleteView athlete, Transform ball, Camera view, Font font, WovenNet cloth)
         {
+            net = cloth;
             originalBall = ball;
             original = Parts(athlete.Root);
             recording = new ReplayTake(original.Length);
@@ -130,7 +133,9 @@ namespace ProjectVolley
             clean = false;
             cursor = Mathf.Max(0,watching.Launch - 24);
             frame = watching.Display(cursor,ghost,replayBall);
+            net.Present(frame.net);
             rig.Reset(frame.center,frame.ball,frame.yaw,watching);
+            if (watching.FirstNet>=0 && Report.drill.StartsWith("NET-")) FrameNet();
             Playing = true;
             return true;
         }
@@ -154,7 +159,25 @@ namespace ProjectVolley
             Playing = false;
             cursor = Mathf.Clamp(index,0,watching.Count-1);
             frame = watching.Display(cursor,ghost,replayBall);
+            net.Present(frame.net);
             rig.Update(frame.center,frame.ball,0,false);
+        }
+
+        private void FrameNet()
+        {
+            var impact = watching.At(watching.FirstNet).ball;
+            Vector3 center = new Vector3(impact.x,impact.y,0);
+            float side = impact.x>3 ? -1 : 1;
+            float approach = watching.At(Mathf.Max(0,watching.FirstNet-1)).ball.z;
+            var eye = center + new Vector3(side*1.64f,.35f,approach>0 ? .76f : -.76f);
+            rig.Restore("自由飞行",eye,Quaternion.LookRotation(center-eye,Vector3.up));
+        }
+
+        internal void ToNet()
+        {
+            if (watching.FirstNet < 0) return;
+            SeekFrame(watching.FirstNet);
+            FrameNet();
         }
 
         internal void ToEvent() => SeekFrame(watching.Contact >= 0 ? watching.Contact : watching.Landing);
@@ -178,6 +201,7 @@ namespace ProjectVolley
                     Playing = !Playing;
                 }
                 if (k.cKey.wasPressedThisFrame) ToEvent();
+                if (k.jKey.wasPressedThisFrame) ToNet();
                 bool left = k.leftArrowKey.isPressed, right = k.rightArrowKey.isPressed;
                 bool pressed = k.leftArrowKey.wasPressedThisFrame || k.rightArrowKey.wasPressedThisFrame;
                 if (pressed || (left != right && (repeat -= dt) <= 0))
@@ -191,6 +215,7 @@ namespace ProjectVolley
                 cursor = Mathf.Min(cursor + Mathf.Min(dt,.10f)*Speed*ReplayTake.Rate, watching.Count-1);
                 if (cursor >= watching.Count-1) Playing = false;
                 frame = watching.Display(cursor,ghost,replayBall);
+                net.Present(frame.net);
             }
             // SeekFrame already applied the pose. A paused camera can orbit the
             // same hand without rewriting every transform on every render.
@@ -206,6 +231,7 @@ namespace ProjectVolley
         {
             public string camera;
             public float seconds, fromFeed, contactSeconds, speed;
+            public float firstNetSeconds, netTravel;
             public int frameIndex;
             public Vector3 ball, ballVelocity, playerCenter, eye;
             public Vector3 leftElbow, leftHand, rightElbow, rightHand;
@@ -226,6 +252,7 @@ namespace ProjectVolley
             var sample = new Observation {
                 camera = Mode, seconds = Time, fromFeed = frame.clock,
                 contactSeconds = Contact, speed = Speed, frameIndex = (int)cursor,
+                firstNetSeconds = FirstNet, netTravel = net.MaxTravel,
                 ball = frame.ball, ballVelocity = frame.velocity, playerCenter = frame.center,
                 leftElbow = frame.leftElbow, leftHand = frame.leftHand,
                 rightElbow = frame.rightElbow, rightHand = frame.rightHand,

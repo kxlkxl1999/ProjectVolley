@@ -21,6 +21,8 @@ namespace ProjectVolley
         private static readonly Rect Back = new Rect(1116, 44, 116, 40);
         private static readonly Rect Start = new Rect(828, 565, 388, 52);
         private static readonly Rect Advance = new Rect(1066, 647, 166, 40);
+        private static readonly Rect Outfit = new Rect(898,647,151,40);
+        internal const int Inspect = -4;
         private static readonly Rect Prev = new Rect(576, 577, 90, 38);
         private static readonly Rect Next = new Rect(676, 577, 90, 38);
         private static readonly Rect Cancel = new Rect(404, 407, 206, 46);
@@ -134,6 +136,7 @@ namespace ProjectVolley
                 return None;
             }
             if (back || Click(Back)) return Close;
+            if (Click(Outfit) || key?.iKey.wasPressedThisFrame==true) return Inspect;
             if (Click(Advance)) { confirming = true; return None; }
             if (Click(Start) && Item.Playable) return Selected;
             if (Click(Prev)) Page(-1);
@@ -213,8 +216,9 @@ namespace ProjectVolley
                 DrawList(progress);
                 DrawDetails(progress);
                 Fill(new Rect(44, 635, 1188, 1), Tile);
-                Label(new Rect(48, 648, 984, 38),
-                    "← →  分组     ↑ ↓ / 滚轮  选择     PgUp / PgDn  翻页     Enter  试打     L  反馈存档     M / Esc  返回", 15, Slate);
+                Label(new Rect(48, 648, 842, 38),
+                    "← →  分组     ↑ ↓ / 滚轮  选择     PgUp / PgDn  翻页     Enter  试打     L  存档     M / Esc  返回", 15, Slate);
+                Button(Outfit, "查看球员    I", Tile, Mint);
                 Button(Advance, "开始下一轮", Tile, Gold);
                 if (confirming) DrawConfirmation(progress);
             }

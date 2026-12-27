@@ -58,6 +58,7 @@ namespace ProjectVolley
             }
             string hint = "";
             if (notice.Length > 0) hint = notice;
+            else if (trial.NetTest && r.landed) hint = (r.contacted ? r.result : "触网落地")+"    V 回放  ·  J 触网特写";
             else if (trial.IsNet && r.landed) hint = trial.NetHint();
             else if (!r.contacted && !r.landed) hint = trial.Guidance();
             else if (r.landed && !r.contacted && (trial.IsDive || trial.IsNet || trial.IsServe))
@@ -81,7 +82,7 @@ namespace ProjectVolley
 
             // Leave the forearms and wrists visible in the middle of the frame.
             Block(22,h-85,399,64,Dark);
-            Text(40,h-83,374,"M   技术清单      P   上一项      N   下一项",15,White);
+            Text(40,h-83,374,"M  技术清单     P  上一项     N  下一项     I  球员",15,White);
             Text(40,h-54,374,"WASD   移动     R   重发     E   原位     Q   难度",14,Slate);
             Block(w-436,h-85,414,64,Dark);
             string replayKey = replay.IsCurrent(r) ? "V   回放本球" : replay.Available ? "V   回放上一球" : "V   回放";

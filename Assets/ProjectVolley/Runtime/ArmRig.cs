@@ -8,15 +8,9 @@ namespace ProjectVolley
         {
             string name = side < 0 ? "Left " : "Right ";
             limb.shoulder = Part(name+"shoulder");
-            // Rounded raglan cap overlaps the clavicle and the mobile sleeve.
-            Oval(Navy, -side*.025f, 0,0, .102f,.082f,.099f);
-            Oval(Navy, -side*.067f,.015f,0, .08f,.067f,.093f);
+            BuildCap(side);
             limb.upper = Part(name+"upper arm");
-            Form(Navy,R(-.18f,.04f,.04f),R(-.09f,.078f,.079f),R(.04f,.087f,.087f),
-                R(.17f,.088f,.088f),R(.29f,.087f,.088f),R(.36f,.081f,.083f),
-                R(.39f,.085f,.086f),R(.46f,.083f,.084f),R(.51f,.078f,.08f));
-            Form(Gold,R(.38f,.086f,.088f),R(.429f,.085f,.087f));
-            Form(Ink,R(.465f,.084f,.085f),R(.51f,.081f,.083f));
+            BuildSleeve();
             Flush();
             limb.fore = new GameObject(name+"forearm").transform;
             limb.fore.SetParent(root,false);
@@ -63,16 +57,7 @@ namespace ProjectVolley
         {
             // Bind at a straight elbow (y = 0), then distribute the bend over
             // the rings on either side. The wrist tape follows the forearm.
-            Form(Skin, R(-.23f,.056f,.056f),R(-.17f,.061f,.061f),R(-.13f,.063f,.063f),
-                R(-.089f,.060f,.060f),R(-.058f,.054f,.054f),R(-.04f,.051f,.051f),
-                R(-.022f,.050f,.050f), R(-.009f,.051f,.051f),R(0,.052f,.052f),
-                R(.009f,.052f,.052f),R(.024f,.053f,.053f),R(.044f,.054f,.054f),
-                R(.074f,.055f,.055f),R(.115f,.052f,.052f),R(.173f,.045f,.045f),
-                R(.227f,.037f,.037f),R(.275f,.032f,.032f),R(.311f,.028f,.028f),
-                R(.322f,.026f,.026f),R(.333f,.021f,.021f),R(.343f,.001f,.001f));
-            Form(White,R(.258f,.037f,.037f),R(.262f,.038f,.038f),R(.311f,.035f,.035f),
-                R(.32f,.034f,.034f));
-            Form(side > 0 ? Coral : Navy,R(.262f,.038f,.038f),R(.268f,.0378f,.0378f));
+            BuildBareArm(side);
             var mesh = new Mesh { name = limb.fore.name };
             var weights = new BoneWeight[vertices.Count];
             for (int j=0; j<vertices.Count; j++)

@@ -295,13 +295,15 @@ namespace ProjectVolley
                 mesh.bindposes = bind;
                 mesh.boneWeights = weights.ToArray();
                 mesh.RecalculateNormals();
+                mesh.subMeshCount = 3;
+                mesh.SetTriangles(flesh,2);
                 var renderer = bones[0].gameObject.AddComponent<SkinnedMeshRenderer>();
                 renderer.sharedMesh = mesh;
                 renderer.bones = bones;
                 renderer.rootBone = bones[0];
                 renderer.quality = SkinQuality.Bone2;
                 renderer.localBounds = new Bounds(Vector3.forward*.07f, Vector3.one*.43f);
-                renderer.sharedMaterials = new[] { model.Paint(Skin), model.Paint(0xEDAC89) };
+                renderer.sharedMaterials = new[] { model.Paint(Skin), model.Paint(0xFFB097), model.Outline };
             }
         }
     }

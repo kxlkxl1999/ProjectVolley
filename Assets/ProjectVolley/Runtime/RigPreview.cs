@@ -41,6 +41,95 @@ namespace ProjectVolley
                     Shot(name);
                 }
 
+                trial.CameraIndex = 1;
+                trial.Begin(Drill.Front,true,1);
+                lab.Present(0,true);
+                yield return new WaitForEndOfFrame();
+                var head = trial.Body.Root.Find("Head").position;
+                Angle("portrait", head-Vector3.up*.025f, new Vector3(.29f,.062f,1.02f),31);
+                Angle("face", head, new Vector3(0,.012f,.87f),32);
+                Angle("uniform", head-Vector3.up*.65f, new Vector3(1.55f,.30f,3.05f),37);
+                Angle("back", head-Vector3.up*.65f, new Vector3(-1.37f,.45f,-3.08f),37);
+                Angle("gym", new Vector3(.5f,1.67f,0), new Vector3(6.2f,3.7f,-12.5f),58);
+                Angle("huddle", head-Vector3.up*.32f, new Vector3(1.01f,.041f,1.34f),39);
+                bool netMotion=Array.IndexOf(args,"-netMotion")>=0;
+                Vector3 before=camera.transform.position;
+                Quaternion orientation=camera.transform.rotation;
+                string unchanged=trial.Snapshot("before",false);
+                lab.MenuChoice(SkillMenu.Inspect);
+                yield return new WaitForEndOfFrame();
+                Shot("club");
+                if(netMotion)
+                {
+                    string turn=Path.Combine(folder,"Player");
+                    Directory.CreateDirectory(turn);
+                    for(int j=0;j<180;j++)
+                    {
+                        lab.Showcase.Preview(j/179f);
+                        yield return new WaitForEndOfFrame();
+                        ok &= SaveFrame(camera,j.ToString("D3"),turn);
+                    }
+                }
+                lab.Showcase.Close(trial.Ball.Net);
+                ok &= (before-camera.transform.position).sqrMagnitude<1e-7f &&
+                    Quaternion.Angle(orientation,camera.transform.rotation)<.05f &&
+                    unchanged==trial.Snapshot("before",false);
+                Debug.Log("Ink preview: restored player and camera="+ok);
+                foreach(var drill in new[]{ Drill.NetDrive, Drill.TapeDrop })
+                {
+                    trial.CameraIndex=2;
+                    trial.Begin(drill,false,.55f);
+                    float peak=0;
+                    int atPeak=0;
+                    for (int step=0;step<270;step++)
+                    {
+                        lab.Step(default);
+                        lab.Present(TrainingTrial.Dt);
+                        if(lab.NetView.MaxTravel>peak) { peak=lab.NetView.MaxTravel; atPeak=step; }
+                    }
+                    string title=drill.ToString();
+                    Debug.Log($"Net test {title}: peak={peak:F4} m, hits={trial.Ball.NetHits}, tick={atPeak}, feet={trial.Player.Feet:F2}");
+                    if(peak<.025f || trial.Ball.NetHits==0 || !lab.StartReplay())
+                    {
+                        Debug.LogError("Missing net reaction in "+title);
+                        ok=false;
+                        continue;
+                    }
+                    var review=lab.Replay;
+                    review.ToNet();
+                    int first=Mathf.RoundToInt(review.FirstNet/TrainingTrial.Dt);
+                    review.SeekFrame(first-1);
+                    ok &= lab.NetView.MaxTravel==0;
+                    review.SeekFrame(atPeak);
+                    ok &= Mathf.Abs(peak-lab.NetView.MaxTravel)<.0001f;
+                    yield return new WaitForEndOfFrame();
+                    Shot(title+"-peak");
+                    string path=Path.Combine(Scratch,title+".jsonl.gz");
+                    using(var stream=File.Create(path))
+                        review.SaveTrack(title,trial,lab.athlete,"side",true)(stream);
+                    lab.StopReplay();
+                    ok &= lab.NetView.MaxTravel<.002f;
+                    var take=review.Read(path,title);
+                    ok &= take.FirstNet==first && review.OpenArchive(take);
+                    ok &= Mathf.Abs(peak-lab.NetView.MaxTravel)<.0001f;
+                    if(netMotion)
+                    {
+                        var series=Path.Combine(folder,title);
+                        Directory.CreateDirectory(series);
+                        for (int i=0;i<106;i++)
+                        {
+                            review.SeekFrame(first-13+i);
+                            yield return new WaitForEndOfFrame();
+                            ok &= SaveFrame(camera,i.ToString("D3"),series);
+                        }
+                    }
+                    lab.StopReplay();
+                    trial.Begin(drill,false,.55f);
+                    for (int step=0;step<270;step++)
+                        lab.Step(new MotionInput { Pass=trial.Remaining<=.18f && trial.Report.presses==0 });
+                    Debug.Log($"Net replay {title}: {ok}, dig={trial.Report.passed} gap={trial.Report.closestArmGap:F3}");
+                    ok &= trial.Report.passed;
+                }
                 trial.CameraIndex = 0;
                 foreach (var drill in new[] { Drill.Front, Drill.SetHigh, Drill.Block,
                              Drill.Spike, Drill.Tip, Drill.Dive, Drill.Pancake,

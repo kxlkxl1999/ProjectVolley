@@ -13,6 +13,7 @@ namespace ProjectVolley
         internal TrainingTrial Trial { get; private set; }
         internal FeedbackDialog Dialog { get; private set; }
         internal ReplayPlayer Replay { get; private set; }
+        internal WovenNet NetView { get; private set; }
         private float replayHintUntil;
         private TrialReport refeed;
         internal readonly ArchiveMenu Archive = new ArchiveMenu();
@@ -21,6 +22,7 @@ namespace ProjectVolley
         private TrainingHud hud;
         private Font font;
         private SkillMenu menu;
+        private PlayerShowcase showcase;
         internal SkillProgress Progress { get; private set; }
         private bool browsing, attempted;
         private Transform ball;
@@ -48,7 +50,9 @@ namespace ProjectVolley
             }
             QualitySettings.vSyncCount = 0;
             Application.targetFrameRate = 144;
-            CourtView.Create(transform, courtShader);
+            var gym=Resources.Load<Shader>("Volley/Gym");
+            CourtView.Create(transform, gym);
+            NetView=new WovenNet(transform,gym);
             font = Font.CreateDynamicFontFromOSFont(new[] { "Microsoft YaHei UI", "Microsoft YaHei", "SimHei" }, 18);
             hud = new TrainingHud(font);
             Progress = new SkillProgress(Testing ? PreviewSmokeTest.Scratch : ReleaseInfo.Root);
@@ -64,11 +68,10 @@ namespace ProjectVolley
             ball.localScale = Vector3.one * (2 * VolleyBall.Radius);
             ball.rotation = Quaternion.Euler(13, 44, -33);
             panels = MakePanels();
-            skin = new Material(courtShader);
+            skin = new Material(Resources.Load<Shader>("Volley/Ink"));
             skin.SetTexture("_BaseMap", panels);
-            skin.SetFloat("_Smoothness", 0.26f);
             obj.GetComponent<Renderer>().sharedMaterial = skin;
-            Replay = new ReplayPlayer(Trial.Body,ball,view,font);
+            Replay = new ReplayPlayer(Trial.Body,ball,view,font,NetView);
             view.nearClipPlane = 0.035f;
             if (!Testing) OpenMenu(Progress.LastIndex);
             Trial.Report.round = Progress.Round;
@@ -87,7 +90,7 @@ namespace ProjectVolley
         {
             pending = default;
             if (Trial == null || Testing) return;
-            Capture(focused && !Dialog.IsOpen && !browsing && !Archive.Visible && Replay?.Active != true);
+            Capture(focused && !Dialog.IsOpen && !browsing && !Archive.Visible && Replay?.Active != true && showcase?.Visible!=true);
         }
 
         private void Restart(Drill drill, bool easy, bool reset = true)
@@ -117,6 +120,13 @@ namespace ProjectVolley
 
         internal void MenuChoice(int command)
         {
+            if (command == SkillMenu.Inspect)
+            {
+                showcase ??= new PlayerShowcase(this,ball,font);
+                showcase.Open();
+                Capture(false);
+                return;
+            }
             if (command == -1) return;
             if (command == -3)
             {
@@ -135,6 +145,8 @@ namespace ProjectVolley
         }
 
         internal void TickMenu() => MenuChoice(menu.Tick(Progress,Testing));
+
+        internal PlayerShowcase Showcase => showcase;
 
         private void Adjacent(int direction)
         {
@@ -176,6 +188,7 @@ namespace ProjectVolley
         internal void StopReplay()
         {
             Replay.Close();
+            NetView.Present(Trial.Ball.Net);
             pending = default;
             resumeFromModal = true;
             Capture(!Archive.Visible);
@@ -244,6 +257,16 @@ namespace ProjectVolley
                 return;
             }
             if (!Application.isFocused) return;
+            if (showcase?.Visible==true)
+            {
+                if (showcase.ExitRequested())
+                {
+                    showcase.Close(Trial.Ball.Net);
+                    resumeFromModal=!browsing;
+                    Capture(!browsing);
+                }
+                return;
+            }
             Keyboard k = Keyboard.current;
             Mouse m = Mouse.current;
             if (Replay.Active)
@@ -271,6 +294,7 @@ namespace ProjectVolley
                 return;
             }
             if (browsing) { TickMenu(); return; }
+            if (k?.iKey.wasPressedThisFrame==true) { MenuChoice(SkillMenu.Inspect); return; }
             if (resumeFromModal)
             {
                 resumeFromModal = false;
@@ -367,7 +391,7 @@ namespace ProjectVolley
             {
                 if (Trial.DidPass) sounds.Pass();
                 else if (Trial.DidDeflect || Trial.DidBounce) sounds.Floor();
-                else if (Trial.DidNet) sounds.Net();
+                else if (Trial.DidNet) sounds.Net(Trial.Ball.Net.recent.speed);
                 if (p.LandedSpeed > 1) sounds.Land();
                 else if (p.Grounded && p.Speed > 0.5f && step * previousStep < 0) sounds.Footstep();
             }
@@ -386,6 +410,7 @@ namespace ProjectVolley
         {
             var p = Trial.Player;
             var b = Trial.Ball;
+            NetView.Present(b.Net);
             ball.position = b.Position;
             var pos = p.Feet;
             kick = Mathf.MoveTowards(kick, 0, dt * 0.48f);
@@ -441,6 +466,13 @@ namespace ProjectVolley
             }
             else
             {
+                if (Trial.NetTest)
+                {
+                    view.fieldOfView = 51;
+                    view.transform.position = new Vector3(4.3f,2.05f,-2.55f);
+                    view.transform.LookAt(new Vector3(0,1.6f,-.52f));
+                    return;
+                }
                 view.transform.position = new Vector3(9.5f, 2.55f, Trial.IsServe ? -8.3f : -4.7f);
                 view.transform.LookAt(new Vector3(0, 1.65f, Trial.IsServe ? -7.05f : -2.75f));
                 view.fieldOfView = 46;
@@ -470,6 +502,11 @@ namespace ProjectVolley
         private void OnGUI()
         {
             if (Trial == null) return;
+            if (showcase?.Visible == true)
+            {
+                if (Event.current.type == EventType.Repaint) showcase.Draw();
+                return;
+            }
             if (Archive.Visible && !Replay.Active)
             {
                 if (Event.current.type == EventType.Repaint) Archive.Draw(font);

@@ -11,7 +11,9 @@ namespace ProjectVolley
         private const float Skin = 0.00002f;
         private const double Drag = 0.22;
         private static readonly Vector3 Gravity = new Vector3(0, -9.81f, 0);
-        private bool air, rolling, touchingNet;
+        private bool air, rolling, touchingNet, ridingNet;
+        private NetState net;
+        internal NetState Net => net;
         private double elapsed;
         private bool floating;
         private double releaseTime;
@@ -32,6 +34,7 @@ namespace ProjectVolley
             elapsed = 0;
             LandTime = 0;
             FirstLanding = Vector3.zero;
+            net = default;
             NetHits = 0;
             Landed = false;
             this.air = air;
@@ -44,7 +47,7 @@ namespace ProjectVolley
             Position = position;
             Velocity = velocity;
             Spin = spin;
-            rolling = false;
+            rolling = ridingNet = false;
             touchingNet = false;
         }
 
@@ -98,6 +101,7 @@ namespace ProjectVolley
                 float h = (float)Math.Min(left, Tick);
                 Advance(h);
                 elapsed += h;
+                net.time = (float)elapsed;
                 left -= h;
             }
         }
@@ -105,20 +109,28 @@ namespace ProjectVolley
         private void Advance(float h)
         {
             // Count a sustained brush against the tape once, including small solver bounces.
-            if (Mathf.Abs(Position.z) > Radius + 0.02f || Position.y > 2.43f + Radius + 0.01f ||
-                Position.y < 1.43f - Radius - 0.01f || Mathf.Abs(Position.x) > 4.8f + Radius + 0.01f)
+            if (!ridingNet && touchingNet &&
+                (Mathf.Abs(Position.z - net.Offset(Position.x,Position.y).z) > Radius + 0.029f ||
+                Position.y > 2.43f + Radius + 0.01f ||
+                Position.y < 1.43f - Radius - 0.01f || Mathf.Abs(Position.x) > 4.8f + Radius + 0.01f))
                 touchingNet = false;
             float remaining = h;
             // After a collision only integrate the unused fraction of the tick.
             for (int i = 0; i < 6 && remaining > 0f; i++)
             {
+                float now = (float)(elapsed + h - remaining);
+                if (ridingNet)
+                {
+                    remaining -= FollowNet(now,remaining);
+                    continue;
+                }
                 bool aero = air && !rolling;
                 Vector3 a = rolling ? Vector3.zero : Gravity;
                 if (aero) a += 0.004f * Vector3.Cross(Spin, Velocity);
                 if (aero && floating) a += Wake();
                 Weights(remaining, aero, out float b, out float c);
                 Vector3 delta = Velocity * b + a * c;
-                Hit hit = Sweep(Position, delta);
+                Hit hit = Sweep(Position, delta, now, remaining);
                 float used = remaining * hit.Fraction;
                 Position += delta * hit.Fraction;
                 Weights(used, aero, out b, out _);
@@ -138,6 +150,30 @@ namespace ProjectVolley
             }
         }
 
+        // While pressed into the cords the ball can slide and fall along
+        // the mesh, but its normal displacement is constrained to the net.
+        private float FollowNet(float time, float remaining)
+        {
+            ref var wave = ref net.recent;
+            float step = Mathf.Clamp(wave.End-time,0,remaining);
+            float age = time-wave.start;
+            var n = wave.normal;
+            Vector3 along = Vector3.ProjectOnPlane(Velocity,n);
+            Vector3 gravity = Vector3.ProjectOnPlane(Gravity,n);
+            Weights(step,air,out float b,out float c);
+            var slide = along*b + gravity*c;
+            var before = net.previous.Offset(wave.point.x,wave.point.y,time);
+            wave.point += new Vector2(slide.x,slide.y);
+            var after = net.previous.Offset(wave.point.x,wave.point.y,time+step);
+            float carry = Vector3.Dot(after-before,n);
+            Position += slide + n*(carry - wave.Depth(age+step)+wave.Depth(age));
+            float rate = step < 1e-6f ? 0 : carry/step;
+            Velocity = along + (gravity - along*(air ? (float)Drag : 0))*b + n*(rate-wave.Rate(age+step));
+            if (air) Spin *= (float)Math.Exp(-.13*step);
+            ridingNet = wave.End-time > step + 1e-6f;
+            return step;
+        }
+
         private enum Surface { None, Floor, Wall, Mesh, Tape, Post }
 
         private struct Hit
@@ -146,6 +182,7 @@ namespace ProjectVolley
             public Vector3 Normal;
             public float Fraction;
             public float Push;
+            public float NetRate;
 
             public void Plane(float gap, float travel, Vector3 normal, Surface kind)
             {
@@ -189,7 +226,7 @@ namespace ProjectVolley
             }
         }
 
-        private static Hit Sweep(Vector3 p, Vector3 d)
+        private Hit Sweep(Vector3 p, Vector3 d, float time, float step)
         {
             Hit hit = new Hit { Fraction = 1f };
             // The court lines are painted marks. Only the hall walls stop an outside save.
@@ -199,17 +236,27 @@ namespace ProjectVolley
             hit.Plane(11.26f - Radius + p.x, d.x, Vector3.right, Surface.Wall);
             hit.Plane(15.8f - Radius - p.z, -d.z, Vector3.back, Surface.Wall);
             hit.Plane(15.8f - Radius + p.z, d.z, Vector3.forward, Surface.Wall);
-            if (Mathf.Abs(p.z) > Mathf.Abs(d.z) + 0.25f) return hit;
+            if (Mathf.Abs(p.z) > Mathf.Abs(d.z) + (net.Active ? .68f : .25f)) return hit;
 
-            hit.Box(p - new Vector3(0, 1.92f, 0), d, new Vector3(4.8f, 0.44f, 0.004f), Surface.Mesh);
-            hit.Box(p - new Vector3(0, 2.395f, 0), d, new Vector3(4.8f, 0.035f, 0.011f), Surface.Tape);
-            hit.Box(p - new Vector3(0, 1.455f, 0), d, new Vector3(4.8f, 0.025f, 0.009f), Surface.Tape);
+            // On a second contact sweep relative to the moving net patch.
+            Vector3 relative = p, travel = d;
+            if (net.Active)
+            {
+                var offset = net.Offset(p.x,p.y,time);
+                relative -= offset;
+                travel += offset-net.Offset(p.x+d.x,p.y+d.y,time+step);
+            }
+            hit.Box(relative - new Vector3(0, 1.92f, 0), travel, new Vector3(4.8f, 0.44f, 0.004f), Surface.Mesh);
+            hit.Box(relative - new Vector3(0, 2.395f, 0), travel, new Vector3(4.8f, 0.035f, 0.011f), Surface.Tape);
+            hit.Box(relative - new Vector3(0, 1.455f, 0), travel, new Vector3(4.8f, 0.025f, 0.009f), Surface.Tape);
             for (int side = -1; side <= 1; side += 2)
             {
                 float x = 5.2f * side;
                 hit.Box(p - new Vector3(x, 1.05f, 0), d, new Vector3(0.135f, 1.05f, 0.135f), Surface.Post);
                 hit.Box(p - new Vector3(x, 2.33f, 0), d, new Vector3(0.045f, 0.23f, 0.045f), Surface.Post);
             }
+            if (net.Active && (hit.Kind == Surface.Mesh || hit.Kind == Surface.Tape))
+                hit.NetRate = Vector3.Dot(d-travel,hit.Normal)/step;
             return hit;
         }
 
@@ -218,8 +265,8 @@ namespace ProjectVolley
             Vector3 n = hit.Normal;
             Position += n * hit.Push;
             bool floor = hit.Kind == Surface.Floor;
-            bool net = hit.Kind == Surface.Mesh || hit.Kind == Surface.Tape;
-            if (net && !touchingNet)
+            bool onNet = hit.Kind == Surface.Mesh || hit.Kind == Surface.Tape;
+            if (onNet && !touchingNet)
             {
                 NetHits++;
                 touchingNet = true;
@@ -235,16 +282,26 @@ namespace ProjectVolley
                 }
             }
 
-            float incoming = -Vector3.Dot(Velocity, n);
+            float incoming = hit.NetRate-Vector3.Dot(Velocity, n);
             if (incoming <= 0) return;
             float restitution = floor ? 0.65f : hit.Kind == Surface.Mesh ? 0.12f :
                 hit.Kind == Surface.Tape ? 0.38f : 0.48f;
-            Vector3 tangent = Velocity + n * incoming;
+            Vector3 tangent = Velocity + n * (incoming-hit.NetRate);
             // Approximate rough-contact impulse for a thin spherical shell.
             Vector3 slip = tangent - Radius * Vector3.Cross(Spin, n);
-            Vector3 correction = Vector3.ClampMagnitude(slip * 0.4f, incoming * (net ? 0.45f : 0.22f));
+            Vector3 correction = Vector3.ClampMagnitude(slip * 0.4f, incoming * (onNet ? 0.45f : 0.22f));
             Spin += 1.5f / Radius * Vector3.Cross(n, correction);
-            Velocity = tangent - correction + n * (incoming * restitution);
+            var patch = Position-n*Radius;
+            if (onNet && incoming > .4f && Mathf.Abs(patch.x)<4.775f)
+            {
+                net.previous = net.recent;
+                net.recent = NetState.Pulse.Create(time,patch,n,incoming,
+                    (tangent-correction).magnitude,hit.Kind == Surface.Tape);
+                Velocity -= correction;
+                ridingNet = true;
+                return;
+            }
+            Velocity = tangent - correction + n * (incoming * restitution + hit.NetRate);
             // A box has a perfectly level top. Bias near-rest contact off that tiny
             // flat spot to mimic a rounded tape, choosing +Z only for an exact tie.
             if (hit.Kind == Surface.Tape && n.y > 0.99f && incoming < 0.4f &&
@@ -297,10 +354,47 @@ namespace ProjectVolley
             }
             ball.Launch(new Vector3(0, 1.9f, -0.2f), Vector3.forward * 60f, Vector3.zero, false);
             ball.Step(Tick);
-            Check(ball.NetHits == 1 && ball.Velocity.z < 0, "net sweep");
+            Check(ball.NetHits == 1 && ball.Net.Active &&
+                Mathf.Abs(ball.Position.z + Radius + .004f - ball.Net.Offset(0,ball.Position.y).z) < .001f,
+                "high-speed ball remains on deforming mesh");
+            ball.Step(4*Tick);
+            Check(ball.NetHits == 1 && ball.Velocity.z < 0 && ball.Position.z < -Radius, "net release");
             ball.Strike(new Vector3(0, 2.50f, -0.2f), Vector3.forward * 50f, Vector3.zero);
-            ball.Step(Tick);
+            ball.Step(4*Tick);
             Check(ball.NetHits == 2 && ball.Velocity.y > 0, "top tape and retained stats");
+            float Compression(float x,float y,float speed)
+            {
+                ball.Launch(new Vector3(x,y,-.2f),Vector3.forward*speed,Vector3.zero,false);
+                float peak = 0;
+                for (int i=0; i<25; i++)
+                {
+                    var before = ball.Net;
+                    ball.Step(Tick);
+                    var state = ball.Net;
+                    float shift = state.Offset(x,y).z;
+                    peak = Mathf.Max(peak,shift);
+                    Check(state.Offset(-4.8f,y)==Vector3.zero && state.Offset(4.8f,y)==Vector3.zero,
+                        "post attachments stay fixed");
+                    Check(NetState.Lerp(before,state,1).Offset(x,y)==state.Offset(x,y),
+                        "replay endpoint");
+                }
+                Check(ball.NetHits==1 && ball.Velocity.z<0 && ball.Velocity.z>-speed, "net damping");
+                return peak;
+            }
+            float mesh = Compression(0,1.9f,20);
+            Check(mesh>.18f && mesh<.40f && mesh>Compression(0,1.9f,5) &&
+                mesh>Compression(0,2.4f,20) && mesh>Compression(4.64f,1.9f,20),
+                "tension and speed change compression");
+            ball.Launch(new Vector3(0,1.9f,.2f),Vector3.back*20,Vector3.zero,false);
+            Check(!ball.Net.Active,"reset net on re-feed");
+            ball.Step(4*Tick);
+            Check(ball.Net.Offset(0,1.9f).z<-.18f && ball.Net.Offset(2,1.9f)==Vector3.zero,
+                "reverse direction and finite wave speed");
+            ball.Step(11*Tick);
+            Check(ball.Net.Offset(0,1.9f).z>.01f && ball.Net.Offset(2,1.9f).z<-.01f,
+                "outward waves during recoil");
+            ball.Step(2f);
+            Check(!ball.Net.Active && ball.Net.Offset(0,1.9f)==Vector3.zero,"net settles");
             ball.Launch(new Vector3(0, 2.54f, 0), Vector3.zero, Vector3.zero, false);
             ball.Step(2);
             Check(ball.NetHits == 1 && ball.Landed, "roll off tape");

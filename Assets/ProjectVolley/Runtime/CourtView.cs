@@ -5,7 +5,7 @@ using UnityEngine.Rendering;
 namespace ProjectVolley
 {
     /// <summary>Visual geometry only. Court centre is the origin, with the net on Z = 0.</summary>
-    public static class CourtView
+    public static partial class CourtView
     {
         public static void Create(Transform root, Shader shader)
         {
@@ -18,12 +18,12 @@ namespace ProjectVolley
 
         private static void Floor(TransformBuilder court)
         {
-            var surround = court.Paint("Turquoise surround", 0x259993);
-            var white = court.Paint("Painted lines", 0xFFF9E9);
+            var surround = court.Paint("Lagoon surround", 0x24A49F, 3);
+            var white = court.Paint("Painted lines", 0xFFFCED, 6);
             var maple = new[]
             {
-                court.Paint("Maple", 0xE59A52), court.Paint("Honey", 0xEBA55C),
-                court.Paint("Amber", 0xE8A057)
+                court.Paint("Maple", 0xFFB667, 1), court.Paint("Honey", 0xFFC071, 1),
+                court.Paint("Amber", 0xF9AF60, 1)
             };
             surround.Deck(0, -0.003f, 0, 23, 32);
             // Staggered boards with slight colour variations; no shared random state.
@@ -50,81 +50,6 @@ namespace ProjectVolley
             }
         }
 
-        private static void Net(TransformBuilder court)
-        {
-            var cord = court.Paint("Net cords", 0x203039);
-            var tape = court.Paint("Canvas tape", 0xFCFAEF);
-            var pad = court.Paint("Post padding", 0x176582);
-            var red = court.Paint("Antenna stripes", 0xE94137);
-            for (int i = -48; i <= 48; i++)
-                cord.Box(i * 0.1f, 1.93f, 0, 0.008f, 0.92f, 0.008f);
-            for (int i = -4; i <= 4; i++)
-                cord.Box(0, 1.93f + i * 0.1f, 0, 9.6f, 0.008f, 0.008f);
-            tape.Box(0, 2.395f, 0, 9.6f, 0.07f, 0.022f);
-            tape.Box(0, 1.455f, 0, 9.6f, 0.05f, 0.018f);
-            for (int side = -1; side <= 1; side += 2)
-            {
-                float x = side * 5.2f;
-                pad.Box(x, 1.05f, 0, 0.27f, 2.1f, 0.27f);
-                tape.Box(x, 1.96f, 0, 0.274f, 0.055f, 0.274f);
-                cord.Box(x, 2.33f, 0, 0.09f, 0.46f, 0.09f);
-                cord.Box(side * 5, 2.4f, 0, 0.4f, 0.016f, 0.016f);
-                cord.Box(side * 5, 1.46f, 0, 0.4f, 0.012f, 0.012f);
-                tape.Box(side * 4.5f, 1.93f, 0, 0.05f, 0.96f, 0.024f);
-                for (int i = 0; i < 8; i++)
-                    (i % 2 == 0 ? tape : red).Box(side * 4.5f, 2.48f + i * 0.1f, 0, 0.022f, 0.1f, 0.022f);
-            }
-        }
-
-        private static void Hall(TransformBuilder court)
-        {
-            var wall = court.Paint("Plaster", 0xA9BEC1);
-            var steel = court.Paint("Steel", 0x365264);
-            var panel = court.Paint("Wall pads", 0x296467);
-            var end = court.Paint("End walls", 0x486A78);
-            var wood = court.Paint("Cedar", 0xB4764F);
-            var glass = court.Paint("Clerestory", 0xACDFE6, 0.7f);
-            var trim = court.Paint("Window frames", 0xE1E3D9);
-            var roof = court.Paint("Roof", 0x67828B);
-            roof.Box(0, 10.1f, 0, 23.4f, 0.2f, 32.4f);
-            for (int bay = -4; bay <= 4; bay++)
-                steel.Box(0, 9.69f, bay * 4, 23, 0.62f, 0.2f);
-
-            for (int side = -1; side <= 1; side += 2)
-            {
-                // Keep the end wall behind the ball matte and uninterrupted at eye level.
-                end.Box(0, 5, side * 16.1f, 23.4f, 10.2f, 0.2f);
-                panel.Box(0, 1.04f, side * 15.9f, 23, 2.16f, 0.2f);
-                wood.Box(0, 2.17f, side * 15.87f, 23, 0.1f, 0.26f);
-                for (int i = -2; i <= 2; i++)
-                    if (i != 0) steel.Box(i * 4.6f, 6, side * 15.91f, 0.2f, 7.55f, 0.18f);
-                for (int wing = -1; wing <= 1; wing += 2)
-                {
-                    float x = wing * 7;
-                    steel.Box(x, 1.48f, side * 15.72f, 2.6f, 3, 0.24f);
-                    for (int leaf = -1; leaf <= 1; leaf += 2)
-                    {
-                        wood.Box(x + leaf * 0.61f, 1.4f, side * 15.55f, 1.18f, 2.82f, 0.12f);
-                        glass.Box(x + leaf * 0.61f, 2.1f, side * 15.47f, 0.73f, 0.64f, 0.06f);
-                    }
-                }
-
-                wall.Box(side * 11.6f, 5, 0, 0.2f, 10.2f, 32);
-                panel.Box(side * 11.38f, 1.04f, 0, 0.24f, 2.16f, 32);
-                wood.Box(side * 11.35f, 2.17f, 0, 0.3f, 0.1f, 32);
-                for (int bay = -4; bay < 4; bay++)
-                {
-                    float z = bay * 4 + 2;
-                    steel.Box(side * 11.4f, 5.92f, z - 2, 0.2f, 7.4f, 0.24f);
-                    trim.Box(side * 11.44f, 6.75f, z, 0.12f, 3.5f, 3.52f);
-                    for (int pane = -1; pane <= 1; pane++)
-                        glass.Box(side * 11.35f, 6.75f, z + pane * 1.12f, 0.08f, 3.25f, 1.03f);
-                    trim.Box(side * 11.29f, 7.46f, z, 0.08f, 0.08f, 3.45f);
-                    wood.Box(side * 11.26f, 4.98f, z, 0.42f, 0.12f, 3.58f);
-                }
-            }
-        }
-
         // One mesh and material per finish. No primitive colliders or per-strand objects.
         private sealed class TransformBuilder
         {
@@ -138,14 +63,13 @@ namespace ProjectVolley
                 this.shader = shader;
             }
 
-            public Batch Paint(string name, int rgb, float glow = 0.24f)
+            public Batch Paint(string name, int rgb, int finish = 0, float light = 1)
             {
                 var material = new Material(shader) { name = name, enableInstancing = true };
                 Color color = new Color32((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb, 255);
                 material.SetColor("_BaseColor", color);
-                material.SetFloat("_Smoothness", 0.16f);
-                material.EnableKeyword("_EMISSION");
-                material.SetColor("_EmissionColor", color.linear * glow);
+                material.SetFloat("_Finish",finish);
+                material.SetFloat("_Light",light);
                 var batch = new Batch(material);
                 batches.Add(batch);
                 return batch;
@@ -182,6 +106,31 @@ namespace ProjectVolley
                 Face(p - c, b, a);
             }
 
+            public void Beam(Vector3 start,Vector3 end,float width,float depth)
+            {
+                var d=(end-start)*.5f;
+                var p=(start+end)*.5f;
+                var a=Vector3.Cross(d.normalized,Mathf.Abs(d.normalized.z)>.95f ? Vector3.up : Vector3.forward).normalized;
+                var b=Vector3.Cross(d.normalized,a)*(.5f*depth);
+                a*=.5f*width;
+                Face(p+a,b,d); Face(p-a,d,b);
+                Face(p+b,d,a); Face(p-b,a,d);
+                Face(p+d,a,b); Face(p-d,b,a);
+            }
+
+            public void Tube(float x,float bottom,float y,float r,int sides=16)
+            {
+                float height=y-bottom;
+                for (int j=0;j<sides;j++)
+                {
+                    float a=j*(Mathf.PI*2/sides), b=(j+1)*(Mathf.PI*2/sides);
+                    var p=new Vector3(Mathf.Cos(a),0,Mathf.Sin(a))*r;
+                    var q=new Vector3(Mathf.Cos(b),0,Mathf.Sin(b))*r;
+                    Face(new Vector3(x,bottom+height*.5f,0)+(p+q)*.5f,Vector3.up*height*.5f,(q-p)*.5f);
+                }
+                Box(x,y,0,r*1.53f,.01f,r*1.53f);
+            }
+
             private void Face(Vector3 p, Vector3 a, Vector3 b)
             {
                 int i = vertices.Count;
@@ -200,6 +149,7 @@ namespace ProjectVolley
             public void Build(Transform root)
             {
                 var mesh = new Mesh { name = material.name };
+                if (vertices.Count>65534) mesh.indexFormat=IndexFormat.UInt32;
                 mesh.SetVertices(vertices);
                 mesh.SetTriangles(triangles, 0);
                 mesh.RecalculateNormals();

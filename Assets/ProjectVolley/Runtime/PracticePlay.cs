@@ -19,6 +19,11 @@ namespace ProjectVolley
         public string Guidance()
         {
             if (IsServe) return ServeHint();
+            if (NetTest)
+            {
+                if (Clock < 0) return "看球撞网  ·  F 慢放  ·  左键救反弹";
+                return Ball.NetHits>0 ? "点左键救反弹  ·  回放按 J 看触网" : "观察来球  ·  等待触网";
+            }
             if (IsNet && Drill == Drill.MoveBlock && Clock < 0) return NetHint();
             if (Clock < 0)
             {

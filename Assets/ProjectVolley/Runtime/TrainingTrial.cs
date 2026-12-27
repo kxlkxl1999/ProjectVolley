@@ -38,7 +38,7 @@ namespace ProjectVolley
         Lunge, Dive, RollLeft, RollRight, Pancake, OutOfReach,
         Spike, Tip, Small, Cross, Line, Forced, BackAttack, Block, MoveBlock,
         SetHigh, SetQuick, JumpSet, LowSet, Dump, OneSet,
-        UnderServe, OverServe, FloatServe, JumpFloat, JumpPower, Pending
+        UnderServe, OverServe, FloatServe, JumpFloat, JumpPower, Pending, NetDrive, TapeDrop
     }
 
     internal sealed partial class TrainingTrial
@@ -56,6 +56,7 @@ namespace ProjectVolley
         public bool IsNet => Drill >= Drill.Spike && Drill <= Drill.OneSet;
         public bool IsSet => Drill >= Drill.SetHigh && Drill <= Drill.OneSet;
         public bool IsServe => Drill >= Drill.UnderServe && Drill <= Drill.JumpPower;
+        public bool NetTest => Drill == Drill.NetDrive || Drill == Drill.TapeDrop;
         public bool IsAttack => Drill >= Drill.Spike && Drill <= Drill.BackAttack;
         public bool LockView => IsServe && !WaitingServe && Clock < 0 ||
             Tracking && (IsSet ? SetterLocked : !IsAttack || !Player.Grounded)
@@ -122,7 +123,8 @@ namespace ProjectVolley
                 drill = Item.Id, title = Item.Title, group = Item.Group, prompt = Item.Focus,
                 randomSeed = 2863 + (int)next * 731, result = "准备", bodyPart = ""
             };
-            if (IsNet) BeginNet(next, reset);
+            if (NetTest) BeginNetTest(reset);
+            else if (IsNet) BeginNet(next, reset);
             else if (IsDive) BeginDive(next, reset);
             else if (IsServe) BeginServe(reset);
             else BeginPass(next);
@@ -131,6 +133,30 @@ namespace ProjectVolley
             Report.initialYaw = Player.Yaw;
             Report.trialStart = Player.Feet;
             last = UpdateBody();
+        }
+
+        private void BeginNetTest(bool reset)
+        {
+            // A ball from behind the defender is sent into our own net. Only
+            // the launch is prescribed. Predict a stance with the same solver.
+            bool drive=Drill==Drill.NetDrive;
+            var r=Report;
+            r.feedOrigin=drive ? new Vector3(1.75f,2.27f,-5f) : new Vector3(.64f,2.2f,-3.7f);
+            Vector3 aim=drive ? new Vector3(.20f,1.96f,-.109f) : new Vector3(.14f,2.413f,-.116f);
+            float seconds=drive ? .232f : .50f;
+            r.feedVelocity=VolleyBall.Aim(r.feedOrigin,aim,seconds,true);
+            Ball.Launch(r.feedOrigin,r.feedVelocity,Vector3.zero,true);
+            var prediction=new VolleyBall();
+            prediction.Launch(r.feedOrigin,r.feedVelocity,Vector3.zero,true);
+            for(int i=0;i<240 && !prediction.Landed;i++)
+            {
+                prediction.Step(Dt);
+                if (prediction.NetHits>0 && prediction.Position.y<=1.06f) break;
+            }
+            stance=Vector3.ProjectOnPlane(prediction.Position,Vector3.up)-Vector3.forward*.68f;
+            if(reset) Player.Feet=stance;
+            r.predictedTime=prediction.FlightTime;
+            r.adjustmentStart=(float)CalibrationMath.AdjustmentStart(0,r.predictedTime);
         }
 
         private void BeginPass(Drill next)
@@ -246,7 +272,7 @@ namespace ProjectVolley
                     if (IsNet) NetContact(start, now);
                     else if (IsDive) DiveContact(start, now);
                     else if (IsServe) ServeContact(start, now);
-                    else if (Ball.Position.z < -0.15f) Contact(start, now);
+                    else if (Ball.Position.z < -0.15f && (!NetTest || Ball.NetHits>0)) Contact(start, now);
                 }
 
                 if (r.passed && !landed)

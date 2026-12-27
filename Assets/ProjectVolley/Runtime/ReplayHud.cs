@@ -164,14 +164,16 @@ namespace ProjectVolley
                 Fill(x - 1.5f, y - 10, 3, 20, colour);
                 Fill(x - 5, y + offset - 2, 10, 4, colour);
             }
-            Mark(276, "喂球", replay.Launch, Launch, -10);
-            Mark(440, "触球", replay.Contact, Contact, 0);
-            Mark(604, "落地", replay.Landing, Landing, 10);
+            Mark(257, "喂球", replay.Launch, Launch, -10);
+            Mark(392, "触球", replay.Contact, Contact, 0);
+            Mark(527, "落地", replay.Landing, Landing, 10);
+            if (replay.FirstNet>=0) Mark(662, "触网", replay.FirstNet, Mint, 6);
             if (hover && !dragging) Fill(bar.x + bar.width * target - 1, y - 10, 2, 20, Slate);
             Fill(head - 2, y - 13, 4, 26, White);
             Fill(head - 5, y - 16, 10, 4, White);
 
             string seek = replay.Contact >= 0 ? "C   到触球" : replay.Landing >= 0 ? "C   到落地" : "";
+            if (replay.FirstNet>=0) seek+="    J   触网特写";
             Label(44, y + 17, 620, $"空格   {(replay.Playing ? "暂停" : "播放")}      左右键   逐帧      F   变速      Home   重播      {seek}", 16, White);
             Label(w - 570, y + 17, 295, "B   暂停并记录本帧反馈", 15, Mint, TextAnchor.MiddleRight);
             Label(w - 260, y + 17, 215, replay.ArchivedId == null ? "V / Esc   返回训练" : "V / Esc   返回存档", 16, White, TextAnchor.MiddleRight);

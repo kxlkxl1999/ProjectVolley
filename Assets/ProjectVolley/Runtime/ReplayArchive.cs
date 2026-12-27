@@ -101,7 +101,8 @@ namespace ProjectVolley
                     throw new InvalidDataException("Rig mismatch");
             var take = new ReplayTake(rig.Length) {
                 Count = h.count, Launch = h.launch, Contact = h.contact, Landing = h.landing,
-                Report = h.report, ArchivedId = id, Bookmark = h.bookmark, archivedProfile = h.athleteJson
+                Report = h.report, ArchivedId = id, Bookmark = h.bookmark, archivedProfile = h.athleteJson,
+                FirstNet = -1
             };
             for (int i = 0; i < h.count; i++)
             {
@@ -117,6 +118,7 @@ namespace ProjectVolley
                         throw new InvalidDataException("Invalid joint pose at tick " + i);
                 }
                 take.frames[i] = row.state;
+                if (take.FirstNet < 0 && row.state.netHits > 0) take.FirstNet = i;
                 Array.Copy(row.local,0,take.pose,i*rig.Length,rig.Length);
             }
             if (Next() != "{\"complete\":" + h.count + "}" || reader.Read() != -1)
