@@ -1,8 +1,8 @@
 # 开发环境与复查
 
-**0.9.0 · 接发准备、扑救和跟球**
+**0.9.1 · 扣球与大力跳发随挥**
 
-启动 `Builds/v0.9.0/ProjectVolley.exe` 或在 Unity 中打开 [TrainingLab.unity](../Assets/Scenes/TrainingLab.unity) 后按 Play。独立程序需要先在本机构建。旧的 `Builds\Skills` 对应 0.3.0，未提供回放。更早的 `Builds\Phase1` 和 `Builds\Windows` 不含分项清单。
+启动 `Builds/v0.9.1/ProjectVolley.exe` 或在 Unity 中打开 [TrainingLab.unity](../Assets/Scenes/TrainingLab.unity) 后按 Play。独立程序需要先在本机构建。旧的 `Builds\Skills` 对应 0.3.0，未提供回放。更早的 `Builds\Phase1` 和 `Builds\Windows` 不含分项清单。
 
 启动后显示技术清单，左右键换组，上下键或滚轮选项目，Enter 试打。查看右栏的来球、操作、观察重点与反馈数。标为“未开放”的项目可查看说明，不能开始试打。按 B 给单球留意见，按 **M** 回到清单重新选择。换轮需要鼠标点击“开始下一轮”并再次确认，未完成试打也可以主动换轮。详见[训练场操作](TrainingLab.md)与[反馈方法](Feedback.md)。
 
@@ -43,7 +43,7 @@ dotnet run --project Tools/CalibrationChecks -c Release
 
 ## Windows 本地构建
 
-关掉同一项目的编辑器实例，再执行下面命令。构建入口自动打开 TrainingLab 并执行上述 Unity 检查。输出在 `Builds\v0.9.0`。分发时保留程序、ProjectVolley.build.json、数据目录和运行库，排除 Unity 自动生成的 `*_BackUpThisFolder_ButDontShipItWithYourGame` 目录。
+关掉同一项目的编辑器实例，再执行下面命令。构建入口自动打开 TrainingLab 并执行上述 Unity 检查。输出在 `Builds\v0.9.1`。分发时保留程序、ProjectVolley.build.json、数据目录和运行库，排除 Unity 自动生成的 `*_BackUpThisFolder_ButDontShipItWithYourGame` 目录。
 
 ```powershell
 $editor = 'D:\Unity\Hub\Editor\6000.7.1f1\Editor\Unity.exe'
@@ -57,7 +57,7 @@ if ($build.ExitCode -ne 0) { throw '请查看 build.log' }
 在同一个 PowerShell 终端执行以下命令。保留图形设备，勿向独立程序传 `-nographics`。
 
 ```powershell
-$player = Join-Path $PWD 'Builds\v0.9.0\ProjectVolley.exe'
+$player = Join-Path $PWD 'Builds\v0.9.1\ProjectVolley.exe'
 $log = Join-Path $PWD 'volley-check.log'
 $run = Start-Process -FilePath $player -ArgumentList "-volleyCheck -logFile `"$log`"" -WindowStyle Hidden -PassThru -Wait
 Select-String -LiteralPath $log -Pattern 'Saved frame','Smoke pass','Smoke text feedback','Smoke approach jump','Exception'
@@ -94,7 +94,7 @@ if ($run.ExitCode -ne 0) { throw "图形检查失败，退出码 $($run.ExitCode
 
 - [SkillCatalog](../Assets/ProjectVolley/Runtime/SkillCatalog.cs) 定义编号、分组、说明和开放状态。[SkillMenu](../Assets/ProjectVolley/Runtime/SkillMenu.cs) 每页显示 9 项。复查 12 项的一传接发或扑救防守时，试试键盘跨页、滚轮操作、鼠标点选、未开放条目和 M / Esc 返回。
 - [SkillProgress](../Assets/ProjectVolley/Runtime/SkillProgress.cs) 用 `TrainingRounds.json` 保存轮次、已试打编号和最近项目，从各条反馈的 `telemetry.drill` 和 `telemetry.round` 统计本轮与历史条数。无轮次的旧记录计入历史。用独立测试数据复查换轮的取消和确认，不要为验证功能重置玩家的真实进度。
-- 发行包的数据根目录为 `%USERPROFILE%\AppData\LocalLow\ProjectVolley\ProjectVolley\Releases\v0.9.0\<构建编号>`。同版本重打包时以 `ProjectVolley.build.json` 中的构建编号定位对应的 `Feedback` 子目录。用 [ReadFeedback.ps1](../Tools/ReadFeedback.ps1) 读取本轮记录，或指定 `-DataRoot` 指向隔离数据目录。完整用法见[复查命令](Feedback.md#用-powershell-复查)。
+- 发行包的数据根目录为 `%USERPROFILE%\AppData\LocalLow\ProjectVolley\ProjectVolley\Releases\v0.9.1\<构建编号>`。同版本重打包时以 `ProjectVolley.build.json` 中的构建编号定位对应的 `Feedback` 子目录。用 [ReadFeedback.ps1](../Tools/ReadFeedback.ps1) 读取本轮记录，或指定 `-DataRoot` 指向隔离数据目录。完整用法见[复查命令](Feedback.md#用-powershell-复查)。
 - 还需手动验证真实键鼠输入、镜头舒适度、音效、中文输入法、麦克风权限及录音质量。自动检查无法判断某个来球更适合跨步还是鱼跃。
 
 ### 打包
@@ -105,7 +105,7 @@ if ($run.ExitCode -ne 0) { throw "图形检查失败，退出码 $($run.ExitCode
 .\Tools\PackageWindows.ps1
 ```
 
-脚本从 `Builds\v0.9.0` 取得程序、数据和运行库，附上[试玩说明](试玩说明.txt)和[技术清单](技术清单.html)，读取工程版本并生成 `Artifacts\ProjectVolley-v0.9.0-Windows-x64.zip`。它会核对关键文件、排查意外打包的反馈目录并输出 SHA-256。已有同名包时可加 `-Suffix '-r2'` 以保留旧版。分发前建议换一个空目录解压，再对解压出的程序运行上述检查。复查脚本保留在源码仓库中。
+脚本从 `Builds\v0.9.1` 取得程序、数据和运行库，附上[试玩说明](试玩说明.txt)和[技术清单](技术清单.html)，读取工程版本并生成 `Artifacts\ProjectVolley-v0.9.1-Windows-x64.zip`。它会核对关键文件、排查意外打包的反馈目录并输出 SHA-256。已有同名包时可加 `-Suffix '-r2'` 以保留旧版。分发前建议换一个空目录解压，再对解压出的程序运行上述检查。复查脚本保留在源码仓库中。
 
 ## 编辑器与版本控制
 
@@ -114,3 +114,7 @@ if ($run.ExitCode -ne 0) { throw "图形检查失败，退出码 $($run.ExitCode
 - Git 跟踪 Assets 及其 .meta、Packages、ProjectSettings、Docs 和 Tools。引擎缓存、构建产物、编辑器生成的工程文件和个人设置留在本机。模型、分层贴图、音频和视频按 [.gitattributes](../.gitattributes) 使用 LFS。
 - 本机使用仓库级 GitHub CLI 凭据助手，避免旧 Git 凭据缓存复用过期登录。只为该仓库的 origin 设为直连，不影响其他仓库的代理。其他工作站按自己的网络环境配置。
 - 切勿提交个人凭据、许可证、绝对路径日志、调试截图或第三方受限资源。提交前用 `git status --short` 和 `git diff --cached --stat` 检查范围。
+
+## 随挥复查
+
+在图形检查的启动参数中加 `-rigPreview <空目录> -powerMotion`，将在其 `motion` 子目录依次输出扣球侧面、扣球斜上方、大力跳发侧面和大力跳发斜上方。每段 128 帧，段内从 0 开始编号，第 58 帧为触球。用同一输入重算，核对触球瞬间、向前伸展和落地时手腕相对肩、腰的位置。

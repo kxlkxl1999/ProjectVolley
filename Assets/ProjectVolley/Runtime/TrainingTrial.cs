@@ -79,6 +79,7 @@ namespace ProjectVolley
         private int count;
         private readonly AthleteProfile profile;
         private ArmPose last;
+        private AthleteView.PowerStroke powerStroke;
         private struct ArmPose
         {
             public Vector3 l0, l1, r0, r1;
@@ -104,6 +105,7 @@ namespace ProjectVolley
             passBend = 0;
             shortBraking = false;
             followThroughUntil = -1;
+            powerStroke = default;
             cushionTicks = 0;
             Clock = -wait;
             adjustment = Vector2.zero;

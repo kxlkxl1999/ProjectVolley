@@ -1,0 +1,103 @@
+using UnityEngine;
+
+namespace ProjectVolley
+{
+    public sealed partial class AthleteView
+    {
+        // Snapshot the contact pose once. The outgoing ball, a later step,
+        // or a refresh of the same tick must not retarget the striking arm.
+        internal struct PowerStroke
+        {
+            internal int side;
+            internal Vector3 shoulder, arm, bend;
+            internal Quaternion hand;
+            internal float duration;
+            internal bool Active => side != 0;
+        }
+
+        internal PowerStroke CapturePower(bool left, bool serve)
+        {
+            var limb = limbs[left ? 0 : 1];
+            Vector3 shoulder = limb.upper.localPosition;
+            Vector3 arm = limb.hand.localPosition - shoulder;
+            return new PowerStroke {
+                side = left ? -1 : 1,
+                shoulder = Quaternion.Inverse(trunk.localRotation)*(shoulder-trunk.localPosition),
+                arm = arm,
+                bend = Vector3.ProjectOnPlane(limb.fore.localPosition-shoulder,arm).normalized,
+                hand = limb.hand.localRotation,
+                duration = serve ? .294f : .264f
+            };
+        }
+
+        internal void FinishPower(PowerStroke stroke, float age)
+        {
+            float phase = Mathf.Clamp01(age/stroke.duration);
+            float relax = Mathf.SmoothStep(0,1,(age-stroke.duration-.044f)/.19f);
+            if (relax >= 1) return;
+
+            int side = stroke.side;
+            int i = side < 0 ? 0 : 1;
+            var arm = limbs[i];
+            var rest = arm.upper.localPosition;
+            var baseOffset = Quaternion.Inverse(trunk.localRotation)*(rest-trunk.localPosition);
+            // Let the shoulder travel with the turning chest, then lower it.
+            var offset = Vector3.Lerp(stroke.shoulder,new Vector3(.18f*side,.475f,.031f),
+                Mathf.SmoothStep(0,1,phase/.71f));
+            offset = Vector3.Lerp(offset,baseOffset,relax);
+            var shoulder = MoveShoulder(arm,side,offset.y-.483f,offset.z,.201f-side*offset.x);
+
+            // Sweep the radius in the sagittal plane. Interpolating straight
+            // from the high hand to the body would collapse the elbow halfway.
+            Vector3 initial = stroke.arm.normalized;
+            float start = Mathf.Atan2(initial.z,initial.y);
+            float sweep = 1-Mathf.Pow(1-phase,1.52f);
+            float angle = Mathf.Lerp(start,2.92f,sweep);
+            float across = Mathf.Lerp(initial.x,-side*.23f,Mathf.SmoothStep(0,1,phase/.7f));
+            float radial = Mathf.Sqrt(Mathf.Max(0,1-across*across));
+            Vector3 axis = new Vector3(across,radial*Mathf.Cos(angle),radial*Mathf.Sin(angle));
+            float length = Mathf.Lerp(stroke.arm.magnitude,.627f,Mathf.SmoothStep(0,1,phase/.21f));
+
+            // Keep the elbow open past shoulder level. Only in the lower
+            // quadrant does the hand cross the midline towards the belt.
+            float finish = Mathf.SmoothStep(0,1,(phase-.53f)/.47f);
+            var abdomen = trunk.localPosition + trunk.localRotation * new Vector3(-side*.148f,.146f,.232f);
+            var reach = Vector3.Slerp(axis*length,abdomen-shoulder,finish);
+
+            // The palm rolls over the ball and the fingers trail the forearm.
+            var plane = Quaternion.LookRotation(axis,Vector3.Cross(axis,Vector3.right));
+            var roll = plane*Quaternion.Euler(34,0,-side*18);
+            var hand = Quaternion.Slerp(stroke.hand,roll,Mathf.SmoothStep(0,1,phase/.26f));
+            hand = Quaternion.Slerp(hand,Quaternion.Euler(23,-side*84,-side*58),finish);
+            // Near the tape let the swing travel along the net. Turn the
+            // entire arm and palm together to retain the open elbow.
+            float depth = -root.TransformPoint(shoulder).z;
+            if (depth < .96f)
+            {
+                var fore = root.TransformDirection(reach);
+                var tip = fore + root.TransformDirection(hand*Vector3.forward)*.18f;
+                float along = Mathf.Abs(fore.x)>.035f ? Mathf.Sign(fore.x) : -side;
+                float shift = Mathf.Max(NetClearance(fore,depth-.05f,along),NetClearance(tip,depth-.046f,along));
+                var steer = Quaternion.AngleAxis(along*shift,Vector3.up);
+                reach = steer*reach;
+                hand = steer*hand;
+            }
+            var wrist = shoulder + Vector3.Slerp(reach,arm.hand.localPosition-rest,relax);
+            var pole = Vector3.Slerp(stroke.bend,new Vector3(side,.08f,-.25f),Mathf.SmoothStep(0,1,phase/.49f));
+            var elbow = BendArm(shoulder,wrist,arm.fore.localPosition,pole,1-relax);
+            PlaceArm(arm,shoulder,elbow,wrist);
+            hand = Quaternion.Slerp(hand,arm.hand.localRotation,relax);
+            arm.hand.SetLocalPositionAndRotation(wrist,hand);
+            palmOffset[i] = root.TransformDirection(hand*Vector3.forward*(.065f*(1-relax)));
+            arm.grip.Pose(HandShape.Spike,1-relax,Mathf.SmoothStep(.08f,1,phase/.26f));
+        }
+
+        private static float NetClearance(Vector3 reach,float space,float along)
+        {
+            if (reach.z <= space) return 0;
+            float radius = Mathf.Max(.001f,new Vector2(reach.x,reach.z).magnitude);
+            float target = Mathf.Acos(Mathf.Clamp(space/radius,-1,1));
+            return Mathf.Clamp((target-Mathf.Atan2(reach.x*along,reach.z))*Mathf.Rad2Deg,0,45);
+        }
+    }
+}

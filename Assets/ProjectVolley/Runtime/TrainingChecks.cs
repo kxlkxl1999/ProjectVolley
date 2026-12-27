@@ -4,6 +4,43 @@ using UnityEngine;
 
 namespace ProjectVolley
 {
+    internal sealed partial class TrainingTrial
+    {
+        private void CheckPowerFinish(bool power)
+        {
+            if (power != powerStroke.Active)
+                throw new InvalidOperationException($"Wrong follow-through for {Drill} {Report.action}");
+            if (!power) return;
+            int step = Mathf.RoundToInt((Clock-Report.contactTime)/Dt);
+            if (step>50) return;
+            var prefix = powerStroke.side > 0 ? "Right " : "Left ";
+            var shoulder = Body.Root.Find(prefix+"upper arm").localPosition;
+            var wrist = Body.Root.Find(prefix+"hand");
+            var arm = wrist.localPosition - shoulder;
+            var waist = Body.Root.Find("Shorts");
+            var belt = wrist.localPosition-waist.localPosition;
+            var finger = wrist.Find(prefix+"middle 1").Find(prefix+"middle 2").Find(prefix+"middle 3");
+            if (step<=36 && Mathf.Max(finger.position.z,wrist.position.z)>-.008f)
+                throw new InvalidOperationException($"Power {Drill} +{step} clipped the net: {wrist.position:F3} {finger.position:F3}");
+            if (Easy && (step==0 || step==12 || step==15 || step==35))
+                Debug.Log($"Power {Drill} +{step} arm={arm:F3} length={arm.magnitude:F3} belt={belt:F3} netZ={wrist.position.z:F3}");
+            if (step>=7 && step<=16 && arm.magnitude<.59f)
+                throw new InvalidOperationException($"Power {Drill} elbow collapsed at +{step}: {arm:F3}");
+            if (step==(IsServe ? 14 : 12) && (arm.z < .51f || Mathf.Abs(arm.y)>.245f))
+                throw new InvalidOperationException($"Power {Drill} did not sweep forward at shoulder height: {arm:F3}");
+            if (step==36 && (Mathf.Abs(belt.y)>.14f || belt.z<.12f || belt.z>.34f || belt.x*powerStroke.side>0))
+                throw new InvalidOperationException($"Power {Drill} missed waist: {belt:F3}");
+            if (step==12 || step==36)
+            {
+                var pose = wrist.localPosition;
+                var turn = wrist.localRotation;
+                UpdateView();
+                if ((pose-wrist.localPosition).sqrMagnitude>1e-8f || Quaternion.Angle(turn,wrist.localRotation)>.1f)
+                    throw new InvalidOperationException($"Power {Drill} +{step} changed on camera refresh");
+            }
+        }
+    }
+
     /// <summary>Batch checks through the same tick, arm transforms and contacts as live play.</summary>
     public static class TrainingChecks
     {

@@ -142,7 +142,7 @@ namespace ProjectVolley
             float impact = Report.contacted ? Clock-Report.contactTime : -1;
             Body.ServeMotion(LiftFraction,windup,age,impact,Underhand,Float,WaitingServe || releasing,
                 Player.Grounded ? Mathf.InverseLerp(1.6f,0,Player.Speed) : 0,
-                ServeJump ? Mathf.InverseLerp(0,.42f,Player.Feet.y) : 0);
+                ServeJump ? Mathf.InverseLerp(0,.42f,Player.Feet.y) : 0, powerStroke);
         }
 
         private void ServeContact(Vector3 start, ArmPose now)
@@ -166,6 +166,7 @@ namespace ProjectVolley
             if (power) velocity.y += 2.52f;
             r.action = Item.Title;
             Record(p,Ball.Velocity,"右手");
+            if (power) powerStroke = Body.CapturePower(false, true);
             if (Float) Ball.FloatServe(p,velocity,r.randomSeed+Mathf.RoundToInt(Clock/Dt));
             else Ball.Strike(p,velocity,spin);
             r.outgoing = velocity;
@@ -195,6 +196,7 @@ namespace ProjectVolley
                 for (int i=0; i<720 && !t.Ball.Landed; ++i)
                 {
                     t.Tick(ServeExample(t));
+                    if (t.Report.passed) t.CheckPowerFinish(drill == Drill.JumpPower);
                     if (!t.Report.contacted) apex = Mathf.Max(apex,t.Ball.Position.y);
                     else if (t.Clock-t.Report.contactTime < .3f && !t.LockView)
                         throw new InvalidOperationException("Lost serve follow-through: "+drill);

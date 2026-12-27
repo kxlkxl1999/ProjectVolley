@@ -25,7 +25,8 @@ namespace ProjectVolley
                 string folder = Path.GetFullPath(args[at+1]);
                 Directory.CreateDirectory(folder);
                 string frames = Path.Combine(folder,"motion");
-                bool motion = Array.IndexOf(args,"-rigMotion") >= 0;
+                bool powerOnly = Array.IndexOf(args,"-powerMotion") >= 0;
+                bool motion = powerOnly || Array.IndexOf(args,"-rigMotion") >= 0;
                 if (motion) Directory.CreateDirectory(frames);
                 int serial = 0;
                 var camera = lab.view;
@@ -211,11 +212,12 @@ namespace ProjectVolley
                             Vector3.Lerp(ball,body.ViewCenter,.26f), new Vector3(1.12f,.31f,.43f),
                             drill == Drill.Dive ? 38 : 27);
                     lab.StopReplay();
-                    if (!motion || drill == Drill.Tip) continue;
+                    bool power = drill == Drill.Spike || drill == Drill.JumpPower;
+                    if (!motion || drill == Drill.Tip || (powerOnly && !power)) continue;
 
                     // Optional review strip. Record follow-through before sampling
                     // unmodified replay poses at one simulation step per image.
-                    int end = drill == Drill.Block ? 53 : drill == Drill.Dive ? 44 : 26;
+                    int end = power ? 73 : drill == Drill.Block ? 53 : drill == Drill.Dive ? 44 : 26;
                     for (int i=0; i<end; i++)
                         lab.Step(new MotionInput { Held = drill == Drill.Block });
                     lab.Present(0,true);
@@ -258,16 +260,30 @@ namespace ProjectVolley
                         focus = ball + Vector3.up*.09f - body.Root.forward*.30f;
                         offset = new Vector3(1.34f,.35f,.46f);
                     }
-                    for (int pass=0; pass<(drill == Drill.Front ? 2 : 1); pass++)
+                    for (int pass=0; pass<(drill == Drill.Front || powerOnly ? 2 : 1); pass++)
                     {
-                        if (pass == 1) replay.ToggleHands();
+                        if (pass == 1 && !power) replay.ToggleHands();
                         int start = drill == Drill.Front ? (pass == 0 ? -46 : -39) :
                             trial.IsServe || drill == Drill.Block || drill == Drill.Dive || drill == Drill.Spike ? -58 : -31;
                         Debug.Log($"Motion preview {drill} from frame {serial}");
                         for (int k=start; k<=end-4; ++k)
                         {
                             replay.SeekFrame(Mathf.RoundToInt(replay.Contact/TrainingTrial.Dt)+k);
-                            if (pass == 0)
+                            if (power)
+                            {
+                                // Keep the hand in shot through the low finish,
+                                // including the landing and the return to ready.
+                                var player = replay.DisplayBody;
+                                var pivot = player.position + Vector3.up*(pass==0 ? 1.21f : 1.43f) + player.forward*.23f;
+                                var eye = pass == 0 ? new Vector3(3.67f,.19f,.22f) :
+                                    new Vector3(1.82f,1.74f,2.51f);
+                                var position = pivot + player.TransformDirection(eye);
+                                if (drill == Drill.Spike) position.z = Mathf.Min(-.21f,position.z);
+                                camera.transform.position = position;
+                                camera.transform.LookAt(pivot);
+                                camera.fieldOfView = pass == 0 ? 39 : drill == Drill.Spike ? 38 : 30;
+                            }
+                            else if (pass == 0)
                             {
                                 camera.transform.position = focus + body.Root.TransformDirection(offset);
                                 camera.transform.LookAt(focus);
@@ -276,7 +292,7 @@ namespace ProjectVolley
                             yield return new WaitForEndOfFrame();
                             string file = (serial++).ToString("D4");
                             ok &= SaveFrame(camera, file,frames);
-                            if (k == 0)
+                            if (k == 0 && !powerOnly)
                                 for (int j=0; j<9; j++)
                                     File.Copy(Path.Combine(frames,file+".png"),
                                         Path.Combine(frames,(serial++).ToString("D4")+".png"),true);

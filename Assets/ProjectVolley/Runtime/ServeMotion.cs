@@ -7,7 +7,7 @@ namespace ProjectVolley
         // Palm targets are in the server's frame, independent of the tracking
         // camera. The rendered hand and the swept collision point are identical.
         internal void ServeMotion(float lift, float load, float age, float impact,
-            bool under, bool floating, bool carrying, float planted, float airborne)
+            bool under, bool floating, bool carrying, float planted, float airborne, PowerStroke stroke)
         {
             float release = carrying ? 0 : Mathf.SmoothStep(0,1,(load-.40f)/.60f);
             float swing = Mathf.SmoothStep(0,1,age/.16f);
@@ -38,6 +38,11 @@ namespace ProjectVolley
             left = Vector3.Lerp(left,new Vector3(-.32f,.98f,.23f),swing);
             ServeArm(0,left,Quaternion.Slerp(Quaternion.Euler(-9,12,173),Quaternion.Euler(-44,7,68),release),
                 Vector3.left+Vector3.down,HandShape.Toss,0);
+            if (stroke.Active)
+            {
+                FinishPower(stroke,impact);
+                return;
+            }
 
             var right = new Vector3(.26f,1.13f,.34f);
             Quaternion ready = Quaternion.Euler(-28,-7,-41);

@@ -267,6 +267,11 @@ namespace ProjectVolley
                 return;
             }
 
+            if (powerStroke.Active)
+            {
+                Body.FinishPower(powerStroke,Clock-Report.contactTime);
+                return;
+            }
             handWeight = Mathf.SmoothStep(0,1,(age-.036f)/.123f) *
                 Mathf.SmoothStep(1,0,(age-.34f)/.16f);
             if (handWeight <= 0) return;
@@ -355,7 +360,11 @@ namespace ProjectVolley
                     seconds += extra * 0.31f;
                 }
                 outgoing = VolleyBall.Aim(p, goal, seconds, true) + Player.Velocity * 0.10f;
-                if (!soft) spin = Vector3.Cross(Vector3.up, direction.normalized) * 65f;
+                if (!soft)
+                {
+                    spin = Vector3.Cross(Vector3.up, direction.normalized) * 65f;
+                    powerStroke = Body.CapturePower(leftReach, false);
+                }
                 // TrainingTrial.LockView ends this at the first bounce.
                 followThroughUntil = float.PositiveInfinity;
             }
@@ -448,6 +457,7 @@ namespace ProjectVolley
                     });
                     if (t.IsAttack && t.Report.passed && t.LockView == t.Ball.Landed)
                         throw new InvalidOperationException($"Lost attack follow {drill} at {t.Clock:F3}");
+                    if (t.Report.passed) t.CheckPowerFinish(t.Report.action == "扣球");
                 }
                 var r = t.Report;
                 if (!r.passed || !r.landed || r.outgoing.sqrMagnitude < 0.1f ||
