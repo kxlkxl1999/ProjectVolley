@@ -9,11 +9,14 @@ namespace ProjectVolley
         internal void ServeMotion(float lift, float load, float age, float impact,
             bool under, bool floating, bool carrying, float planted, float airborne, PowerStroke stroke)
         {
+            // Ball.Step advances the toss in the tick that releases it. Pass
+            // through the strike pose on that same clock, one tick before ETA.
+            const float strikeAge = TrainingTrial.ServeLead - TrainingTrial.Dt;
             float release = carrying ? 0 : Mathf.SmoothStep(0,1,(load-.40f)/.60f);
-            float swing = Mathf.SmoothStep(0,1,age/.16f);
+            float swing = Mathf.SmoothStep(0,1,age/TrainingTrial.ServeLead);
             float follow = floating
                 ? Mathf.SmoothStep(0,1,(impact >= 0 ? impact-.115f : age-.245f)/.16f)
-                : Mathf.SmoothStep(0,1,(age-.171f)/.19f);
+                : Mathf.SmoothStep(0,1,(age-strikeAge)/.19f);
             float coil = load*(1-swing);
             if (under)
             {
@@ -50,7 +53,11 @@ namespace ProjectVolley
             {
                 // A straight-arm sweep from the right hip, through the bottom
                 // of the arc and across to the left after striking the ball.
-                float theta = Mathf.Lerp(-46,56,swing)+29*follow;
+                // Match the angular velocity across contact. The outgoing
+                // cubic eases to rest only at the far end of the swing.
+                float phase = Mathf.Clamp01(age/strikeAge);
+                float tail = Mathf.Clamp01((age-strikeAge)/(3*29*strikeAge/102));
+                float theta = -46 + 102*phase*phase*(2-phase) + 29*(1-Mathf.Pow(1-tail,3));
                 float yaw = Mathf.Lerp(-47,4,swing)-37*follow;
                 var direction = Quaternion.Euler(-theta,yaw,0)*Vector3.down;
                 var anchor = trunk.localPosition+trunk.localRotation*new Vector3(.201f,.483f,0);
@@ -64,13 +71,26 @@ namespace ProjectVolley
             // Draw the elbow back, lead the hand past the ear, then accelerate
             // the wrist. Float contact keeps a firm flat hand before recovery.
             float lead = Mathf.SmoothStep(0,1,age/.082f);
-            float whip = Mathf.SmoothStep(0,1,(age-.073f)/.081f);
+            const float whipTime = strikeAge-.073f;
+            float u = Mathf.Clamp01((age-.073f)/whipTime);
+            // The last part of the whip passes the ball at speed. Its final
+            // tangent continues into the sweep, even if the player misses.
+            const float endSlope = .83f;
+            float whip = u*u*((3-endSlope)+(endSlope-2)*u);
             var wound = Vector3.Lerp(new Vector3(.205f,1.75f,-.25f),new Vector3(.165f,1.67f,-.31f),lead);
             right = Vector3.Lerp(right,wound,load);
-            right = Vector3.Lerp(right,new Vector3(.026f,2.05f,.322f),whip);
+            var contact = new Vector3(.026f,2.05f,.322f);
+            right = Vector3.Lerp(right,contact,whip);
             // The wrist clears the crown instead of cutting through the head.
             right.y += .185f * Mathf.Sin(whip*Mathf.PI);
+            float elapsed = Mathf.Max(0,age-strikeAge);
+            var tangent = (contact-wound-Vector3.up*(.185f*Mathf.PI))*(endSlope/whipTime);
+            // A float brakes the hand promptly and holds the flat wrist.
+            // A normal overhand stroke keeps travelling forward and down.
+            float coast = floating ? .016f : .19f;
+            float decay = Mathf.Clamp01(1-elapsed/coast);
             right = Vector3.Lerp(right,new Vector3(floating ? .16f : -.10f,1.12f,.425f),follow);
+            right += tangent * (floating ? .5f*coast*(1-decay*decay)*(1-follow) : elapsed*decay*decay);
             float snap = floating ? 0 : Mathf.SmoothStep(0,1,(age-.139f)/.088f);
             var windup = Quaternion.Euler(-109-35*lead,18,-24);
             var strike = Quaternion.Euler(-83+snap*59,-5,-6);

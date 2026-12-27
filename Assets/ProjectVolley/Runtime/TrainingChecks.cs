@@ -6,6 +6,54 @@ namespace ProjectVolley
 {
     internal sealed partial class TrainingTrial
     {
+        private static void VerifySwingTiming(TrainingTrial t)
+        {
+            var hand = t.Body.Root.Find("Right hand");
+            foreach (bool easy in new[] { false, true })
+            {
+                float delay = easy ? .125f : .050f;
+                float advance = easy ? .040f : .018f;
+                if (Mathf.Abs(ActionTiming.Start(1,2,.18f,easy) - 1 - delay) > .0001f ||
+                    Mathf.Abs(ActionTiming.Start(1,1,.18f,easy) - 1 + advance) > .0001f)
+                    throw new InvalidOperationException("Unexpected action timing limits");
+
+                // Exercise both ends of the correction window and a late miss.
+                // Measure the local wrist so running or jumping cannot hide a pause.
+                foreach (int click in new[] { easy ? 37 : 29, 24, easy ? 19 : 22, 1, -1 })
+                {
+                    t.Begin(Drill.Spike,easy,0);
+                    float[] speeds = new float[9];
+                    for (int n=Mathf.RoundToInt(t.Report.predictedTime/Dt); n>=-34; n--)
+                    {
+                        MotionInput input = AttackExample(n,false,easy);
+                        input.Pass = click > 0 && (n==click || (n==10 && click>10));
+                        Vector3 before = hand.localPosition;
+                        t.Tick(input);
+                        int step = t.Report.passed ? Mathf.RoundToInt((t.Clock-t.Report.contactTime)/Dt) : -1;
+                        if (step>4) continue;
+                        float speed = (hand.localPosition-before).magnitude/Dt;
+                        if (step<=0)
+                        {
+                            Array.Copy(speeds,1,speeds,0,4);
+                            speeds[4] = speed;
+                        }
+                        else speeds[4+step] = speed;
+                    }
+                    var r = t.Report;
+                    if (r.passed != (click>1) || r.presses != (click>0 ? 1 : 0))
+                        throw new InvalidOperationException($"Swing {r.mode}/{click}: {r.action} hits={r.presses} gap={r.closestArmGap}");
+                    if (!r.passed) continue;
+                    float expected = r.predictedTime-Dt-AttackLead;
+                    if (Mathf.Abs(r.scheduledActionTime-expected)>.001f)
+                        throw new InvalidOperationException($"Unaligned swing {r.mode}/{click}: {r.scheduledActionTime} vs {expected}");
+                    Debug.Log($"Swing {r.mode}/{click} offset={(r.scheduledActionTime-r.clickTime)*1000:F1} ms, wrist m/s " +
+                        string.Join(" ",Array.ConvertAll(speeds,v=>v.ToString("F2"))));
+                    if (Mathf.Min(speeds)<3 || Mathf.Max(speeds)>2.25f*Mathf.Min(speeds))
+                        throw new InvalidOperationException($"Wrist stalled at contact {r.mode}/{click}");
+                }
+            }
+        }
+
         private void CheckPowerFinish(bool power)
         {
             if (power != powerStroke.Active)

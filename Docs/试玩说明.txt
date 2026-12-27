@@ -1,10 +1,12 @@
-ProjectVolley  /  技术试打与单球回放  /  Windows x64  0.9.1
+ProjectVolley  /  技术试打与单球回放  /  Windows x64  0.9.2
 
 请先完整解压，再双击 ProjectVolley.exe。保留旁边所有数据目录和运行库。
 
 这一版先试
     ATK-001 扣球、SRV-005 大力跳发。打完后按 V 进入回放，按 C 定位触球。
-    按右方向键逐帧查看。约 12 帧时看肘能否保持伸展，约 35 帧时看手是否收到腹前。
+    先按左方向键退 4 帧，再逐帧前进。看手腕是否一气挥过球，约 35 帧后收到腹前。
+    按 R 重发，分别试早一点和晚一点按。Easy 校正范围较宽，Pro 较窄，Pro 仍可用鼠标微调。
+    再试一传、吊球和二传。回放里按 B 可把意见连同当时的动作时机与轨迹一起记下来。
 
 其他练习
     DEF-009 鱼跃。按住 Shift + W 启动，球下落时按空格向前起扑，在空中点左键救球。
@@ -74,7 +76,7 @@ ProjectVolley  /  技术试打与单球回放  /  Windows x64  0.9.1
     只显示当前发行包的反馈。要复查旧版，请打开原来的游戏包。
 
 记录目录
-    %USERPROFILE%\AppData\LocalLow\ProjectVolley\ProjectVolley\Releases\v0.9.1\<构建编号>\Feedback
+    %USERPROFILE%\AppData\LocalLow\ProjectVolley\ProjectVolley\Releases\v0.9.2\<构建编号>\Feedback
     每条意见有 JSON、同名 .jsonl.gz 逐帧轨迹和可选 WAV。构建编号见 ProjectVolley.build.json。
     反馈框点「查看本地目录」可以找到这些文件。不要在未保存时按 Esc。
 

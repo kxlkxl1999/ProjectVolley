@@ -24,6 +24,7 @@ namespace ProjectVolley
             public Quaternion viewRotation;
             public float viewFov;
             public float yaw, pitch, clock, crouch, receive, stride, hold, rise;
+            public float clickTime, actionPressTime, scheduledActionTime;
             public Vector3 feet, movement, spin;
             public MotionInput input, motor;
             public Vector2 adjustment;
@@ -110,6 +111,8 @@ namespace ProjectVolley
                 rise = t.Player.LastRise, locked = t.LockView, action = t.Report.action,
                 camera = t.CameraIndex, slow = slow, netHits = t.Ball.NetHits, net = t.Ball.Net,
                 input = input, motor = t.Applied, adjustment = t.Report.mouseAdjustment,
+                clickTime = t.Report.clickTime, actionPressTime = t.Report.actionPressTime,
+                scheduledActionTime = t.Report.scheduledActionTime,
                 setTarget = t.IsSet ? t.NetTarget : 0
             };
             int cursor = index * nodes.Length;

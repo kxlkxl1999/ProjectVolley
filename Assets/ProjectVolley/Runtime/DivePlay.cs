@@ -220,7 +220,7 @@ namespace ProjectVolley
     {
         private SaveMotion save;
         private bool saveArmed;
-        private float digExtension;
+        private float digExtension, digStart;
         private float leanIn;
         private int saveHand;
         private float saveAge, reachAt, slideAt, saveEnd, saveOffset, saveDrag, readyDrop;
@@ -327,6 +327,7 @@ namespace ProjectVolley
                 // The player's separate dig command can arrive during flight.
                 bool airborne = input.Move.y > 0 && (input.JumpDown || Player.Charging);
                 saveArmed = input.Pass;
+                if (saveArmed) Report.Schedule(Clock);
                 digExtension = saveArmed ? 1 : 0;
                 save = side ? SaveMotion.Roll : distance > reach ? SaveMotion.FlatHand :
                     airborne ? SaveMotion.Dive : SaveMotion.Lunge;
@@ -377,8 +378,16 @@ namespace ProjectVolley
                 saveDrag = 8.10f;
             }
 
-            if (input.Pass && Tracking) saveArmed = true;
-            if (saveArmed) digExtension = Mathf.MoveTowards(digExtension,1,Dt*(Easy ? 12f : 10f));
+            // A separate mid-air click closes the platform on the way out.
+            // Never delay takeoff or retime the root, and never restart a dig.
+            if (input.Pass && Tracking && !saveArmed)
+            {
+                saveArmed = true;
+                digStart = ActionTiming.Start(saveAge, reachAt, .10f, Easy);
+                Report.Schedule(Clock - saveAge + digStart);
+            }
+            if (saveArmed && digExtension < 1)
+                digExtension = Mathf.InverseLerp(digStart, Mathf.Max(digStart + .08f, reachAt), saveAge + Dt);
             readyDrop = Mathf.MoveTowards(readyDrop, 0, Dt*2.6f);
             leanIn = Mathf.MoveTowards(leanIn,0,Dt*3.2f);
             input = default;
@@ -416,7 +425,7 @@ namespace ProjectVolley
             Player.Feet = candidate;
         }
 
-        private float Extension => Ease(saveAge, 0, reachAt * .935f) *
+        private float Extension => Ease(saveAge, 0, reachAt) *
             (1 - Ease(saveAge, saveEnd - .36f, saveEnd));
 
         private void DivePose()
@@ -569,7 +578,12 @@ namespace ProjectVolley
                     {
                         t.Tick(new MotionInput { Sprint=i>=27, Move=i>=28 ? Vector2.up : Vector2.zero,
                             JumpDown=i==89, JumpUp=i==102, Pass=i==click });
+                        if (i==89 && (!t.Diving || t.saveAge < Dt))
+                            throw new InvalidOperationException("Dive takeoff delayed by dig timing");
                         if (i==109) inAir=t.save==SaveMotion.Dive && !t.Player.Grounded;
+                        if (i==119 && click==109 && (t.digExtension <= 0 || t.digExtension >= 1 ||
+                            Mathf.Abs(t.Report.scheduledActionTime - t.Report.clickTime) > (easy ? .1251f : .0501f)))
+                            throw new InvalidOperationException($"Midair platform timing {easy} {t.digExtension}");
                     }
                     if (!inAir || t.Player.Jumps>0 || t.Report.passed!=(click==109))
                         throw new InvalidOperationException($"Dive sequence {easy} {click}: {t.Report.action}, airborne={inAir}, hit={t.Report.passed}, gap={t.Report.closestArmGap}");

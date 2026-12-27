@@ -13,6 +13,7 @@ namespace ProjectVolley
     {
         private const float TossLift = 21 * Dt;
         private const float ApproachJumpLead = .39f;
+        internal const float ServeLead = .16f;
         private float jumpLead;
         private bool releasing;
         private bool Float => Drill == Drill.FloatServe || Drill == Drill.JumpFloat;
@@ -128,11 +129,15 @@ namespace ProjectVolley
                 Report.feedDrag = true;
                 return;
             }
-            serveAge += Dt;
-            if (!Tracking || !press) return;
-            Report.presses++;
-            Report.clickTime = Clock;
-            serveAge = Easy && Remaining > .16f && Remaining < .49f ? .16f-Remaining : 0;
+            // Commit once per toss. A second click during the swing must not
+            // send the hand back to the wind-up or retime an already moving arm.
+            if (Tracking && press && Report.presses == 0)
+            {
+                Report.presses++;
+                Report.clickTime = Clock;
+                Report.Schedule(ActionTiming.Start(Clock,Report.predictedTime,ServeLead,Easy));
+            }
+            if (Report.presses > 0) serveAge = Clock-Report.scheduledActionTime;
         }
 
         private void ServePose()
@@ -147,7 +152,9 @@ namespace ProjectVolley
 
         private void ServeContact(Vector3 start, ArmPose now)
         {
-            if (Report.presses == 0 || serveAge < .091f || serveAge > .241f ||
+            // The firm wrist after a float is recovery, never a second chance
+            // to catch a late ball against an already stationary palm.
+            if (Report.presses == 0 || serveAge < .091f || serveAge > (Float ? .168f : .192f) ||
                 ServeJump && Player.Grounded) return;
             var r = Report;
             var delta = Closest(Vector3.zero,start-last.r1,Ball.Position-now.r1);
@@ -182,8 +189,30 @@ namespace ProjectVolley
             return new MotionInput {
                 Move = jump && run && t.Report.jumps == 0 ? Vector2.up : Vector2.zero,
                 Sprint = jump && run, JumpDown = tap,
-                Pass = t.WaitingServe || (t.Report.presses==0 && t.Remaining <= .16f)
+                Pass = t.WaitingServe || (t.Report.presses==0 && t.Remaining <= ServeLead)
             };
+        }
+
+        private static void VerifyServeTiming(TrainingTrial t, Drill drill, bool easy, float expected)
+        {
+            // Include a second click mid-swing. Neither an early press nor a
+            // late one inside the correction window should change the strike.
+            foreach (float lead in new[] { easy ? .28f : .20f, easy ? .14f : .16f, 0f })
+            {
+                t.Begin(drill,easy,0);
+                for (int i=0; i<300 && !t.Ball.Landed && !t.Report.contacted; ++i)
+                {
+                    var input = ServeExample(t);
+                    input.Pass = t.WaitingServe || lead > 0 && t.Tracking &&
+                        (t.Report.presses == 0 ? t.Remaining <= lead : t.Remaining < .075f);
+                    t.Tick(input);
+                }
+                var r = t.Report;
+                if (lead == 0 ? r.contacted : !r.contacted || r.presses != 1 ||
+                    Mathf.Abs(r.contactTime-expected) > Dt*.5f)
+                    throw new InvalidOperationException($"Serve timing {drill}/{r.mode}: lead={lead}, " +
+                        $"click={r.clickTime:F3} contact={r.contactTime:F3} expected={expected:F3}");
+            }
         }
 
         private static void VerifyServes(TrainingTrial t)
@@ -195,7 +224,11 @@ namespace ProjectVolley
                 float apex = 0;
                 for (int i=0; i<720 && !t.Ball.Landed; ++i)
                 {
+                    var before = t.last.r1-t.Player.Feet;
                     t.Tick(ServeExample(t));
+                    if (t.Report.contacted && t.Clock == t.Report.contactTime &&
+                        Vector3.Distance(before,t.last.r1-t.Player.Feet)<.012f)
+                        throw new InvalidOperationException("Serve palm stalled at contact: "+drill);
                     if (t.Report.passed) t.CheckPowerFinish(drill == Drill.JumpPower);
                     if (!t.Report.contacted) apex = Mathf.Max(apex,t.Ball.Position.y);
                     else if (t.Clock-t.Report.contactTime < .3f && !t.LockView)
@@ -215,6 +248,7 @@ namespace ProjectVolley
                     t.ServeJump && (r.trialStart.z > -12 || r.takeoffFeet.z >= -9 || r.jumpHeight < .70f))
                     throw new InvalidOperationException("Serve check failed: "+info);
                 if (easy) Debug.Log("Serve check "+info);
+                VerifyServeTiming(t,drill,easy,r.contactTime);
             }
             // SRV-004 #63 (120 Hz). Begin walking 34 ticks before the toss,
             // take off 27 ticks after release and press to hit at 66 ticks.

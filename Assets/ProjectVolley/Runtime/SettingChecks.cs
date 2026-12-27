@@ -9,16 +9,16 @@ namespace ProjectVolley
         // the free ball when a player never reaches the low or tight pass.
         private static void VerifySetting(TrainingTrial t)
         {
-            TrialReport Play(Drill drill,bool easy,bool active=true,int number=0,bool move=true,int lead=20)
+            TrialReport Play(Drill drill,bool easy,bool active=true,int number=0,bool move=true,int? lead=null)
             {
                 t.Begin(drill,easy,.2f);
                 bool jump = drill == Drill.JumpSet || drill == Drill.Dump || drill == Drill.OneSet;
                 bool fast = drill == Drill.SetQuick || drill == Drill.LowSet;
                 int due = Mathf.RoundToInt((t.Report.predictedTime+.2f)/Dt);
-                float early = 0, middle = 0;
+                float early = 0, middle = 0, priorPalm = 0;
                 for (int n=due;n>=-390 && !t.Ball.Landed;--n)
                 {
-                    bool press = n == (easy ? 30 : lead) && active;
+                    bool press = n == (lead ?? (easy ? 30 : 20)) && active;
                     t.Tick(new MotionInput {
                         Move = move && drill == Drill.LowSet && n <= 194 && n > 148 ? Vector2.up : Vector2.zero,
                         JumpDown = move && jump && n == 84,
@@ -26,6 +26,15 @@ namespace ProjectVolley
                         Pass = press && !fast, RightClick = press && fast,
                         SetTarget = n == 10 ? number : 0
                     });
+                    // Use the rendered palm relative to the player's feet so
+                    // a jump cannot hide a stationary arm just before impact.
+                    if (active && move && lead == null && n <= 8 && n >= 3)
+                    {
+                        float palm = t.last.r1.y-t.Player.Feet.y;
+                        if (n < 8 && palm-priorPalm < .001f)
+                            throw new InvalidOperationException($"Set stalled: {drill}/{t.Report.mode} n={n} delta={palm-priorPalm}");
+                        priorPalm = palm;
+                    }
                     if (drill == Drill.SetHigh && (n == 212 || n == 130 || n == 52))
                     {
                         t.Body.ArmPoints(out var left,out _,out var right,out var hand);
@@ -92,6 +101,8 @@ namespace ProjectVolley
                     if (Mathf.Abs(flight.Position.x+3.95f) > .35f || Mathf.Abs(flight.Position.y-2.95f) > .05f ||
                         flight.Velocity.y >= 0) throw new InvalidOperationException($"Set missed pin: {flight.Position}");
                 }
+                if (Play(drill,easy,active:false).contacted)
+                    throw new InvalidOperationException($"Automatic set without input: {drill}/{r.mode}");
             }
 
             foreach (int number in new[] { 1,6 })
@@ -101,9 +112,12 @@ namespace ProjectVolley
                     throw new InvalidOperationException($"Set behind the line: #{number}, {back.landingCenter}");
             }
             if (Play(Drill.LowSet,true,move:false).contacted ||
-                Play(Drill.OneSet,true,move:false).contacted ||
-                Play(Drill.SetHigh,true,active:false).contacted)
+                Play(Drill.OneSet,true,move:false).contacted)
                 throw new InvalidOperationException("Preparing or standing still must not rescue an unreachable pass");
+            if (!Play(Drill.SetHigh,true,lead:34).passed ||
+                Play(Drill.SetHigh,false,lead:34).contacted ||
+                Play(Drill.SetHigh,true,lead:55).contacted)
+                throw new InvalidOperationException("Setter timing correction exceeded its window");
             if (Play(Drill.SetQuick,false,lead:-5).action == "快球")
                 throw new InvalidOperationException("Late click under the forehead still set a quick ball");
             Debug.Log("SET passed: 6 drills in Easy and Pro, front pin, rear landing, overpass and miss cases");

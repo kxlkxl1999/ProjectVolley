@@ -213,7 +213,7 @@ namespace ProjectVolley
                             drill == Drill.Dive ? 38 : 27);
                     lab.StopReplay();
                     bool power = drill == Drill.Spike || drill == Drill.JumpPower;
-                    if (!motion || drill == Drill.Tip || (powerOnly && !power)) continue;
+                    if (!motion || (powerOnly && !power)) continue;
 
                     // Optional review strip. Record follow-through before sampling
                     // unmodified replay poses at one simulation step per image.
@@ -240,7 +240,7 @@ namespace ProjectVolley
                         focus = hands - Vector3.up*.65f;
                         offset = new Vector3(-1.81f,.64f,2.29f);
                     }
-                    else if (drill == Drill.Spike)
+                    else if (drill == Drill.Spike || drill == Drill.Tip)
                     {
                         focus = ball - Vector3.up*.79f;
                         offset = new Vector3(2.79f,.43f,1.28f);
@@ -264,7 +264,7 @@ namespace ProjectVolley
                     {
                         if (pass == 1 && !power) replay.ToggleHands();
                         int start = drill == Drill.Front ? (pass == 0 ? -46 : -39) :
-                            trial.IsServe || drill == Drill.Block || drill == Drill.Dive || drill == Drill.Spike ? -58 : -31;
+                            trial.IsServe || drill == Drill.Block || drill == Drill.Dive || trial.IsAttack ? -58 : -31;
                         Debug.Log($"Motion preview {drill} from frame {serial}");
                         for (int k=start; k<=end-4; ++k)
                         {
@@ -292,10 +292,6 @@ namespace ProjectVolley
                             yield return new WaitForEndOfFrame();
                             string file = (serial++).ToString("D4");
                             ok &= SaveFrame(camera, file,frames);
-                            if (k == 0 && !powerOnly)
-                                for (int j=0; j<9; j++)
-                                    File.Copy(Path.Combine(frames,file+".png"),
-                                        Path.Combine(frames,(serial++).ToString("D4")+".png"),true);
                         }
                     }
                     lab.StopReplay();

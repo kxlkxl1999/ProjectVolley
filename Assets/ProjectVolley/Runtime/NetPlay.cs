@@ -28,6 +28,9 @@ namespace ProjectVolley
         private NetRole netRole;
         private Vector3 netFeedPoint;
         private float swingStart, handWeight, blockLift;
+        private const float AttackLead = .18f;
+        private Vector3 attackAim;
+        private bool planAttack;
         private bool isRightAction, leftReach, twoHands, stretch, attackLocked;
         private const float ClosingStep = 0.70f;
         private float approachPeak, peakTime, stepBlend;
@@ -47,6 +50,7 @@ namespace ProjectVolley
             var r = Report;
             netRole = IsSet ? NetRole.Setter : IsAttack ? NetRole.Hitter : NetRole.Blocker;
             swingStart = -10;
+            planAttack = false;
             blockLift = handWeight = 0;
             approachPeak = stepBlend = 0;
             waitingForPlant = shuffle = false;
@@ -175,11 +179,7 @@ namespace ProjectVolley
             float load = Mathf.Lerp(armsBack, 1, lift) * Mathf.SmoothStep(1, 0, (air - 0.48f) / 0.2f);
             if (load <= 0) return;
             float release = plantTicks > 0 ? 1f-plantTicks/(float)PlantTicks : Player.Grounded ? 0 : 1;
-            // Early swings can meet the ball over 240 ms after the press.
-            // Let the torso fold on impact, or finish an unopposed swing
-            // once the palm has started its downward follow-through.
-            float foldAge = swingAge - .26f;
-            if (Report.passed) foldAge = Mathf.Max(foldAge, Clock - Report.contactTime);
+            float foldAge = swingAge - AttackLead;
             Body.PrepareHit(release, air, load, strikingLeft, swingAge, foldAge);
         }
 
@@ -230,16 +230,41 @@ namespace ProjectVolley
             input.Mouse = Vector2.zero;
             bool alternate = input.RightClick && !blocking && (!setting || NetTarget != 7);
             if (!click && !alternate) return;
-            if (!blocking && Clock - swingStart < 0.27f) return;
+            if (!blocking && r.presses > 0 && Clock - swingStart < 0.27f) return;
             isRightAction = alternate && !click;
             r.presses++;
             r.clickTime = Clock;
-            float lead = IsAttack ? .19f : .16f;
-            swingStart = Easy && Remaining < .55f && Remaining > lead ? r.predictedTime - lead : Clock;
+            if (IsAttack)
+            {
+                swingStart = ActionTiming.Start(Clock, r.predictedTime - Dt, AttackLead, Easy);
+                planAttack = true;
+            }
+            else swingStart = setting ? SetSwingStart() : Clock;
+            r.Schedule(swingStart);
+        }
+
+        // Plan after the motor has applied any take-off impulse on this tick.
+        // Chasing a world-space target every tick used to cancel out the
+        // last centimetres of the arm swing as the athlete moved forwards.
+        private void PlanAttack()
+        {
+            planAttack = false;
+            float drift = Mathf.Clamp(Remaining,0,.34f);
+            Vector3 relative = netFeedPoint - Player.Feet - Player.Velocity*drift;
+            float side = Vector3.Dot(relative, Player.Right);
+            float ahead = Vector3.Dot(relative, Player.Forward);
+            twoHands = false;
+            leftReach = strikingLeft;
+            stretch = ahead > .59f || Mathf.Abs(side) > .54f;
+            attackAim = new Vector3(
+                Mathf.Clamp(side + (leftReach ? .201f : -.201f), -.66f, .66f),
+                Mathf.Clamp(relative.y + 4.905f*drift*drift - 1.42f, .24f, .75f),
+                Mathf.Clamp(ahead - .056f, -.04f, .71f));
         }
 
         private void NetPose()
         {
+            if (planAttack) PlanAttack();
             if (netRole == NetRole.Setter) SettingPose();
             else AttackOrBlockPose();
             Body.StabiliseNetArms(Clock);
@@ -272,38 +297,18 @@ namespace ProjectVolley
                 Body.FinishPower(powerStroke,Clock-Report.contactTime);
                 return;
             }
-            handWeight = Mathf.SmoothStep(0,1,(age-.036f)/.123f) *
-                Mathf.SmoothStep(1,0,(age-.34f)/.16f);
+            bool tip = stretch || isRightAction;
+            float through = age - AttackLead;
+            handWeight = Mathf.SmoothStep(0,1,(age-.072f)/.083f) *
+                Mathf.SmoothStep(1,0,(through-.09f)/.18f);
             if (handWeight <= 0) return;
-            Vector3 relative = netFeedPoint - Player.Feet;
-            float side = Vector3.Dot(relative, Player.Right);
-            float ahead = Vector3.Dot(relative, Player.Forward);
-            twoHands = false;
-            leftReach = strikingLeft;
-            // A back-row hitter may still drift ~20 cm towards the ball
-            // during the wind-up. Evaluate reach at contact, not take-off.
-            float drift = Mathf.Clamp(Remaining,0,.24f);
-            stretch = ahead - drift * Vector3.Dot(Player.Velocity,Player.Forward) > .59f ||
-                Mathf.Abs(side - drift * Vector3.Dot(Player.Velocity,Player.Right)) > .54f;
-            float f = Mathf.Clamp(ahead - 0.056f, -0.04f, 0.71f);
-            float x = Mathf.Clamp(side + (leftReach ? 0.201f : -0.201f), -0.66f, 0.66f);
-            float y = Mathf.Clamp(relative.y - 1.42f, 0.24f, 0.75f);
-            // Lift the striking arm behind the contact plane and follow through.
-            if (!stretch && !isRightAction)
-            {
-                // Give the elbow a head start. Keep the final reach and
-                // contact window identical for every attack direction.
-                handWeight *= Mathf.SmoothStep(0,1,(age-.075f)/.075f);
-                f += .15f * Mathf.Clamp((age-.18f)/.085f,-1,1);
-                float follow = Mathf.SmoothStep(0,1,(age-.238f)/.152f);
-                f = Mathf.Lerp(f,.39f,follow);
-                y = Mathf.Lerp(y,-.29f,follow);
-                x = Mathf.Lerp(x,leftReach ? .32f : -.32f,follow);
-            }
-            HandShape shape = stretch || isRightAction ? HandShape.Tip : HandShape.Spike;
-            float pulse = Mathf.SmoothStep(0,1,(age-.15f)/.10f);
-            Body.RaiseArms(twoHands || leftReach ? handWeight : 0,
-                twoHands || !leftReach ? handWeight : 0, f, x, y, shape, pulse);
+            // Zero is a point inside the swing, never the end of a blend.
+            // On a miss this same arc carries on without waiting for a ball.
+            float angle = through * (tip ? 3.2f : 11.6f);
+            Vector3 aim = Quaternion.AngleAxis(angle * Mathf.Rad2Deg,Vector3.right) * attackAim;
+            float pulse = Mathf.SmoothStep(0,1,(through+.03f)/.10f);
+            Body.RaiseArms(leftReach ? handWeight : 0, leftReach ? 0 : handWeight,
+                aim.z, aim.x, aim.y, tip ? HandShape.Tip : HandShape.Spike, pulse);
         }
 
         // Intersect the moving ball and moving palm in their relative frame.
@@ -323,6 +328,8 @@ namespace ProjectVolley
         private void NetContact(Vector3 start, ArmPose now)
         {
             if (netRole == NetRole.Setter) { SettingContact(start, now); return; }
+            // The returning arm is no longer an attack surface.
+            if (IsAttack && Clock-swingStart > AttackLead + (isRightAction || stretch ? .096f : .063f)) return;
             if (handWeight < 0.5f) return;
             float left = twoHands || leftReach ? PalmTime(start, last.l1, now.l1) : float.PositiveInfinity;
             float right = twoHands || !leftReach ? PalmTime(start, last.r1, now.r1) : float.PositiveInfinity;
@@ -436,6 +443,7 @@ namespace ProjectVolley
             VerifySetting(t);
             VerifyApproach(t);
             VerifyAttackAndBlock(t);
+            VerifySwingTiming(t);
             foreach (bool easy in new[] { false, true })
             foreach (var drill in new[] { Drill.Spike, Drill.Tip, Drill.Small, Drill.Cross, Drill.Line,
                 Drill.Forced, Drill.BackAttack, Drill.Block, Drill.MoveBlock })

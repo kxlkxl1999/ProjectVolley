@@ -110,17 +110,22 @@ namespace ProjectVolley
             }
         }
 
+        private const float SetLead = .16f;
+        private float SetSwingStart() => ActionTiming.Start(Clock,Report.predictedTime,SetLead,Easy);
+
         private void SettingPose()
         {
             var r = Report;
             if (!r.contacted) ReadSet();
             float age = Clock-swingStart;
             float since = r.contacted ? Clock-r.contactTime : -1;
-            float prepare = Mathf.SmoothStep(0,1,Clock/(r.predictedTime*.86f));
-            float push = Mathf.SmoothStep(0,1,age/(Easy ? .062f : .082f));
-            float effort = push*Mathf.SmoothStep(1,0,(age-(Easy ? .375f : .29f))/.08f);
-            // Pre-positioning never awards a pass without a fresh button press.
-            handWeight = effort;
+            // Keep gathering while an early press is buffered.
+            float prepare = Mathf.SmoothStep(0,1,Clock/r.predictedTime);
+            // Aim for contact on the rising part of the stroke. An untouched
+            // ball gets the same movement through the window and a recovery,
+            // never an extended pose waiting for the collision solver.
+            float rise = Mathf.SmoothStep(0,1,age/.22f)*Mathf.SmoothStep(1,0,(age-.22f)/.12f);
+            handWeight = Mathf.SmoothStep(0,1,age/.09f)*Mathf.SmoothStep(1,0,(age-.18f)/.04f);
             float hold = r.contacted ? Mathf.SmoothStep(1,0,(since-.135f)/.22f)
                 : Mathf.SmoothStep(1,0,(-Remaining-.14f)/.19f);
             if (hold <= 0) return;
@@ -136,11 +141,23 @@ namespace ProjectVolley
             float airborne = Player.Grounded ? 0 : Mathf.SmoothStep(0,1,(Clock-r.jumpTime)/.135f);
             float reach = !platform && netFeedPoint.y > 2.4f ? airborne : 1;
             if (r.contacted) reach = 1;
-            float extension = effort*reach;
-            float y = platform ? -.385f-.07f*(r.contacted ? 1 : effort)+.115f*release :
-                .436f+.145f*extension+(single ? .025f*reach : 0);
-            if (r.contacted && !platform)
-                y = Mathf.Lerp(setImpactHeight-.049f*compress,single ? .712f : .687f,release);
+            float y;
+            if (platform)
+            {
+                // Load below the dropping ball, then carry the forearms up
+                // immediately. Only an overhead set takes the wrist cushion.
+                float load = Mathf.SmoothStep(0,1,(.43f-Remaining)/.25f);
+                float liftTime = Mathf.Clamp01(since/.13f);
+                y = r.contacted
+                    ? Mathf.Lerp(setImpactHeight,-.34f,liftTime*(1+liftTime*(1-liftTime)))
+                    : -.385f-.14f*load+.086f*rise;
+            }
+            else
+            {
+                y = r.contacted
+                    ? Mathf.Lerp(setImpactHeight-.049f*compress,single ? .712f : .687f,release)
+                    : .436f+(.178f*rise+(single ? .025f : 0))*reach;
+            }
             float forward = setForward-.056f-(platform ? 0 : .024f*compress);
             float lateral = setLateral;
             if (!platform && release > 0)

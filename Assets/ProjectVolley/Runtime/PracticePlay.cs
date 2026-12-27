@@ -9,6 +9,7 @@ namespace ProjectVolley
         private readonly float brakeRate;
         private bool shortBraking;
         private float passBend, followThroughUntil, handHeight, handSide;
+        private float passReach, touchReach;
         private const int CushionTime = 6; // Six physics ticks = 50 ms.
         private int cushionTicks;
         public bool WaitingServe { get; private set; }
@@ -73,12 +74,27 @@ namespace ProjectVolley
             return Mathf.SmoothStep(0,1,age/.032f) * Mathf.SmoothStep(1,0,(age-.032f)/.097f);
         }
 
+        // The motor owns the input window and the maximum attainable reach.
+        // Stretch the approach to the predicted meeting plane, not the finished
+        // pose. Repeated taps can extend the window but never rewind the arms.
+        private float PassReach()
+        {
+            if (Report.presses == 0 || Player.Receive <= 0) return passReach = 0;
+            float advance = NetTest ? 0 : (Player.Feet.z - stance.z) / Mathf.Max(1, -Ball.Velocity.z);
+            float meet = Report.predictedTime - Mathf.Clamp(advance,-.25f,.25f);
+            if (Clock == Report.clickTime && passReach <= 0)
+                Report.Schedule(ActionTiming.Start(Report.clickTime, meet, .12f, Easy));
+            float start = Report.scheduledActionTime;
+            float phase = Mathf.InverseLerp(start, Mathf.Max(start + Dt, meet + Dt), Clock + Dt);
+            return passReach = Mathf.Min(Player.Receive, Mathf.Max(passReach, phase));
+        }
+
         private void PassPose()
         {
             var p = Player;
             bool passive = Drill == Drill.Head || Drill == Drill.Chest;
             float age = Report.contacted ? Clock - Report.contactTime : -Remaining;
-            float w = p.Receive;
+            float w = Report.contacted ? 0 : PassReach();
             if (!Report.contacted && (Remaining > -.065f || Clock<0))
             {
                 passType = "双臂垫球";
@@ -112,7 +128,14 @@ namespace ProjectVolley
             float step = Mathf.Clamp(Vector3.Dot(stance - Report.trialStart, p.Right), -1, 1);
             passBend = passive || !p.Grounded || p.Charging ? 0 :
                 Mathf.Min(1 - p.Crouch, load * (overhead ? .13f : .34f + .11f * Mathf.Abs(step)));
-            if (Report.contacted) w *= Mathf.SmoothStep(1, 0, (age - .19f) / .23f);
+            if (!Report.contacted) touchReach = w;
+            else
+            {
+                // Finish from the actual contact posture. Neither expiration of
+                // the press nor an extra click may truncate the follow-through.
+                w = Report.passed ? Mathf.Lerp(touchReach, 1, Ease(age, 0, .065f)) : touchReach;
+                w *= 1 - Ease(age, Report.passed ? .12f : 0, Report.passed ? .42f : .23f);
+            }
             float height = Mathf.Clamp(handHeight - .16f, .66f, 1.19f) + .17f * extend;
             float cushion = 0;
             if (platform && Report.passed)
@@ -195,6 +218,27 @@ namespace ProjectVolley
 
         private static void VerifyPassVariants(TrainingTrial t)
         {
+            // An early accepted command must still be extending in the final
+            // 60 ms. A second tap cannot restart it, or shorten the recovery.
+            foreach (bool easy in new[] { true, false })
+            {
+                t.Begin(Drill.Front, easy, 0);
+                float lead = easy ? .34f : .21f;
+                float before = 0;
+                bool advancing = false;
+                for (int i = 0; i < 240 && !t.Report.contacted; i++)
+                {
+                    float left = t.Remaining;
+                    t.Tick(new MotionInput { Pass = (left <= lead && left > lead - Dt) ||
+                        (left <= .06f && left > .06f - Dt) });
+                    if (left <= .07f && left > .07f - Dt) before = t.touchReach;
+                    if (left <= .03f && left > .03f - Dt)
+                        advancing = before > .3f && t.touchReach > before + .08f;
+                }
+                if (!advancing || !t.Report.passed || t.Report.presses != 2 ||
+                    t.Report.actionPressTime >= t.Report.clickTime)
+                    throw new InvalidOperationException($"Receive timing {easy} {before} -> {t.touchReach}");
+            }
             // Replay real input through the motor, including the last braking
             // step. No test changes the player's transform to force a contact.
             TrialReport Run(Drill task, bool easy, int steps = 0, float force = 0)

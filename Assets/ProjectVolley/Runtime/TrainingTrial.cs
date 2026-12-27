@@ -8,6 +8,13 @@ namespace ProjectVolley
     internal sealed class TrialReport
     {
         internal TrialReport Copy() => (TrialReport)MemberwiseClone();
+        // Keep the triggering click paired with its motion even if another
+        // receive tap later extends the motor's active window.
+        internal void Schedule(float start)
+        {
+            actionPressTime = clickTime;
+            scheduledActionTime = start;
+        }
         public string build, drill, title, mode, view, result, bodyPart, startedUtc, feedbackPhase;
         public string group, action = "", prompt;
         public string buildId, sourceCommit, codeSha256, profileSha256;
@@ -23,6 +30,7 @@ namespace ProjectVolley
         public bool athleteGrounded, charging, jumpLanded;
         public float jumpTime, jumpLandingTime, heldNow, timeSinceFeed, facingNow, approachSpeed;
         public Vector3 takeoffFeet, takeoffVelocity, jumpLandingFeet, currentMovement;
+        public float actionPressTime = -1, scheduledActionTime = -1;
         public float flightTime, clickTime = -1, contactTime = -1, landingTime, passApex,
             jumpHeight, chargeSeconds, closestArmGap = 999, aimD90, adjustmentStart, predictedTime;
         public Vector3 feedOrigin, feedVelocity, contactPoint, incoming, outgoing, playerAtTouch,
@@ -102,7 +110,7 @@ namespace ProjectVolley
             if (reset && next == Drill.Short) Player.Feet.z = -3.6f;
             Refeeding = false;
             Applied = default;
-            passBend = 0;
+            passBend = passReach = touchReach = 0;
             shortBraking = false;
             followThroughUntil = -1;
             powerStroke = default;

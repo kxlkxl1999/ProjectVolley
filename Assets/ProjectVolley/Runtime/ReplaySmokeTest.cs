@@ -57,6 +57,9 @@ namespace ProjectVolley
                     saved.Display(i,rig,ball.transform);
                     if ((tick.ball-trial.Ball.Position).sqrMagnitude > 1e-8f ||
                         (tick.feet-trial.Player.Feet).sqrMagnitude > 1e-8f ||
+                        Mathf.Abs(tick.clickTime-trial.Report.clickTime)>1e-5f ||
+                        Mathf.Abs(tick.actionPressTime-trial.Report.actionPressTime)>1e-5f ||
+                        Mathf.Abs(tick.scheduledActionTime-trial.Report.scheduledActionTime)>1e-5f ||
                         !MatchPose(trial.Body.Root,ghost))
                     {
                         Debug.LogError("Replay resimulation mismatch at tick " + i);

@@ -1,6 +1,6 @@
 # 给刚才这一球留反馈
 
-**0.9.1 · 按发行包隔离，按球记录，按轮复查**
+**0.9.2 · 按发行包隔离，按球记录，按轮复查**
 
 启动游戏会显示「技术清单」，训练中也能按 **M** 打开。左栏选技术分组，中栏选项目，右栏显示来球、操作和观察重点。左右键换组，上下键或滚轮选项目，PgUp / PgDn 翻页。按 Enter 或点「开始试打」「继续试打」进入已开放的项目。只想浏览时，按 M 或 Esc 返回训练。
 
@@ -66,7 +66,7 @@ python .\Tools\trajectory.py $record.JsonPath
 在反馈面板点「查看本地目录」，或将下方路径粘贴到 Windows 文件资源管理器地址栏。
 
 ```text
-%USERPROFILE%\AppData\LocalLow\ProjectVolley\ProjectVolley\Releases\v0.9.1\<构建编号>\Feedback
+%USERPROFILE%\AppData\LocalLow\ProjectVolley\ProjectVolley\Releases\v0.9.2\<构建编号>\Feedback
 ```
 
 每次保存都会新建一个 UTF-8 JSON 文件和同名 .jsonl.gz 轨迹文件，有语音时会多一份同名的 WAV 文件。旧版记录留在原目录。缺少轮次的记录归入历史，按轮筛选时不会混入第 1 轮。
@@ -82,8 +82,11 @@ python .\Tools\trajectory.py $record.JsonPath
 | `telemetry.action`、`telemetry.bodyPart`、`telemetry.result` | 实际动作、触球部位和当前结果。未完成时部分字段可能为空 |
 | `telemetry.mode`、`telemetry.number`、`telemetry.view`、`telemetry.feedbackPhase` | 模式、球次、视角和记录时所处的阶段 |
 | `telemetry.predictedTime`、`clickTime`、`contactTime`、`landingTime` | 同一快照中的预计时刻、按键时刻、触球时刻和球落地时刻 |
+| `telemetry.actionPressTime`、`scheduledActionTime` | 启动动作的那次按键和计划起势时刻，单位秒。未启动为 −1 |
 
-复查 0.9.1 的二传时，先看 `telemetry.setTarget`、`action` 和 `bodyPart`。4 号位传球要看球下降至约 2.95 米时的位置，攻手未扣时的最终落点可能越过边线。后排 1、6 号位则用 `landingCenter.z` 的绝对值评估落地距网距离。
+0.9.2 的每帧 state 也保存 clickTime、actionPressTime 和 scheduledActionTime。重复点按时，用 actionPressTime 与 scheduledActionTime 配对。后者减去前者再乘 1000 即校正毫秒数，正值表示推迟起势，负值表示从准备段稍靠后的位置开始。旧版没有这组字段。
+
+复查 0.9.2 的二传时，先看 `telemetry.setTarget`、`action` 和 `bodyPart`。4 号位传球要看球下降至约 2.95 米时的位置，攻手未扣时的最终落点可能越过边线。后排 1、6 号位则用 `landingCenter.z` 的绝对值评估落地距网距离。
 
 快照中的距离用米、时间用秒。判断一传到位时，先看 `measuredAtSetter` 是否为真，再看 `setterCrossing`。它记录球下降到 2.20 米高度时的位置。还没到这个高度时，不能拿默认坐标判断球路。
 
