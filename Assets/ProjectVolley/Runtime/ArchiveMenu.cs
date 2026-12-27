@@ -56,6 +56,7 @@ namespace ProjectVolley
             [NonSerialized] internal ReplayPlayer.Observation view;
             public string trialId = "", savedUtc = "", text = "", audioFile = "", trajectoryFile = "";
             [NonSerialized] internal string path, stamp;
+            [NonSerialized] internal int voiceNumber, voiceCount;
             internal bool Playable => path != null;
             internal string Label => string.IsNullOrEmpty(text) ? "语音反馈" : text.Replace('\n',' ').Replace('\r',' ');
         }
@@ -99,6 +100,18 @@ namespace ProjectVolley
                     catch (Exception) { message = "已跳过无法识别的记录"; }
                 }
                 notes.Sort((a,b) => string.CompareOrdinal(b.savedUtc,a.savedUtc));
+                // A ball can have several notes recorded at different replay
+                // frames. Number them oldest first, independently of text notes.
+                var counts = new Dictionary<string,int>();
+                for (int i = notes.Count - 1; i >= 0; i--)
+                {
+                    var note = notes[i];
+                    if (string.IsNullOrEmpty(note.audioFile) || string.IsNullOrEmpty(note.trialId)) continue;
+                    counts.TryGetValue(note.trialId, out int prior);
+                    note.voiceNumber = counts[note.trialId] = prior + 1;
+                }
+                foreach (var note in notes)
+                    if (note.voiceNumber > 0) note.voiceCount = counts[note.trialId];
             }
             catch (Exception) { message = "暂时无法读取本机反馈文件夹"; }
         }
@@ -183,7 +196,7 @@ namespace ProjectVolley
             Text(288,113,150,"轮次 / 球次",15,slate);
             Text(448,113,288,"技术项目",15,slate);
             Text(750,113,232,"结果",15,slate);
-            Text(1000,113,185,"复现方式",15,slate);
+            Text(1000,113,185,"复现方式 / 本球语音",15,slate);
             for (int i=0;i<Page && i+top<notes.Count;i++)
             {
                 Note n = notes[i+top];
@@ -197,8 +210,10 @@ namespace ProjectVolley
                 Text(288,y,150,$"{t.round} 轮  /  {t.number} 球",16,white);
                 Text(448,y,288,$"{t.drill}    {t.title}",17,white);
                 Text(750,y,232,t.result,16,slate);
-                Text(1000,y,185,n.Playable ? "逐帧轨迹" : string.IsNullOrEmpty(n.trajectoryFile) ?
-                    "旧版 · 仅参数" : "轨迹缺失",16,n.Playable ? mint : gold);
+                string method = n.Playable ? "逐帧轨迹" : string.IsNullOrEmpty(n.trajectoryFile) ?
+                    "旧版 · 仅参数" : "轨迹缺失";
+                if (n.voiceNumber > 0) method += $"   语音 {n.voiceNumber}/{n.voiceCount}";
+                Text(1000,y,185,method,16,n.Playable ? mint : gold);
             }
             if (Selected != null)
             {

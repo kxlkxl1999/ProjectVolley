@@ -449,6 +449,10 @@ namespace ProjectVolley
                     float y = Mathf.Clamp(Vector3.SignedAngle(p.Forward,
                         new Vector3(toBall.x, 0, toBall.z), Vector3.up), -65f, 65f);
                     if (Trial.IsSet) y = Trial.SetViewYaw(y);
+                    // Looking up under the toss makes its projected azimuth
+                    // ambiguous. Keep the service lane until the ball departs.
+                    if (Trial.IsServe && !Trial.Report.contacted)
+                        y = Mathf.DeltaAngle(p.Yaw, Trial.Report.initialYaw);
                     var tracked = Quaternion.Euler(x, p.Yaw + y, 0);
                     target = Trial.IsSet ? Quaternion.Slerp(target,tracked,Trial.SetViewBlend) : tracked;
                 }

@@ -27,34 +27,38 @@ namespace ProjectVolley
             bool roll = motion == SaveMotion.Roll, airborne = motion == SaveMotion.Dive;
             bool shortReach = motion == SaveMotion.Lunge, flat = motion == SaveMotion.FlatHand;
             float land = SaveBlend(afterReach, -.015f, airborne ? .175f : .095f);
-            float brace = SaveBlend(afterReach, .018f, airborne ? .26f : .32f);
-            float tuck = roll ? SaveBlend(afterReach, .055f, .32f) : 0;
-            float unfold = roll ? SaveBlend(afterReach, .51f, .76f) : 0;
+            float brace = SaveBlend(afterReach, .018f, airborne ? .33f : .395f);
+            float tuck = roll ? SaveBlend(afterReach, .06f, .33f) : 0;
+            float unfold = roll ? SaveBlend(afterReach, .51f, .83f) : 0;
+            float shoulderLoad = tuck * (1-SaveBlend(afterReach,.46f,.72f));
             var heading = roll ? Quaternion.identity : Quaternion.LookRotation(root.InverseTransformDirection(direction));
             float pelvis = Mathf.Lerp(shortReach ? .285f : flat ? .195f : .315f, .168f, land);
             float pitch = Mathf.Lerp(shortReach ? 78f : flat ? 93f : 94f, 92f, land);
             var torso = heading * Quaternion.Euler(pitch, 0, 0);
             var belt = heading * Quaternion.Euler(pitch - 8, 0, 0);
+            var supportFrame = heading;
             if (roll)
             {
-                // The reaching shoulder settles before the opposite hip comes
-                // over. Carry the knees around the elevated pelvis, then plant.
-                float across = SaveBlend(afterReach, .15f, .77f);
-                float turn = SaveBlend(afterReach, .065f, .75f);
-                float curl = tuck * (1 - SaveBlend(afterReach, .38f, .655f));
-                float bank = 77f + 13f * land + 13f*curl;
-                // Keep travelling out to the side as the back comes under.
-                // Don't face backwards in the middle of the roll.
-                var diagonal = Quaternion.AngleAxis(-hand * (90 * across - 27 * curl), Vector3.up);
-                torso = diagonal * Quaternion.AngleAxis(-hand * bank, Vector3.forward) *
-                        Quaternion.AngleAxis(-hand * 270 * turn, Vector3.up);
-                belt = diagonal * Quaternion.AngleAxis(-hand * (51 + 39 * tuck + 16*curl), Vector3.forward) *
-                       Quaternion.AngleAxis(-hand * 270 * SaveBlend(afterReach, .129f, .775f), Vector3.up);
-                // The surface supports the lower shoulder. Raise the hips over
-                // that fulcrum and keep the collar clear throughout the turn.
-                pelvis = .31f - .038f * land + .063f*curl - .09f * unfold;
-                float lowShoulder = (torso * Vector3.up).y*.50f - Mathf.Abs((torso * Vector3.right).y)*.19f;
-                pelvis = Mathf.Max(pelvis, .098f - lowShoulder);
+                // Roll onto the back with the head pointing along the slide.
+                // The tucked knees lead a backward somersault over the opposite
+                // shoulder. Keep the pitch unwrapped across the inverted pose.
+                float back = SaveBlend(afterReach,.045f,.26f);
+                float turn = SaveBlend(afterReach,.208f,.765f);
+                float hipsOver = SaveBlend(afterReach,.148f,.71f);
+                float bank = 77f + 13f*land;
+                supportFrame = Quaternion.AngleAxis(-hand*90*(1-unfold),Vector3.up);
+                var spine = supportFrame * Quaternion.AngleAxis(-90 - 180*turn,Vector3.right);
+                var bias = Quaternion.Euler(0,-hand*16*shoulderLoad,-hand*17*shoulderLoad);
+                torso = Quaternion.Slerp(Quaternion.AngleAxis(-hand*bank,Vector3.forward),
+                    spine*bias,back);
+                belt = Quaternion.Slerp(Quaternion.AngleAxis(-hand*(51+39*tuck),Vector3.forward),
+                    supportFrame*Quaternion.AngleAxis(-90-180*hipsOver,Vector3.right),back);
+                // The hips travel over a load-bearing shoulder, not through
+                // the court. A tucked chin keeps the head clear of the floor.
+                float arch = Mathf.Sin(Mathf.PI*turn);
+                pelvis = .31f - .16f*back + .478f*arch;
+                float lowShoulder = (torso * Vector3.up).y*.515f - Mathf.Abs((torso * Vector3.right).y)*.19f;
+                pelvis = Mathf.Max(pelvis, .116f - lowShoulder);
                 brace = unfold;
             }
             // Without the separate dig the arms prepare to brace the fall.
@@ -72,8 +76,7 @@ namespace ProjectVolley
             // Rotate around the collar, including when the back faces the floor.
             // A world-up offset would detach the neck during a shoulder roll.
             var collar = trunk.localPosition + trunk.localRotation * Vector3.up * .545f;
-            float shoulderLoad = roll ? tuck*(1-SaveBlend(afterReach,.43f,.66f)) : 0;
-            var look = roll ? torso * Quaternion.Euler(35*tuck, -hand*13*tuck, -hand*(9+21*shoulderLoad)) :
+            var look = roll ? torso * Quaternion.Euler(52*shoulderLoad, -hand*13*tuck, -hand*(9+21*shoulderLoad)) :
                 heading * Quaternion.Euler(24f - 9f * rise, 0, 0);
             look = Quaternion.Slerp(look, heading * Quaternion.Euler(22, 0, 0),
                 roll ? SaveBlend(afterReach, .57f, .80f) : 0);
@@ -92,7 +95,10 @@ namespace ProjectVolley
                 float rollLoad = reaching ? 0 : shoulderLoad;
                 var shoulder = MoveShoulder(limb, side, ((reaching ? .036f : .008f)-.034f*rollLoad)*weight,
                     (.022f+.024f*brace+.042f*rollLoad)*weight, (.013f+.028f*rollLoad)*weight);
-                var support = heading * new Vector3(side * .275f, .049f + .064f*openReach,
+                // Turn both landing targets and the hinge planes in the same
+                // frame. Blending to a world-fixed pole here flips the knee
+                // of the trailing leg as the feet come back under the body.
+                var support = supportFrame * new Vector3(side * .275f, .049f + .064f*openReach,
                     .465f + .32f*openReach - .12f*rise);
                 var wrist = support;
                 var handRotation = heading;
@@ -142,8 +148,8 @@ namespace ProjectVolley
                 wrist = shoulder + Vector3.ClampMagnitude(wrist - shoulder, .627f);
                 wrist.y = Mathf.Max(.045f, wrist.y);
                 if (roll) wrist.y = Mathf.Max(wrist.y,.025f - .16f*(handRotation*Vector3.forward).y);
-                var pole = roll ? trunk.localRotation * new Vector3(side,-.46f,.16f) :
-                    heading * new Vector3(side, .24f, 0);
+                var pole = supportFrame * new Vector3(side, .24f, -.48f*(roll ? 1 : brace));
+                if (roll) pole = Vector3.Lerp(trunk.localRotation * new Vector3(side,-.46f,.16f),pole,unfold);
                 // The shoulder and wrist have already followed the body blend.
                 // Blend only the bend direction, then solve the elbow once.
                 // Blending elbow positions a second time left it behind on recovery.
@@ -158,18 +164,27 @@ namespace ProjectVolley
                 var hip = hips.localPosition + hips.localRotation * new Vector3(side * .094f, 0, 0);
                 // Only the long dive pushes off both feet. The heels rise highest
                 // as the chest takes the load. The shorter sprawl drags its toes.
-                float kick = airborne ? SaveBlend(afterReach, -.255f, .10f) *
-                    (1 - SaveBlend(afterReach, .19f, .61f)) : 0;
+                float kick = airborne ? SaveBlend(afterReach, -.185f, .18f) *
+                    (1 - SaveBlend(afterReach, .22f, .68f)) : 0;
                 float point = Mathf.Lerp(76f, side > 0 ? 0 : 52, rise);
-                var foot = heading * new Vector3(side * .164f, .213f + kick * (.42f + side * .048f),
-                    -.795f + kick * .29f);
+                var foot = heading * new Vector3(side * .164f, .213f, -.795f);
+                if (airborne)
+                {
+                    // Keep the thigh behind the hip and flex at the knee.
+                    // The shin trails the chest landing; a fixed projected
+                    // pole used to reverse when the heel crossed that plane.
+                    float shin = (12f + kick*(51f+side*4f))*Mathf.Deg2Rad;
+                    var kneeAnchor = new Vector3(.114f*side, pelvis-.047f+.055f*kick, -.422f);
+                    foot = heading*(kneeAnchor + new Vector3(0,.427f*Mathf.Sin(shin),-.427f*Mathf.Cos(shin)));
+                    point += kick*49f;
+                }
                 if (roll)
                 {
                     foot = new Vector3(-hand * (side == hand ? .36f : .73f), .114f, side == hand ? .36f : -.07f);
                     var folded = hips.localPosition + hips.localRotation *
-                        new Vector3(.135f*side, reaching ? -.425f : -.32f, reaching ? .27f : .36f);
+                        new Vector3(.135f*side, reaching ? -.395f : -.32f, reaching ? .35f : .41f);
                     foot = Vector3.Lerp(foot, folded, tuck);
-                    foot = Vector3.Lerp(foot, new Vector3(side * .19f, .214f, -.77f), unfold);
+                    foot = Vector3.Lerp(foot, supportFrame * new Vector3(side * .19f, .214f, -.77f), unfold);
                     point *= unfold;
                 }
                 var planted = heading * new Vector3(side * .222f, side > 0 ? .097f : .215f, side > 0 ? .105f : -.45f);
@@ -187,12 +202,8 @@ namespace ProjectVolley
                 foot = sole + shoe * Vector3.up * .097f;
                 var bend = roll ? hips.localRotation * new Vector3(.2f * side, 0, 1) :
                     heading * new Vector3(.29f * side, -.72f, 1);
-                if (roll) bend = Vector3.Lerp(bend,heading*new Vector3(side*.29f,-.72f,1f),unfold);
-                // Carry the trailing knee high while the hips pass over the
-                // shoulder. Otherwise the knee can flip across the floor.
-                if (roll && !reaching)
-                    bend = Vector3.Lerp(bend,new Vector3(.47f*side,.86f,0),
-                        SaveBlend(afterReach,.30f,.48f)*(1-SaveBlend(afterReach,.62f,.80f)));
+                if (roll) bend = Vector3.Lerp(bend,supportFrame*new Vector3(side*.29f,-.72f,1f),unfold);
+                if (airborne) bend = Vector3.Lerp(heading * new Vector3(side*.055f,-1,0),bend,rise);
                 var knee = Vector3.Lerp(limb.calf.localPosition, SaveJoint(hip, foot, bend, .427f, .092f), weight);
                 Segment(limb.thigh, hip, knee);
                 Segment(limb.calf, knee, foot);
@@ -223,7 +234,7 @@ namespace ProjectVolley
         private float digExtension, digStart;
         private float leanIn;
         private int saveHand;
-        private float saveAge, reachAt, slideAt, saveEnd, saveOffset, saveDrag, readyDrop;
+        private float saveAge, reachAt, slideAt, saveEnd, saveOffset, saveDrag, readyDrop, rollCarry;
         private float SaveCrouch => Mathf.Max(Player.Crouch, readyDrop);
         private Vector3 saveDir, driveVelocity, launchVelocity, previousL, previousR, tipL, tipR;
         private bool Diving => save != SaveMotion.None;
@@ -282,7 +293,7 @@ namespace ProjectVolley
             {
                 if (!saveArmed && Tracking) return "向前腾身  ·  现在点左键救球";
                 return saveAge < slideAt ? Report.action : saveAge < saveEnd - .59f ?
-                    (save == SaveMotion.Roll ? "侧滚缓冲" : "着地缓冲") : "撑地起身";
+                    (save == SaveMotion.Roll ? "后滚缓冲" : "着地缓冲") : "撑地起身";
             }
             if (Report.contacted || Ball.Landed) return "";
             float side = Report.feedVelocity.x;
@@ -326,6 +337,9 @@ namespace ProjectVolley
                 // A low, reachable forward chase takes off horizontally on Space.
                 // The player's separate dig command can arrive during flight.
                 bool airborne = input.Move.y > 0 && (input.JumpDown || Player.Charging);
+                // Reserve just the last palm-width of an unjumped sprawl for
+                // a flat hand. Leave the maximum reach and jump chord intact.
+                if (!airborne) reach -= .075f;
                 saveArmed = input.Pass;
                 if (saveArmed) Report.Schedule(Clock);
                 digExtension = saveArmed ? 1 : 0;
@@ -357,13 +371,14 @@ namespace ProjectVolley
                 // approach momentum can extend this last reach.
                 if (flat) limit = Mathf.Min(limit, 2.42f / (meet - .5f * PushTime) + approach * .28f);
                 float speed = Mathf.Clamp(drive, Mathf.Max(.32f, approach * .44f), limit);
+                rollCarry = Mathf.Min(speed, 1.44f + approach*.18f);
                 launchVelocity = Player.Velocity;
                 driveVelocity = direction * speed + across;
                 saveDir = direction;
                 saveAge = 0;
                 reachAt = Mathf.Clamp(meet, flat ? .214f : .255f, .60f);
                 slideAt = reachAt + (side ? .065f : near ? .072f : flat ? .055f : .15f);
-                saveEnd = slideAt + (side ? 1.26f : near ? 1.05f : flat ? 1.20f : 1.35f);
+                saveEnd = slideAt + (side ? 1.48f : near ? 1.15f : flat ? 1.20f : 1.35f);
                 saveDrag = side ? Mathf.Max(1.8f, speed * speed / 1.85f) : near ? 9.5f : 8.10f;
                 Player.LandedSpeed = 0;
                 Player.Receive = 0;
@@ -401,8 +416,8 @@ namespace ProjectVolley
                 {
                     // Transfer the remaining push through the opposite shoulder
                     // in the original direction, fading before the feet plant.
-                    float carry = Ease(saveAge-reachAt,.76f,.19f);
-                    var roll = (saveDir*.91f + Player.Forward*.29f)*carry;
+                    float carry = 1-Ease(saveAge-reachAt,.49f,.96f);
+                    var roll = saveDir*(rollCarry*carry);
                     driveVelocity = Vector3.MoveTowards(driveVelocity,roll,Mathf.Max(4,saveDrag)*Dt);
                 }
                 else driveVelocity = Vector3.MoveTowards(driveVelocity, Vector3.zero, saveDrag * Dt);
@@ -426,13 +441,13 @@ namespace ProjectVolley
         }
 
         private float Extension => Ease(saveAge, 0, reachAt) *
-            (1 - Ease(saveAge, saveEnd - .36f, saveEnd));
+            (1 - Ease(saveAge, saveEnd - .436f, saveEnd));
 
         private void DivePose()
         {
             if (Diving)
                 Body.StretchForSave(save, saveDir, Extension, saveAge - reachAt,
-                    Ease(saveAge, saveEnd - .59f, saveEnd - .25f), saveHand, saveOffset,
+                    Ease(saveAge, saveEnd - .73f, saveEnd - .28f), saveHand, saveOffset,
                     Mathf.SmoothStep(0,1,digExtension));
             previousL = tipL;
             previousR = tipR;
@@ -533,6 +548,7 @@ namespace ProjectVolley
                 t.UpdateView();
                 SaveMotion motion = SaveMotion.None;
                 bool airborne = false;
+                float lateralStart = 0;
                 for (int i = 0; i < 355; i++)
                 {
                     bool attempt = i == press;
@@ -542,6 +558,29 @@ namespace ProjectVolley
                     if (t.Diving)
                     {
                         motion = t.save;
+                        int after = Mathf.RoundToInt((t.saveAge-t.reachAt)/Dt);
+                        if (motion == SaveMotion.Roll)
+                        {
+                            var chest = t.Body.Root.Find("Raglan jersey");
+                            if (after == 30)
+                            {
+                                lateralStart = t.Player.Feet.x;
+                                if (chest.forward.y < .78f)
+                                    throw new InvalidOperationException("Roll bypassed the back");
+                            }
+                            if (after == 58 && (chest.up.y > -.80f || chest.right.y*move.x < .08f ||
+                                chest.localPosition.y < .60f || t.Body.Root.Find("Head").localPosition.y < .17f))
+                                throw new InvalidOperationException("Roll missed the opposite shoulder");
+                            if (after == 90 && (t.Player.Feet.x-lateralStart)*move.x < .48f)
+                                throw new InvalidOperationException("Roll lost its lateral carry");
+                        }
+                        if (motion == SaveMotion.Dive && after == 23 && lateral == 0)
+                        {
+                            var knee = t.Body.Root.Find("Calf and knee pad").localPosition;
+                            var shoe = t.Body.Root.Find("Court shoe").localPosition;
+                            if (Mathf.Abs(knee.x) > .21f || knee.z > -.36f || shoe.y-knee.y < .29f)
+                                throw new InvalidOperationException($"Dive leg folded at hip: knee={knee} shoe={shoe}");
+                        }
                         if (t.Extension > 0 && ((t.last.l1-t.last.l0).magnitude > .35f ||
                             (t.last.r1-t.last.r0).magnitude > .35f))
                             throw new InvalidOperationException($"Overextended save forearm {drill} frame={i}");
@@ -601,6 +640,10 @@ namespace ProjectVolley
             Play(Drill.Pancake, true, Vector2.up, 73, SaveMotion.FlatHand, true);
             Play(Drill.Pancake, true, Vector2.up, 90, SaveMotion.FlatHand, false);
             Play(Drill.Pancake, true, Vector2.up, 65, SaveMotion.Lunge, true, step: 1f);
+            // 0.9.2 #39 was 6.4 cm inside the old sprawl limit. A slightly
+            // longer approach should still produce the regular two-arm save.
+            Play(Drill.Pancake, false, Vector2.up, 93, SaveMotion.FlatHand, true, runTicks:53);
+            Play(Drill.Pancake, false, Vector2.up, 93, SaveMotion.Lunge, true, runTicks:56);
             Play(Drill.OutOfReach, true, Vector2.up, 47, SaveMotion.FlatHand, false);
             Play(Drill.OutOfReach, true, Vector2.up, 65, SaveMotion.FlatHand, true, runTicks: 37);
             Play(Drill.Dive, false, Vector2.up, 65, SaveMotion.Dive, true, lateral: .30f, space:65);

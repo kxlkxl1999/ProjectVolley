@@ -76,7 +76,8 @@ namespace ProjectVolley
                 throw new InvalidOperationException($"Power {Drill} elbow collapsed at +{step}: {arm:F3}");
             if (step==(IsServe ? 14 : 12) && (arm.z < .51f || Mathf.Abs(arm.y)>.245f))
                 throw new InvalidOperationException($"Power {Drill} did not sweep forward at shoulder height: {arm:F3}");
-            if (step==36 && (Mathf.Abs(belt.y)>.14f || belt.z<.12f || belt.z>.34f || belt.x*powerStroke.side>0))
+            if (step==36 && (Mathf.Abs(belt.y)>.17f || belt.z<.12f || belt.z>.34f ||
+                belt.x*powerStroke.side < .01f || belt.x*powerStroke.side > .19f))
                 throw new InvalidOperationException($"Power {Drill} missed waist: {belt:F3}");
             if (step==12 || step==36)
             {
@@ -211,14 +212,17 @@ namespace ProjectVolley
                 Receive(.76f,lateral);
                 float joined = (left.position-right.position).magnitude;
                 Receive(1,lateral);
-                var shrug = shoulder.localPosition;
+                var raised = lateral > 0 ? Bone("Right shoulder") : shoulder;
+                var shrug = raised.localPosition;
                 float gap = Vector3.Distance(lThumb.position,rThumb.position);
                 if (joined > .08f || gap < .018f || gap > .026f ||
                     Vector3.Dot(lThumb.forward,rThumb.forward)<.99f ||
                     shrug.y-rest.y < .01f || shrug.z-rest.z < .08f)
                     throw new InvalidOperationException($"Grip or shoulder: wrists {joined}, thumbs {gap}, shoulder {shrug-rest}");
+                if (lateral != 0 && (Bone("Right shoulder").localPosition.y-shoulder.localPosition.y)*Mathf.Sign(lateral)<.05f)
+                    throw new InvalidOperationException("Side platform missing shoulder lift");
                 Receive(1,lateral,1);
-                if (shoulder.localPosition.y >= shrug.y-.008f)
+                if (raised.localPosition.y >= shrug.y-.008f)
                     throw new InvalidOperationException("Forearm reception lost the impact recoil");
             }
             Receive(0);
@@ -280,6 +284,24 @@ namespace ProjectVolley
             for (int i = 0; i < 60; i++) t.Tick(default);
             Check(p.Speed < 0.001f, "brake");
 
+            // Reproduce a sprint and weight transfer without needing a ball.
+            t.Begin(Drill.Front,false,10f);
+            p.Feet = new Vector3(0,0,-13);
+            var chest = t.Body.Root.Find("Raglan jersey");
+            float steps = 0;
+            for (int i=0; i<168; i++)
+            {
+                float previous = p.Stride;
+                t.Tick(new MotionInput { Move=Vector2.up, Sprint=true });
+                if (i>=108) steps += Mathf.Repeat(p.Stride-previous,Mathf.PI*2)/Mathf.PI;
+            }
+            float tilt = chest.up.z;
+            Check(steps>1.8f && steps<2.4f && tilt>.32f,"sprint pace and lean");
+            for (int i=0; i<30; i++) t.Tick(default);
+            Check(chest.up.z<tilt-.15f && p.Drive.z<-.45f && p.Speed>0,"braking weight transfer");
+            for (int i=0; i<135; i++) t.Tick(default);
+            Check(p.Drive.magnitude<.01f && p.Speed<.001f,"braking recovery");
+
             void Jump(int chargeTicks, bool sprint, float expected)
             {
                 t.Begin(Drill.Front, false, 10f);
@@ -310,9 +332,24 @@ namespace ProjectVolley
                 Check(p.Grounded && Mathf.Abs(peak - expected) < 0.005f,
                     $"jump height actual={peak:F4} expected={expected:F4}");
             }
-            Jump(5, false, profile.quickRise);
+            Jump(5, false, profile.standingRise);
             Jump(42, false, profile.standingRise);
             Jump(42, true, profile.runningRise);
+
+            // A movement comment can arrive well after the ball replay ends.
+            t.Begin(Drill.Front,false,0);
+            for(int i=0;i<600;i++) t.Tick(default);
+            for(int i=0;i<960;i++)
+                t.Tick(new MotionInput { Move=i%240<120 ? Vector2.right : Vector2.left });
+            for(int i=0;i<240;i++) t.Tick(default);
+            string snapshot=t.Snapshot("side",false);
+            var recent=JsonUtility.FromJson<TrialReport>(snapshot).afterPlay;
+            Check(recent.Length==360 && recent[359].clock>recent[0].clock+5.9f &&
+                recent[359].velocity.magnitude<.001f &&
+                System.Text.Encoding.UTF8.GetByteCount(snapshot)<700000, "late footwork window");
+            t.Begin(Drill.Front,false,0);
+            Check(string.IsNullOrEmpty(t.SnapshotData("side",false).action) &&
+                !t.Snapshot("side",false).Contains("\"leftShoe\""), "late footwork reset");
         }
     }
 }

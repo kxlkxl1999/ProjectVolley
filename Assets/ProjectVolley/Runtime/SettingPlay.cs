@@ -11,6 +11,8 @@ namespace ProjectVolley
         private float lastSetPoseTime, setImpactHeight;
         private Vector3 setReach;
         private bool leftSettingHand;
+        private float browTime;
+        private Vector3 browPoint;
 
         // Keep the last-third input switch. The eyes can look up without
         // chasing the incoming ball from side to side as it crosses the brow.
@@ -49,21 +51,36 @@ namespace ProjectVolley
             Report.feedOrigin = new Vector3(-1.16f,1.15f,-5.65f);
             bool jump = drill == Drill.JumpSet || drill == Drill.Dump;
             if (drill == Drill.Dump) start.z = -.68f;
-            netFeedPoint = start + new Vector3(-.265f,jump ? 2.67f : 2.09f,0);
+            netFeedPoint = start + new Vector3(-.265f,jump ? 2.49f : 2.09f,0);
             if (drill == Drill.OneSet)
             {
                 // Without a jump this ball carries to the tape or over it.
                 start.z = -.665f;
-                netFeedPoint = new Vector3(.91f,2.74f,-.067f);
+                netFeedPoint = new Vector3(.91f,2.47f,-.132f);
             }
             else if (drill == Drill.LowSet)
             {
-                // High, drifting pass: the setter must cover about one metre
-                // before the forearms can reach it, even in assisted mode.
-                seconds = 2.25f;
-                start.z = -1.45f;
-                Report.feedOrigin = new Vector3(-2.5f,1.24f,-6.1f);
-                netFeedPoint = start + new Vector3(-1.68f,1.085f,0);
+                // A flat first pass runs away along the net. A late setter has
+                // to keep running to get the forearms under it.
+                seconds = 1.12f;
+                start = new Vector3(1.65f,0,-2.2f);
+                Report.feedOrigin = new Vector3(-.18f,1.24f,-6.1f);
+                netFeedPoint = start + new Vector3(-4.55f,1.085f,0);
+            }
+            // Find where a running setter could still take a low pass overhead.
+            // The intended demonstration never forces the technique.
+            browPoint = netFeedPoint;
+            browTime = seconds;
+            if (netFeedPoint.y >= 1.65f) return;
+            var feed = VolleyBall.Aim(Report.feedOrigin,netFeedPoint,seconds,true);
+            float lo = seconds*.4f, hi = seconds;
+            for (int i=0;i<14;i++)
+            {
+                browTime = (lo+hi)*.5f;
+                VolleyBall.Weights(browTime,true,out float b,out float c);
+                browPoint = Report.feedOrigin + b*feed - Vector3.up*(9.81f*c);
+                if (browPoint.y > 2.09f) lo = browTime;
+                else hi = browTime;
             }
         }
 
@@ -72,7 +89,7 @@ namespace ProjectVolley
         // or the drill. A late player can still try to bump the dropping ball.
         private void ReadSet()
         {
-            Vector3 offset = netFeedPoint-Player.Feet;
+            Vector3 offset = browPoint-Player.Feet;
             float f = Vector3.Dot(offset,Player.Forward);
             float s = Vector3.Dot(offset,Player.Right);
             bool nearTape = netFeedPoint.z > -.22f && netFeedPoint.y > 2.43f;
@@ -85,15 +102,21 @@ namespace ProjectVolley
                 setForward = Mathf.Clamp(f,.08f,.43f);
                 setLateral = Mathf.Clamp(s-(leftSettingHand ? -.201f : .201f),-.44f,.44f);
             }
-            else if (aboveBrow && !tooLow && netFeedPoint.y >= 1.65f)
+            // Keep the elbows open while a small shuffle can still repair
+            // the line. Only commit to a platform once the pass is out of
+            // overhead reach, or when it is clearly travelling away.
+            else if (!tooLow && browPoint.y >= 1.86f && (aboveBrow ||
+                (Remaining > .20f && Mathf.Abs(f-.25f) < .7f && Mathf.Abs(s) < .66f)))
             {
                 settingForm = SettingForm.Overhead;
                 setForward = Mathf.Clamp(f,.17f,.4f);
-                setLateral = Mathf.Clamp(s,-.17f,.17f);
+                setLateral = Mathf.Clamp(s,-.17f,.17f)*Mathf.SmoothStep(1,0,Remaining/.42f);
             }
             else
             {
                 settingForm = SettingForm.Platform;
+                f = Vector3.Dot(netFeedPoint-Player.Feet,Player.Forward);
+                s = Vector3.Dot(netFeedPoint-Player.Feet,Player.Right);
                 // A high ball keeps drifting during the drop from forehead to
                 // forearms. Do not stretch the hands to its original intercept.
                 if (Ball.Velocity.y < -2 && Remaining < .37f)
@@ -111,7 +134,14 @@ namespace ProjectVolley
         }
 
         private const float SetLead = .16f;
-        private float SetSwingStart() => ActionTiming.Start(Clock,Report.predictedTime,SetLead,Easy);
+        private float SetSwingStart()
+        {
+            float meet = settingForm == SettingForm.Overhead ? browTime : Report.predictedTime;
+            // A grounded setter meets a jump-height feed later in the drop.
+            if (Player.Grounded && !Player.Charging && settingForm == SettingForm.Overhead &&
+                netFeedPoint.y > 2.4f) meet += .045f;
+            return ActionTiming.Start(Clock,meet,SetLead,Easy);
+        }
 
         private void SettingPose()
         {
@@ -139,7 +169,7 @@ namespace ProjectVolley
             // Keep a compact two-hand window through the loading step. The
             // near-tape arm only reaches sideways after the actual takeoff.
             float airborne = Player.Grounded ? 0 : Mathf.SmoothStep(0,1,(Clock-r.jumpTime)/.135f);
-            float reach = !platform && netFeedPoint.y > 2.4f ? airborne : 1;
+            float reach = single ? airborne : 1;
             if (r.contacted) reach = 1;
             float y;
             if (platform)
@@ -184,14 +214,14 @@ namespace ProjectVolley
             }
             else if (single)
             {
-                Body.RaiseArms(gather,gather,.21f,0,Mathf.Lerp(.025f,.436f,prepare),HandShape.Set);
+                Body.RaiseArms(gather,gather,.21f,0,Mathf.Lerp(.025f,.436f,prepare),HandShape.Set,setter:true);
                 float weight = gather*reach;
                 Body.RaiseArms(leftSettingHand ? weight : 0,leftSettingHand ? 0 : weight,
                     front,side,lift,HandShape.Set,wrist);
             }
             else
             {
-                Body.RaiseArms(gather,gather,front,side,lift,HandShape.Set,wrist);
+                Body.RaiseArms(gather,gather,front,side,lift,HandShape.Set,wrist,setter:true);
             }
         }
 
@@ -223,7 +253,7 @@ namespace ProjectVolley
             if (over) followThroughUntil = Clock + .40f;
             bool quick = isRightAction && !low && !over;
             r.action = over ? "二次进攻" : low ? "下手调整" :
-                (single ? "单手挑" : Player.Grounded ? "" : "跳传") + (quick ? "快球" : "高球");
+                (single ? "单手挑" : Player.Grounded ? "" : "跳传") + (quick ? "快球" : NetTarget==3 ? "半高球" : "高球");
             r.aimD90 = low ? .82f : single ? .57f : .26f;
             if (low && NetTarget == 7) NetTarget = 4;
             var velocity = SetFlight(p,NetTarget,quick,low,r.mouseAdjustment.x,r.randomSeed,r.aimD90);
@@ -237,41 +267,104 @@ namespace ProjectVolley
             Ball.Strike(p,low ? velocity : r.incoming*.22f,Vector3.zero);
         }
 
-        private static Vector3 SetFlight(Vector3 p,int target,bool quick,bool low,float trim,int seed,float d90)
+        private Vector3 SetFlight(Vector3 p,int target,bool quick,bool low,float trim,int seed,float d90)
         {
             var rng = new System.Random(seed);
             double radius = CalibrationMath.SigmaFromD90(d90)*Math.Sqrt(-2*Math.Log(1-rng.NextDouble()));
             double angle = 2*Math.PI*rng.NextDouble();
             var adjustment = new Vector3(trim*.68f+(float)(radius*Math.Cos(angle)),0,(float)(radius*Math.Sin(angle)));
             if (target == 7)
-                return VolleyBall.Aim(p,new Vector3(0,VolleyBall.Radius,4.25f)+adjustment,1.16f,true);
+                return SetOver(p,new Vector3(0,VolleyBall.Radius,4.25f)+adjustment);
             if (target == 1 || target == 6)
             {
                 // This distance describes where an untouched back-row set
                 // falls, not the earlier point at which a hitter meets it.
                 var floor = new Vector3(target == 1 ? 3.30f : 0,VolleyBall.Radius,-2.75f);
-                return VolleyBall.Aim(p,floor+adjustment,quick ? 1.48f : 1.94f,true);
+                return low ? VolleyBall.Aim(p,floor+adjustment,1.94f,true) :
+                    AimSetArc(p,floor+adjustment,quick ? 3.80f : 5.43f);
             }
             float x = target == 4 ? -3.95f : target == 3 ? 0 : 3.95f;
             var window = new Vector3(x,2.95f,-.80f)+adjustment;
-            return VolleyBall.Aim(p,window,quick ? 1f : low ? 1.70f : 1.52f,true);
+            if (low) return VolleyBall.Aim(p,window,1.70f,true);
+            // Reduce the excess height above the attack window for a middle.
+            float apex = target == 3 ? (quick ? 3.4f : 4.57f) : quick ? 3.80f : 5.43f;
+            return AimSetArc(p,window,apex);
+        }
+
+        // During the first five cushion ticks ReleaseOverhead blends the
+        // incoming and outgoing velocities. The sixth starts free flight.
+        // Encode those five displacements as basePoint + outgoing * carry.
+        private Vector3 SetRelease(Vector3 point,out float carry)
+        {
+            VolleyBall.Weights(Dt,true,out float b,out float c);
+            carry = 0;
+            for (int i=1;i<CushionTime;i++)
+            {
+                float u = i/(float)CushionTime;
+                carry += b*u*u;
+                point += Report.incoming*(.22f*b*(1-u*u))-Vector3.up*(9.81f*c);
+            }
+            return point;
+        }
+
+        private static Vector3 ReleaseVelocity(Vector3 delta,float carry,float seconds)
+        {
+            VolleyBall.Weights(seconds,true,out float b,out float c);
+            return (delta+Vector3.up*(9.81f*c))/(carry+b);
+        }
+
+        // Pick the descending solution with the specified apex. Raising the
+        // setter changes ascent time, but not the hitter's descending window.
+        private Vector3 AimSetArc(Vector3 point,Vector3 window,float apex)
+        {
+            Vector3 start = SetRelease(point,out float carry);
+            float lo = .62f, hi = 2.45f;
+            for (int i=0;i<16;i++)
+            {
+                float t = .5f*(lo+hi);
+                float vy = ReleaseVelocity(window-start,carry,t).y;
+                double k = VolleyBall.Drag;
+                double top = start.y + vy*carry + (vy - 9.81/k*Math.Log(1+k*vy/9.81))/k;
+                if (top < apex) lo = t;
+                else hi = t;
+            }
+            return ReleaseVelocity(window-start,carry,.5f*(lo+hi));
+        }
+
+        // For a standing dump, lengthen the arc until the approaching
+        // edge of the ball clears the tape. Preserve the intended landing.
+        private Vector3 SetOver(Vector3 point,Vector3 goal)
+        {
+            Vector3 start = SetRelease(point,out float carry);
+            for (float t=1.16f;t<2.36f;t+=.025f)
+            {
+                Vector3 velocity = ReleaseVelocity(goal-start,carry,t);
+                Vector3 release = start+velocity*carry;
+                float b = Mathf.Max(0,-release.z-.055f)/Mathf.Max(.01f,velocity.z);
+                double k = VolleyBall.Drag;
+                double c = (-Math.Log(1-k*b)/k-b)/k;
+                if (release.y + velocity.y*b - 9.81*c > 2.43f+VolleyBall.Radius+.035f)
+                    return velocity;
+            }
+            return ReleaseVelocity(goal-start,carry,2.36f);
         }
 
         private string SettingHint()
         {
             string route = NetTarget == 7 ? "二次进攻" : NetTarget+"号位";
             if (Drill == Drill.LowSet && Vector3.Dot(netFeedPoint-Player.Feet,Player.Forward) > .8f)
-                return "按 W 向前追约一米，松开制动 · 左右键均垫高球";
+                return "来球即刻 Shift + W 追球 · 在身前垫高";
+            if (NetTarget == 7) return "可站传或跳传 · 点左键吊到对场中央";
             if (netFeedPoint.y > 2.4f && Player.Grounded && Report.jumps == 0)
             {
-                if (Remaining <= .45f) return "松开空格起跳 · 抢在球过网前出手";
-                if (Remaining <= .97f) return "按住空格蓄力";
+                if (Remaining <= .33f) return "二传小跳 · 松开空格起跳";
+                if (Remaining <= .75f) return "按住空格准备小跳";
                 return Drill == Drill.OneSet ? route+" · 球贴网，准备起跳单手抢传" : route+" · 准备跳传";
             }
             if (!SetterLocked) return route+" · 数字键或滚轮选目标";
             if (Remaining > .30f) return route+" · 等球接近";
             if (settingForm == SettingForm.Platform) return "来球偏远 · 左右键均垫高球";
-            if (NetTarget == 7) return "点左键 · 双手吊到对场中央";
+            if (NetTarget == 3) return "3号位 · 左键半高，右键快球";
             return route+" · 左键高球，右键平快";
         }
     }

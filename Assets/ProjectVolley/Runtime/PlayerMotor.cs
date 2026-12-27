@@ -27,7 +27,7 @@ namespace ProjectVolley
         public float Speed => new Vector2(Velocity.x, Velocity.z).magnitude;
         private readonly AthleteProfile profile;
         private float landing, pressAge, holdPose, nextJump, peakRun;
-        public float Charge => Charging ? Mathf.Clamp01(Hold / profile.fullSeconds) : 0;
+        internal Vector3 Drive { get; private set; }
         public bool Active => Receive > 0.23f && pressAge < holdPose + 0.04f;
 
         public PlayerMotor(AthleteProfile athlete)
@@ -40,6 +40,7 @@ namespace ProjectVolley
         {
             Feet = Start;
             Velocity = Vector3.zero;
+            Drive = Vector3.zero;
             Yaw = Crouch = Stride = Receive = Hold = LastRise = LastCharge = 0;
             Pitch = 7;
             Jumps = 0;
@@ -57,7 +58,7 @@ namespace ProjectVolley
         }
 
         public void Tick(float dt, MotionInput input, float time, bool easy, bool tracking,
-            Vector3 desiredFeet, float remaining, bool fullJump = false, bool blocking = false)
+            Vector3 desiredFeet, float remaining, bool setting = false, bool blocking = false)
         {
             LandedSpeed = 0;
             if (!tracking)
@@ -82,7 +83,7 @@ namespace ProjectVolley
             {
                 if (input.JumpDown && nextJump <= 0) { Charging = true; Hold = 0; }
                 if (Charging) Hold = Mathf.Min(profile.fullSeconds, Hold + dt);
-                float c = Charging ? Mathf.Lerp(0.12f, 0.43f, Charge) : 0;
+                float c = Charging ? (setting ? .23f : .43f) : 0;
                 Crouch = Mathf.MoveTowards(Crouch, Mathf.Max(c, landing), dt * 9f);
                 landing = Mathf.MoveTowards(landing, 0, dt * 4.2f);
 
@@ -107,20 +108,26 @@ namespace ProjectVolley
                 float rate = Vector3.Dot(Velocity, goal - Velocity) < 0
                     ? profile.braking : profile.acceleration;
                 float maxForward = Mathf.Max(safe,Velocity.z-braking*dt);
+                var previous = Velocity;
                 Velocity = Vector3.MoveTowards(Velocity, goal, rate * dt);
                 Velocity.z = Mathf.Min(Velocity.z,maxForward);
+                // Signed acceleration drives a short weight transfer that
+                // settles after braking, independent of how often we render.
+                var push = Vector3.ClampMagnitude((Velocity-previous)/Mathf.Max(.001f,dt*10),1);
+                Drive = Vector3.Lerp(Drive,push,1-Mathf.Exp(-dt*10));
                 peakRun = Mathf.Max(Vector3.Dot(Velocity, Forward), peakRun - dt * 6);
-                Stride = Mathf.Repeat(Stride + Speed * dt * 3.7f, Mathf.PI * 2);
+                float cadence = Mathf.Min(2.15f*Speed, 1.56f+.38f*Speed);
+                Stride = Mathf.Repeat(Stride + Mathf.PI * dt * cadence, Mathf.PI * 2);
 
                 if (input.JumpUp && Charging)
                 {
                     float approach = Mathf.InverseLerp(1.5f, Mathf.Min(profile.sprintSpeed, 4.6f), peakRun);
                     LastCharge = Hold;
-                    LastRise = profile.JumpRise(fullJump ? profile.fullSeconds : Hold, approach);
-                    if (blocking) LastRise = Mathf.Max(LastRise,Mathf.Min(.50f,profile.standingRise));
+                    LastRise = setting ? Mathf.Min(.40f,profile.standingRise) :
+                        profile.JumpRise(profile.fullSeconds, blocking ? 0 : approach);
                     // A moving block carries the lateral step even on a full
                     // jump. Releasing the direction still lets the player plant.
-                    float carry = fullJump ? .48f : Mathf.Lerp(.9f,.48f,Charge);
+                    const float carry = .48f;
                     bool pursuing = blocking && Velocity.x * (Right.x*axis.x) > 0;
                     Velocity.x *= pursuing ? Mathf.Max(.68f,carry) : carry;
                     Velocity.z *= carry;
@@ -131,6 +138,7 @@ namespace ProjectVolley
                     Jumps++;
                     CancelCharge();
                     Grounded = false;
+                    Drive = Vector3.zero;
                 }
             }
 

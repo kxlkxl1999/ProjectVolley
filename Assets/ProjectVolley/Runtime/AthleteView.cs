@@ -57,7 +57,8 @@ namespace ProjectVolley
         public void Pose(Vector3 feet, float yawDegrees, Vector3 velocity, bool grounded,
             float crouch, float receive, float stridePhase, bool firstPerson,
             float lateralPlant = 0, float platformHeight = -1, float platformSide = 0, float extendedKnee = 0,
-            float impact = 0, float cushion = 0, float sideReach = 0, float loadForward = 0)
+            float impact = 0, float cushion = 0, float sideReach = 0, float loadForward = 0,
+            Vector3 drive = default)
         {
             root.SetPositionAndRotation(feet, Quaternion.Euler(0, yawDegrees, 0));
             palmOffset[0] = palmOffset[1] = Vector3.zero;
@@ -67,21 +68,27 @@ namespace ProjectVolley
             float run = Mathf.Clamp01(motion.magnitude / 4.5f);
             float c = Mathf.Clamp01(crouch), r = Mathf.Clamp01(receive);
             float sway = grounded ? run * Mathf.Sin(stridePhase) : 0;
+            float sprint = Mathf.SmoothStep(0,1,Mathf.InverseLerp(2.2f,6.2f,motion.magnitude));
+            float free = grounded ? (1-r)*(1-loadForward) : 0;
+            Vector3 transfer = root.InverseTransformDirection(drive)*free;
+            float flank = Mathf.Clamp(platformSide/.25f,-1,1)*Mathf.SmoothStep(0,1,r);
             float fall = grounded ? 0 : Mathf.Clamp01(.45f - velocity.y * .11f);
             float drop = .32f*c;
             float jog = grounded ? Mathf.SmoothStep(0,1,run*1.3f)*(1-r)*(1-c)*(1-loadForward) : 0;
             Vector3 centre = new Vector3(.024f*sway, .896f-drop-.035f*Mathf.Abs(sway), -.036f-.166f*c);
-            centre += new Vector3(.053f*sideReach,.038f*jog,.158f*loadForward);
+            centre += new Vector3(.053f*sideReach+.052f*flank+.037f*transfer.x,
+                .038f*jog+.028f*sprint*jog*Mathf.Cos(2*stridePhase)-.029f*transfer.magnitude,
+                .158f*loadForward+.042f*transfer.z);
             hips.localPosition = trunk.localPosition = centre;
-            hips.localRotation = Quaternion.Euler(0, -sway*10,0);
-            trunk.localRotation = Quaternion.Euler(11+17*c+run*7+r*6-6*jog+19*loadForward,
-                sway*11*(1-r)+sideReach*8, -sway*3-17*sideReach);
+            hips.localRotation = Quaternion.Euler(4*jog, -sway*12+flank*13, flank*7+2*sway);
+            trunk.localRotation = Quaternion.Euler(11+17*c+run*7+r*6+6*jog*sprint+19*loadForward+13*transfer.z,
+                sway*13*(1-r)+sideReach*8+flank*9, -sway*3-17*sideReach+flank*13-10*transfer.x);
             Vector3 neck = centre + trunk.localRotation * new Vector3(0,.533f,0);
             head.localPosition = neck + new Vector3(0,.185f,.058f);
             head.localRotation = Quaternion.Euler(-9*fall+6*r,0,-sway*3);
             PlaceNeck();
             float reach = Mathf.SmoothStep(0,1,r);
-            float shrug = .061f*reach - .013f*impact - .018f*cushion;
+            float shrug = .061f*reach - .013f*impact - .018f*cushion + .016f*Mathf.Abs(flank);
             float protract = .065f*reach - .04f*cushion;
             var target = new Vector3(platformSide, (platformHeight > 0 ? platformHeight : .93f-drop)-.082f*cushion,
                 .74f-.145f*cushion);
@@ -104,16 +111,24 @@ namespace ProjectVolley
                 Limb limb = limbs[i];
                 float stride = side*sway;
                 Vector3 hip = centre + hips.localRotation * new Vector3(side*.094f,0,0);
-                float lift = grounded ? .165f*run*Mathf.Max(0,side*Mathf.Cos(stridePhase)) : .08f*(1-fall);
+                float lift = grounded ? 0 : .08f*(1-fall);
                 Vector3 foot = new Vector3(side*(.192f+.063f*c-.06f*run),lift,side*.042f);
                 foot.x -= side*.037f*jog;
                 if (grounded)
                 {
                     // Lateral shuffle: the inside foot closes but never crosses the other shoe.
-                    Vector3 travel = motion.normalized * (stride * .31f);
+                    float swingPhase = side*Mathf.Cos(stridePhase);
+                    float recover = Mathf.Max(0,swingPhase);
+                    // The foot travels back during support. The heel folds
+                    // first on toe-off, then the knee drives the shoe forward.
+                    float length = Mathf.Lerp(.28f,.51f,sprint);
+                    Vector3 travel = motion.normalized*(stride*length);
+                    lift = run * recover * (.14f + sprint*(.155f-.09f*stride));
+                    foot.y = lift;
                     foot.x += travel.x * .56f;
                     foot.x = side * Mathf.Max(.092f, side * foot.x);
-                    foot.z += travel.z;
+                    foot.z += travel.z - .12f*sprint*recover*motion.normalized.z;
+                    foot -= transfer*.066f;
                     float outside = Mathf.Max(0, lateralPlant*side);
                     foot.x += side * (.07f * outside + .16f * Mathf.Max(0, -lateralPlant*side));
                     foot.z += .085f * outside;
@@ -139,7 +154,7 @@ namespace ProjectVolley
                 Segment(limb.thigh,hip,knee);
                 Segment(limb.calf,knee,ankle);
                 limb.shoe.localPosition = foot;
-                limb.shoe.localRotation = Quaternion.Euler(lift*58,side*9,0);
+                limb.shoe.localRotation = Quaternion.Euler(lift*(58+105*sprint),side*9,0);
 
                 Vector3 shoulder = MoveShoulder(limb,side,shrug-.009f*stride,protract-.018f*stride,.032f*reach);
                 float swing = -stride*.22f;
@@ -152,9 +167,9 @@ namespace ProjectVolley
                     float pump = -side*Mathf.Sin(stridePhase)*Mathf.Lerp(.52f,1,Mathf.Abs(motion.normalized.z));
                     var upper = Quaternion.Euler(8-43*pump,0,side*8);
                     var fore = Quaternion.Euler(-9-49*pump,-side*14,0);
-                    var drive = shoulder + upper * (Vector3.down*.315f);
-                    elbow = Vector3.Lerp(elbow,drive,jog);
-                    wrist = Vector3.Lerp(wrist,drive+fore*(Vector3.forward*.31f),jog);
+                    var pumpElbow = shoulder + upper * (Vector3.down*.315f);
+                    elbow = Vector3.Lerp(elbow,pumpElbow,jog);
+                    wrist = Vector3.Lerp(wrist,pumpElbow+fore*(Vector3.forward*.31f),jog);
                 }
                 if (!grounded)
                 {

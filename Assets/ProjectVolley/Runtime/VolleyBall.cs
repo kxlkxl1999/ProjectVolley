@@ -9,7 +9,7 @@ namespace ProjectVolley
         public const float Radius = 0.105f;
         private const float Tick = 1f / 120f;
         private const float Skin = 0.00002f;
-        private const double Drag = 0.22;
+        internal const double Drag = 0.22;
         private static readonly Vector3 Gravity = new Vector3(0, -9.81f, 0);
         private bool air, rolling, touchingNet, ridingNet;
         private NetState net;
@@ -86,7 +86,7 @@ namespace ProjectVolley
 
         // For v' = acceleration - drag * v, displacement is b * v0 + c * acceleration.
         // Evaluate the coefficients in double precision even for partial contact steps.
-        private static void Weights(float seconds, bool air, out float b, out float c)
+        internal static void Weights(float seconds, bool air, out float b, out float c)
         {
             double t = seconds;
             double travel = air ? (1.0 - Math.Exp(-Drag * t)) / Drag : t;

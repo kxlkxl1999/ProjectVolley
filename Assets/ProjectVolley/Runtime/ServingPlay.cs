@@ -19,14 +19,16 @@ namespace ProjectVolley
         private bool Float => Drill == Drill.FloatServe || Drill == Drill.JumpFloat;
         private float LiftFraction => WaitingServe ? 0 : Mathf.SmoothStep(0,1,1+Clock/TossLift);
         private Vector3 serveStart, serveFacing;
+        private Vector2 approachAxis;
+        private bool approachSprint;
         private float ServeDuration => Underhand ? .70f : ServeJump ? 1.10f : .99f;
 
         private string ServeHint()
         {
-            if (WaitingServe) return ServeJump ? "W 或 Shift + W 助跑中点左键抛球" : "左键向前抛球  ·  滚轮换发球方式";
+            if (WaitingServe) return ServeJump ? "原地或助跑时左键抛球  ·  抛球后保持当前步速" : "左键向前抛球  ·  滚轮换发球方式";
             if (Report.contacted || Ball.Landed) return "";
             if (ServeJump && Player.Grounded && Report.jumps == 0)
-                return Remaining > jumpLead+.14f ? "保持助跑，准备点空格" : "点空格全力起跳";
+                return Remaining > jumpLead+.14f ? "看抛球，准备点空格" : "点空格全力起跳";
             return Remaining < .29f ? "点左键击球" : "看抛球  ·  准备挥臂";
         }
 
@@ -34,6 +36,7 @@ namespace ProjectVolley
         {
             if (reset) Player.Feet = new Vector3(0,0,ServeJump ? -12.55f : -10.10f);
             releasing = false;
+            Body.ResetNetArms();
             WaitingServe = true;
             Clock = -TossLift;
             Report.trialStart = Player.Feet;
@@ -62,16 +65,44 @@ namespace ProjectVolley
             if (input.JumpDown) input.JumpUp = true;
         }
 
-        // Solve the toss once, at release. Keep the actual run, jump and contact
-        // under player control. Changing pace after release can still miss.
-        private Vector3 ProjectJumpStrike(MotionInput approach)
+        // Carry the measured approach into the toss. A simultaneous first
+        // stride and toss can still begin a run. A stationary toss stays put.
+        private void CaptureApproach(MotionInput input)
+        {
+            float forward = Vector3.Dot(Player.Velocity,serveFacing);
+            approachAxis = input.Move;
+            approachSprint = input.Sprint;
+            if (Player.Speed > .10f)
+            {
+                approachSprint = forward > profile.forwardSpeed;
+                float limit = forward < 0 ? profile.backwardSpeed :
+                    approachSprint ? profile.sprintSpeed : profile.forwardSpeed;
+                approachAxis = new Vector2(Vector3.Dot(Player.Velocity,Player.Right)/profile.lateralSpeed,
+                    forward/limit);
+            }
+
+            // A deep start gives the server room to finish the last stride.
+            // The short, already-running toss still has to clear the hitting
+            // shoulder before it drops. Do not steer the ball after launch.
+            float run = Mathf.InverseLerp(.25f,2.25f,forward);
+            float depth = Mathf.InverseLerp(3.55f,4.65f,-9f-serveStart.z);
+            Report.predictedTime = Mathf.Lerp(ServeDuration,Mathf.Lerp(88*Dt,108*Dt,depth),run);
+            Report.adjustmentStart = Report.predictedTime*(2f/3f);
+            jumpLead = Mathf.Lerp(ApproachJumpLead,Mathf.Lerp(58*Dt,55*Dt,depth),run);
+        }
+
+        private void HoldApproach(ref MotionInput input)
+        {
+            input.Move = approachAxis;
+            input.Sprint = approachSprint;
+        }
+
+        // Use the same plant, take-off and airborne inertia as the live motor.
+        private Vector3 ProjectJumpStrike()
         {
             var motor = Player.PredictiveCopy();
-            if (approach.Move.y <= 0 && motor.Speed < .1f)
-            {
-                approach.Move = Vector2.up;
-                approach.Sprint = true;
-            }
+            var approach = new MotionInput();
+            HoldApproach(ref approach);
             int steps = Mathf.RoundToInt(Report.predictedTime/Dt);
             for (int i=0; i<steps; i++)
             {
@@ -81,9 +112,9 @@ namespace ProjectVolley
                 move.JumpDown = motor.Grounded && remaining <= jumpLead;
                 move.JumpUp = false;
                 if (motor.Grounded) PreparePlant(motor,ref move);
-                motor.Tick(Dt,move,time,false,true,Vector3.zero,remaining,true);
+                motor.Tick(Dt,move,time,false,true,Vector3.zero,remaining);
             }
-            return motor.Feet + serveFacing*.43f + Vector3.up*2.10f;
+            return motor.Feet + serveFacing*.39f + Vector3.up*2.10f;
         }
 
         private void ServeInput(ref MotionInput input)
@@ -97,21 +128,14 @@ namespace ProjectVolley
                 releasing = true;
                 serveStart = Report.trialStart = Player.Feet;
                 serveFacing = Player.Forward;
-                if (ServeJump)
-                {
-                    // A running toss starts partway through the approach. Shorten
-                    // the arc continuously as the player gets up to speed.
-                    float run = Mathf.InverseLerp(.25f,2.25f,Vector3.Dot(Player.Velocity,serveFacing));
-                    Report.predictedTime = Mathf.Lerp(ServeDuration,85*Dt,run);
-                    Report.adjustmentStart = Report.predictedTime*(2f/3f);
-                    jumpLead = Mathf.Lerp(ApproachJumpLead,58*Dt,run);
-                }
+                if (ServeJump) CaptureApproach(input);
                 Report.initialYaw = Player.Yaw;
                 Report.result = "抬手抛球";
                 Clock = -TossLift;
             }
             if (ServeJump && Player.Grounded && Report.jumps == 0)
             {
+                if (Clock <= Report.predictedTime) HoldApproach(ref input);
                 PreparePlant(Player,ref input);
             }
             if (releasing)
@@ -119,7 +143,7 @@ namespace ProjectVolley
                 if (Clock < -Dt*.5f) return;
                 releasing = false;
                 Clock = 0;
-                var strike = ServeJump ? ProjectJumpStrike(input) : Underhand
+                var strike = ServeJump ? ProjectJumpStrike() : Underhand
                     ? serveStart + Player.Right*.24f + serveFacing*.63f + Vector3.up*1.02f
                     : serveStart + serveFacing*.43f + Vector3.up*2.10f;
                 Report.feedOrigin = TossPoint(1);
@@ -145,9 +169,12 @@ namespace ProjectVolley
             float windup = WaitingServe ? 0 : Mathf.SmoothStep(0,1,(Clock+TossLift)/.43f);
             float age = Report.presses == 0 ? 0 : Mathf.Max(0,serveAge);
             float impact = Report.contacted ? Clock-Report.contactTime : -1;
+            float recover = Mathf.SmoothStep(1,0,((Report.presses == 0 ? -Remaining : age-ServeLead)-.26f)/.28f);
+            if (recover <= 0) return;
             Body.ServeMotion(LiftFraction,windup,age,impact,Underhand,Float,WaitingServe || releasing,
                 Player.Grounded ? Mathf.InverseLerp(1.6f,0,Player.Speed) : 0,
-                ServeJump ? Mathf.InverseLerp(0,.42f,Player.Feet.y) : 0, powerStroke);
+                ServeJump ? Mathf.InverseLerp(0,.42f,Player.Feet.y) : 0, powerStroke, recover);
+            Body.StabiliseNetArms(Clock);
         }
 
         private void ServeContact(Vector3 start, ArmPose now)
@@ -164,16 +191,20 @@ namespace ProjectVolley
             var p = Ball.Position;
             bool power = Drill == Drill.JumpPower;
             float duration = Underhand ? 1.83f : power ? 1.025f : ServeJump ? 1.23f : 1.42f;
+            // A standing jump several metres behind the line needs a longer
+            // arc to carry over the tape than a running hit at the endline.
+            float extra = ServeJump ? Mathf.Max(0,-p.z-9.45f) : 0;
+            duration += extra*(power ? .078f : .088f);
             // The release follows the server's heading in world space. The
             // camera may be looking up or sideways at this point.
             Vector3 aim = Quaternion.Euler(0,r.mouseAdjustment.x*17f,0) * serveFacing;
-            Vector3 destination = new Vector3(p.x,VolleyBall.Radius,p.z) + aim*(Underhand ? 14.55f : 16.5f);
+            Vector3 destination = new Vector3(p.x,VolleyBall.Radius,p.z) + aim*(Underhand ? 14.55f : 16.5f+extra);
             Vector3 velocity = VolleyBall.Aim(p,destination,duration,true) + Player.Velocity*.055f;
             Vector3 spin = Vector3.Cross(Vector3.up,aim) * (Underhand ? -4 : power ? 70 : 18);
             if (power) velocity.y += 2.52f;
             r.action = Item.Title;
             Record(p,Ball.Velocity,"右手");
-            if (power) powerStroke = Body.CapturePower(false, true);
+            if (power || Drill == Drill.OverServe) powerStroke = Body.CapturePower(false, true);
             if (Float) Ball.FloatServe(p,velocity,r.randomSeed+Mathf.RoundToInt(Clock/Dt));
             else Ball.Strike(p,velocity,spin);
             r.outgoing = velocity;
@@ -229,7 +260,16 @@ namespace ProjectVolley
                     if (t.Report.contacted && t.Clock == t.Report.contactTime &&
                         Vector3.Distance(before,t.last.r1-t.Player.Feet)<.012f)
                         throw new InvalidOperationException("Serve palm stalled at contact: "+drill);
-                    if (t.Report.passed) t.CheckPowerFinish(drill == Drill.JumpPower);
+                    if (t.DidPass && t.Clock == t.Report.contactTime)
+                    {
+                        var shoulder = t.Body.Root.Find(t.Underhand ? "Right upper arm" : "Left upper arm");
+                        Vector3 elbow = t.Underhand ? t.last.r0 : t.last.l0;
+                        Vector3 wrist = t.Body.Root.Find(t.Underhand ? "Right hand" : "Left hand").position;
+                        float angle = Vector3.Angle(shoulder.position-elbow,wrist-elbow);
+                        if (t.Underhand ? angle < 145 : angle < 70 || angle > 119)
+                            throw new InvalidOperationException($"Serve elbow {drill}: angle={angle:F1}");
+                    }
+                    if (t.Report.passed) t.CheckPowerFinish(drill == Drill.JumpPower || drill == Drill.OverServe);
                     if (!t.Report.contacted) apex = Mathf.Max(apex,t.Ball.Position.y);
                     else if (t.Clock-t.Report.contactTime < .3f && !t.LockView)
                         throw new InvalidOperationException("Lost serve follow-through: "+drill);
@@ -269,9 +309,49 @@ namespace ProjectVolley
                 Debug.Log($"Moving toss {drill}/{sprint}: launch={r.feedVelocity:F2} hand={r.contactPoint:F2} " +
                     $"plant={r.takeoffFeet:F2} landing={r.landingCenter:F2}");
             }
-            t.Begin(Drill.JumpPower,false,0);
-            for(int i=0; i<360 && !t.Ball.Landed; ++i) t.Tick(ServeExample(t,false));
-            if (t.Report.contacted) throw new InvalidOperationException("Standing jump reached a running toss");
+            // #62: no approach means the ball should come down in front of
+            // the stationary server. Still require a jump AND a second press.
+            foreach (var drill in new[] { Drill.JumpFloat,Drill.JumpPower })
+            foreach (bool jump in new[] { true,false })
+            {
+                t.Begin(drill,false,0);
+                for(int i=0; i<540 && !t.Ball.Landed; ++i)
+                {
+                    var input = ServeExample(t,false);
+                    if (!jump) input.JumpDown = false;
+                    t.Tick(input);
+                }
+                var r = t.Report;
+                if (r.contacted!=jump || jump && (!r.landed || t.Ball.NetHits>0 ||
+                    r.landingCenter.z<=0 || r.landingCenter.z>9 ||
+                    Mathf.Abs(r.contactPoint.z-r.trialStart.z-.39f)>.05f))
+                    throw new InvalidOperationException($"Standing {drill}/{jump}: point={r.contactPoint:F3} " +
+                        $"gap={r.closestArmGap:F3} landing={r.landingCenter} net={t.Ball.NetHits}");
+            }
+
+            // #83: 36 steps into a deep approach, then jump 53 ticks after
+            // release. Adding Shift after the toss must not overrun the ball.
+            foreach (bool sprint in new[] { false,true })
+            {
+                t.Begin(Drill.JumpFloat,false,0);
+                t.Player.Feet.z = -14.07f;
+                float minimum = 1, apex = 0;
+                for (int i=-36; i<360 && !t.Ball.Landed; ++i)
+                {
+                    t.Tick(new MotionInput {
+                        Move = Vector2.up, Sprint = sprint && i>0, JumpDown = i==21+53,
+                        Pass = i==0 || i==21+88
+                    });
+                    if (i>=21 && i<=21+88)
+                    {
+                        minimum = Mathf.Min(minimum,t.Ball.Position.z-t.Player.Feet.z);
+                        apex = Mathf.Max(apex,t.Ball.Position.y);
+                    }
+                }
+                if (minimum<.15f || apex < 3.08f || !t.Report.passed)
+                    throw new InvalidOperationException($"Deep approach {sprint}: min={minimum:F3} apex={apex:F3} " +
+                        $"gap={t.Report.closestArmGap:F3} jump={t.Report.jumpTime:F3} click={t.Report.clickTime:F3}");
+            }
         }
     }
 }

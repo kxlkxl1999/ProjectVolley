@@ -119,6 +119,29 @@ namespace ProjectVolley
             return released;
         }
 
+        private static bool CheckServeView(FeedPreview lab)
+        {
+            var trial=lab.Trial;
+            int camera=trial.CameraIndex;
+            trial.CameraIndex=0;
+            trial.Begin(Drill.JumpFloat,false,0);
+            trial.Player.Yaw=13;
+            lab.Present(0,true);
+            float yawError=0, lift=0;
+            for (int i=0;i<168;i++)
+            {
+                trial.Tick(new MotionInput { Move=Vector2.up, Pass=i==36,
+                    Sprint=i>=50, JumpDown=i==107, JumpUp=i==111 });
+                lab.Present(TrainingTrial.Dt);
+                if (trial.Clock<0 || !trial.LockView) continue;
+                var view=lab.view.transform;
+                yawError=Mathf.Max(yawError,Mathf.Abs(Mathf.DeltaAngle(view.eulerAngles.y,13)));
+                lift=Mathf.Max(lift,view.forward.y);
+            }
+            trial.CameraIndex=camera;
+            return yawError<.05f && lift>.7f;
+        }
+
         // Feed the archived raw controls into today's drill, not the old poses
         // or contact decisions. Changes to tosses and key bindings can change hits.
         private static bool AuditInput(FeedPreview lab, ReplayTake saved)
@@ -139,6 +162,7 @@ namespace ProjectVolley
             var rf = root.Find("Right forearm");
             float upper=0, fore=0;
             float after=0, turn=0, maxSpeed=0, gap=0, elbow=0;
+            float headingError=0, tossHeight=0;
             Vector3 hand=Vector3.zero;
             var shorts = root.Find("Shorts");
             var shirt = root.Find("Raglan jersey");
@@ -149,6 +173,13 @@ namespace ProjectVolley
                 var previous = lab.view.transform.rotation;
                 trial.Tick(tick.input);
                 lab.Present(TrainingTrial.Dt);
+                if (trial.IsServe && !trial.WaitingServe && !trial.Report.contacted && trial.LockView)
+                {
+                    tossHeight=Mathf.Max(tossHeight,trial.Ball.Position.y);
+                    if (trial.Clock>=0)
+                        headingError=Mathf.Max(headingError,Mathf.Abs(Mathf.DeltaAngle(
+                            trial.Report.initialYaw,lab.view.transform.eulerAngles.y)));
+                }
                 if (trial.Report.passed && trial.LockView)
                 {
                     after += TrainingTrial.Dt;
@@ -167,6 +198,8 @@ namespace ProjectVolley
             }
             trial.CameraIndex=camera;
             var r = trial.Report;
+            if (trial.IsServe && tossHeight>0)
+                Debug.Log($"Serve view #{source.number}: toss={tossHeight:F3}m, max yaw error={headingError:F3} degrees");
             Debug.Log($"Input audit {source.drill} #{source.number}: {saved.Count} ticks, hit {source.contacted}->{r.contacted}, upper={upper:F3} fore={fore:F3}, {r.action} {r.result}, at={r.contactTime:F3} z={r.contactPoint.z:F3} vz={r.incoming.z:F3}, jumps={r.jumps} follow={after:F3} turn={turn:F2} hand={maxSpeed:F2} elbow={elbow:F2} gap={gap:F4}");
             return valid && gap<.001f && turn<6f && (trial.Drill != Drill.Short || upper < .35f && fore < .34f);
         }
@@ -399,6 +432,7 @@ namespace ProjectVolley
                     "archive resimulation, shoulder and digit interpolation");
             }
             Check(CheckLookRelease(lab),"camera return or mouse look after reception");
+            Check(CheckServeView(lab),"jump toss heading or vertical tracking");
             // Optional read-only migration check, run on a local fixture folder.
             string archive = System.Environment.GetEnvironmentVariable("VOLLEY_TEST_NOTES");
             if (Directory.Exists(archive))

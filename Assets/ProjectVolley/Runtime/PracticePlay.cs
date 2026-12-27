@@ -153,7 +153,7 @@ namespace ProjectVolley
             Body.Pose(p.Feet, bodyYaw, p.Velocity, p.Grounded, p.Crouch + passBend,
                 platform ? w : 0, p.Stride, CameraIndex == 0, step * load,
                 height, Mathf.Clamp(handSide, -.25f, .25f), impact: platform ? ContactPulse() : 0,
-                cushion: cushion, sideReach: lean);
+                cushion: cushion, sideReach: lean, drive: p.Drive);
             if (w < .01f || Clock < 0 || platform) return;
             float shoulder = 1.365f - .32f * (p.Crouch + passBend);
             if (overhead)
@@ -183,10 +183,15 @@ namespace ProjectVolley
 
         internal static void VerifyPractice(TrainingTrial t)
         {
-            VerifyPassVariants(t);
-            VerifyServes(t);
-            VerifyNet(t);
-            VerifyDive(t);
+            // Report independent drill failures together on a batch run.
+            var failures = new System.Collections.Generic.List<Exception>();
+            foreach (var check in new Action<TrainingTrial>[] {
+                VerifyPassVariants, VerifyServes, VerifySetting, VerifyNet, VerifyDive })
+            {
+                try { check(t); }
+                catch (InvalidOperationException e) { Debug.LogException(e); failures.Add(e); }
+            }
+            if (failures.Count > 0) throw new AggregateException(failures);
             foreach (var item in SkillCatalog.All)
             {
                 if (!item.Playable) continue;

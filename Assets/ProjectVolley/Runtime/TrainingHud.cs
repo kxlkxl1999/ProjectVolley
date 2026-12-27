@@ -51,11 +51,6 @@ namespace ProjectVolley
                 p.Speed > 3.3f ? "冲刺" : p.Speed > 0.1f ? "移动" : "站立";
             Text(w-266, 54, 245, $"{motion}    {p.Speed:F1} m/s    跳高 {100 * p.LastRise:0} cm", 15, White);
 
-            if (p.Charging && !trial.IsAttack && !trial.IsServe)
-            {
-                Block(mid-82,h-138,164,7,Dark);
-                Block(mid-82,h-138,164*p.Charge,7,Yellow);
-            }
             string hint = "";
             if (notice.Length > 0) hint = notice;
             else if (trial.NetTest && r.landed) hint = (r.contacted ? r.result : "触网落地")+"    V 回放  ·  J 触网特写";
@@ -102,7 +97,7 @@ namespace ProjectVolley
                 Text(x,y+74,560,trial.Item.Controls,16,White);
                 Text(x,y+108,560,trial.Item.Focus,16,Yellow);
                 Text(x,y+146,560,trial.IsSet ? "1 / 2 / 3 / 4 / 6 选位置，7 二次进攻。锁定前右键点地或滚轮切换。" :
-                    trial.IsServe ? "滚轮换发球。跳飘和大力跳发要向前助跑，点空格全力起跳。" :
+                    trial.IsServe ? "跳发可原地或助跑。左键抛球锁定步速，空格起跳，空中左键发球。" :
                     trial.IsAttack ? "末步松开空格，先下沉再全力起跳。助跑速度会影响高度。" :
                     trial.IsDive ? "鱼跃先按空格起扑，空中点左键。极低远球用手背，侧扑用 A 或 D。" :
                     "Shift 助跑，松开空格才起跳。Q 切模式，Pro 在触球前微调。",15,Slate);

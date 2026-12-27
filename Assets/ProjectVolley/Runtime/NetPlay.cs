@@ -167,20 +167,23 @@ namespace ProjectVolley
         {
             if (Player.LandedSpeed > 0) stepBlend = 0;
             float d = ToPlant;
-            float phase = Mathf.InverseLerp(2.76f, 1.90f, d) +
-                Mathf.InverseLerp(1.90f, ClosingStep, d) +
-                Mathf.InverseLerp(ClosingStep, 0.12f, d);
+            float phase = Mathf.InverseLerp(2.87f, 1.95f, d) +
+                Mathf.InverseLerp(1.95f, 1.05f, d) +
+                Mathf.InverseLerp(1.05f, .36f, d);
             float air = Player.Grounded ? 0 : Clock - Report.jumpTime;
+            // The closing foot has to arrive before takeoff even when the
+            // player releases farther from the net than the reference drill.
+            float release = plantTicks > 0 ? 1f-plantTicks/(float)PlantTicks : Player.Grounded ? 0 : 1;
+            phase = Mathf.Lerp(phase,3,Mathf.SmoothStep(0,1,release));
             float adjust = shuffle && d > 2.76f ? Mathf.Sin(Mathf.PI * Mathf.InverseLerp(3.40f, 2.76f, d)) : 0;
             if (stepBlend > 0 && air < 0.12f)
-                Body.ApproachFeet(phase, d, stepBlend * Mathf.SmoothStep(1, 0, air / 0.12f), adjust);
+                Body.ApproachFeet(phase, stepBlend * Mathf.SmoothStep(1, 0, air / 0.12f), adjust);
             float lift = Mathf.SmoothStep(0, 1, air / 0.22f);
-            float armsBack = stepBlend * Mathf.SmoothStep(0, 1, phase - 0.83f);
-            float load = Mathf.Lerp(armsBack, 1, lift) * Mathf.SmoothStep(1, 0, (air - 0.48f) / 0.2f);
+            float gather = stepBlend * Mathf.SmoothStep(0, 1, phase / .92f);
+            float load = Mathf.Lerp(gather, 1, lift) * Mathf.SmoothStep(1, 0, (air - 0.48f) / 0.2f);
             if (load <= 0) return;
-            float release = plantTicks > 0 ? 1f-plantTicks/(float)PlantTicks : Player.Grounded ? 0 : 1;
             float foldAge = swingAge - AttackLead;
-            Body.PrepareHit(release, air, load, strikingLeft, swingAge, foldAge);
+            Body.PrepareHit(release, air, load, strikingLeft, swingAge, foldAge, phase, AttackLead);
         }
 
         private void NetInput(ref MotionInput input)
@@ -417,7 +420,7 @@ namespace ProjectVolley
                 }
                 if (Remaining <= 0.45f) return "现在松开空格起跳！";
                 if (Player.Charging) return "保持空格 · 准备松开";
-                if (Remaining < 0.97f) return "按住空格蓄力";
+                if (Remaining < 0.97f) return "准备封网 · 松开空格全力起跳";
                 return block ? "准备起跳封网" : "准备起跳 · 先看球";
             }
             if (block) return "按住左键架臂 · 随起跳伸手";
@@ -440,7 +443,6 @@ namespace ProjectVolley
 
         public static void VerifyNet(TrainingTrial t)
         {
-            VerifySetting(t);
             VerifyApproach(t);
             VerifyAttackAndBlock(t);
             VerifySwingTiming(t);
@@ -538,7 +540,7 @@ namespace ProjectVolley
             if (t.Report.action != "扣球")
                 throw new InvalidOperationException($"Early swing gap={t.Report.closestArmGap:F3} height={t.Report.jumpHeight:F2}");
 
-            // A short hop should clear the tape with part of the forearm.
+            // A short press still gives a full block jump.
             // Keep both hands up before take-off, after the touch and on return.
             t.Begin(Drill.Block,false,0);
             for (int n = Mathf.RoundToInt(t.Report.predictedTime/Dt); n >= -66; n--)
@@ -549,7 +551,8 @@ namespace ProjectVolley
                     (n == 0 && height < 2.53f) || (n == -8 && height < 2.43f))
                     throw new InvalidOperationException($"Short block at n={n} wrist height={height:F3}");
             }
-            if (!t.Report.passed || t.Report.action != "拦网")
+            if (!t.Report.passed || t.Report.action != "拦网" ||
+                Mathf.Abs(t.Report.jumpHeight-t.profile.standingRise)>.001f)
                 throw new InvalidOperationException($"Short block gap={t.Report.closestArmGap:F3}");
 
             // BLK-001 #39: no button in the ready stance, release immediately
@@ -624,7 +627,7 @@ namespace ProjectVolley
     {
         // Each integer phase ends with a foot on the floor. The right foot
         // leads into the long braking stride, then the left closes beside it.
-        internal void ApproachFeet(float phase, float distance, float weight, float shuffle)
+        internal void ApproachFeet(float phase, float weight, float shuffle)
         {
             int step = Mathf.Min(2, (int)phase);
             float t = phase - step;
@@ -633,7 +636,7 @@ namespace ProjectVolley
                 int side = i * 2 - 1;
                 var leg = limbs[i];
                 bool stepping = i == step % 2;
-                float lift = stepping ? Mathf.Sin(Mathf.PI * t) * (step == 2 ? .075f : .14f) : 0;
+                float lift = stepping ? Mathf.Sin(Mathf.PI * t) * (step == 2 ? .118f : .214f) : 0;
                 if (i == 1) lift += .066f * shuffle;
                 float start = side * (step == 0 ? .12f : step == 1 ? -.23f : .29f);
                 float end = side * (step == 0 ? -.23f : step == 1 ? .29f : -.085f);
@@ -642,7 +645,7 @@ namespace ProjectVolley
                 {
                     // Keep the support shoe stationary in court coordinates
                     // until toe-off. During the plant the right foot stays down.
-                    float travel = step == 0 ? .86f * t : step == 1 ? 1.2f * t : .70f - distance;
+                    float travel = step == 0 ? .92f*t : step == 1 ? .90f*t : .38f*t;
                     advance = start - travel;
                     if (step < 2)
                     {
@@ -653,7 +656,6 @@ namespace ProjectVolley
                 else if (step > 0)
                 {
                     lift += .09f * Mathf.SmoothStep(1, 0, t * 2);
-                    if (step == 2) advance += Mathf.Min(0, distance - .12f);
                 }
                 var hip = hips.localPosition + hips.localRotation * new Vector3(side * .094f, 0, 0);
                 var foot = Vector3.Lerp(leg.shoe.localPosition,
@@ -704,12 +706,14 @@ namespace ProjectVolley
                 + new Vector3(0,.185f,.058f);
         }
 
-        internal void PrepareHit(float release, float air, float load, bool left, float swingAge, float foldAge)
+        internal void PrepareHit(float release, float air, float load, bool left, float swingAge, float foldAge,
+            float phase, float attackLead)
         {
             // Swing on a shoulder-centred arc through the bottom, rather than
             // passing straight from behind the hip to behind the head.
             float rising = Mathf.SmoothStep(0,1,(release*.083f+air)/.227f);
-            float carry = Mathf.Lerp(-54,154,rising)*Mathf.Deg2Rad;
+            float gather = Mathf.Lerp(50,-64,Mathf.SmoothStep(0,1,(phase-.85f)/1.26f));
+            float carry = Mathf.Lerp(gather,154,rising)*Mathf.Deg2Rad;
             float cock = Mathf.SmoothStep(0,1,(air-.095f)/.113f);
             float coil = cock*load*Mathf.SmoothStep(1,0,(swingAge-.022f)/.12f);
             float fold = Mathf.SmoothStep(0,1,foldAge/.126f)*load;
@@ -755,6 +759,7 @@ namespace ProjectVolley
                 limb.hand.localRotation = Quaternion.Slerp(limb.hand.localRotation,rotation,w);
                 limb.grip.Pose(hitting ? HandShape.Windup : HandShape.Reach,w);
             }
+            GuideArm(left,swingAge,attackLead,load*Mathf.SmoothStep(0,1,(air-.06f)/.105f));
         }
 
         // Heel recovery and the subsequent forward swing counter the trunk

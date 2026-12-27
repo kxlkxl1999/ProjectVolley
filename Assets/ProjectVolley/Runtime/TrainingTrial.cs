@@ -37,6 +37,7 @@ namespace ProjectVolley
             moveAtTouch, landingCenter, setterCrossing, feet, currentBall, currentVelocity, trialStart;
         public Vector2 mouseAdjustment;
         public float facingAtTouch, crouchAtTouch;
+        public FootworkSample[] afterPlay;
     }
 
     internal enum Drill
@@ -110,6 +111,8 @@ namespace ProjectVolley
             if (reset && next == Drill.Short) Player.Feet.z = -3.6f;
             Refeeding = false;
             Applied = default;
+            footworkCount = footworkTick = 0;
+            settleUntil = -1;
             passBend = passReach = touchReach = 0;
             shortBraking = false;
             followThroughUntil = -1;
@@ -216,7 +219,8 @@ namespace ProjectVolley
                 // Do not blend a vertical jump into its takeoff for one frame.
                 Body.Pose(p.Feet, bodyYaw, p.Velocity, p.Grounded || Diving, IsDive ? SaveCrouch : p.Crouch, p.Receive,
                     p.Stride, CameraIndex == 0, extendedKnee: IsAttack ? 158f :
-                        Drill == Drill.Block || Drill == Drill.MoveBlock ? 170f : 0, loadForward: leanIn);
+                    Drill == Drill.Block || Drill == Drill.MoveBlock ? 170f : 0, loadForward: leanIn,
+                    drive: Diving ? Vector3.zero : p.Drive);
                 if (IsNet) NetPose();
                 else if (IsDive) DivePose();
                 else ServePose();
@@ -232,6 +236,7 @@ namespace ProjectVolley
 
         public void Tick(MotionInput input)
         {
+            MotionInput original = input;
             if (!WaitingServe) Clock += Dt;
             var r = Report;
             bool tracking = Tracking;
@@ -253,7 +258,7 @@ namespace ProjectVolley
             if (Drill == Drill.Short) BrakeShort(ref input);
             Applied = input;
             if (!Diving) Player.Tick(Dt, input, Clock, Easy && !IsNet && !IsDive && !IsServe,
-                LockView, stance, Remaining, IsAttack || ServeJump, Drill == Drill.Block || Drill == Drill.MoveBlock);
+                LockView, stance, Remaining, IsSet, Drill == Drill.Block || Drill == Drill.MoveBlock);
             if (WaitingServe || (IsServe && Clock < 0)) HoldServiceBall();
             // Small free-look turns start at the neck. Align shoulders when
             // the feet move or a play begins. Keep the control axes unchanged.
@@ -323,6 +328,7 @@ namespace ProjectVolley
                         Ball.NetHits > hitsAtReceive ? "触网" : "垫球完成";
                 }
             }
+            if (r.landed) CaptureFootwork(original);
             last = now;
         }
 
@@ -456,7 +462,12 @@ namespace ProjectVolley
         }
 
         public string Snapshot(string camera, bool slow)
-            => JsonUtility.ToJson(SnapshotData(camera, slow));
+        {
+            var snapshot = SnapshotData(camera, slow);
+            // Keep late movement out of the fixed-size replay header.
+            if (footworkCount != 0) snapshot.afterPlay = RecentFootwork();
+            return JsonUtility.ToJson(snapshot);
+        }
 
         internal TrialReport SnapshotData(string camera, bool slow)
         {

@@ -58,17 +58,17 @@ namespace ProjectVolley
             Vector3 axis = new Vector3(across,radial*Mathf.Cos(angle),radial*Mathf.Sin(angle));
             float length = Mathf.Lerp(stroke.arm.magnitude,.627f,Mathf.SmoothStep(0,1,phase/.21f));
 
-            // Keep the elbow open past shoulder level. Only in the lower
-            // quadrant does the hand cross the midline towards the belt.
+            // Keep the elbow open past shoulder level, then finish low on
+            // the striking side, below the guide hand tucked at the stomach.
             float finish = Mathf.SmoothStep(0,1,(phase-.53f)/.47f);
-            var abdomen = trunk.localPosition + trunk.localRotation * new Vector3(-side*.148f,.146f,.232f);
-            var reach = Vector3.Slerp(axis*length,abdomen-shoulder,finish);
+            var low = trunk.localPosition + trunk.localRotation * new Vector3(side*.083f,.024f,.242f);
+            var reach = Vector3.Slerp(axis*length,low-shoulder,finish);
 
             // The palm rolls over the ball and the fingers trail the forearm.
             var plane = Quaternion.LookRotation(axis,Vector3.Cross(axis,Vector3.right));
             var roll = plane*Quaternion.Euler(34,0,-side*18);
             var hand = Quaternion.Slerp(stroke.hand,roll,Mathf.SmoothStep(0,1,phase/.26f));
-            hand = Quaternion.Slerp(hand,Quaternion.Euler(23,-side*84,-side*58),finish);
+            hand = Quaternion.Slerp(hand,Quaternion.Euler(58,-side*31,-side*48),finish);
             // Near the tape let the swing travel along the net. Turn the
             // entire arm and palm together to retain the open elbow.
             float depth = -root.TransformPoint(shoulder).z;

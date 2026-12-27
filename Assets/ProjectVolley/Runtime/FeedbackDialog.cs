@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -15,18 +16,20 @@ namespace ProjectVolley
         internal FeedbackDialog(string saveFolder) => folder = saveFolder;
         public static void Verify(string tempDirectory) => FeedbackStore.Verify(tempDirectory);
         public bool IsOpen { get; private set; }
-        public string Notice => Time.realtimeSinceStartup < noticeUntil ? "已保存反馈与动作轨迹  ·  L 查看" : "";
+        public string Notice => Time.realtimeSinceStartup < noticeUntil ? notice : "";
 
         const int Limit = 1200, MaxSeconds = 60;
         string trialId, summary, telemetry, text, composing, error;
-        string question;
+        string question, notice;
         int caret, lastCompositionFrame, channels, frequency, frames;
         bool selectAll, imeWasOn;
         float noticeUntil, startedAt;
         Keyboard keyboard;
         AudioClip clip;
-        float[] samples;
+        readonly List<FeedbackStore.Voice> pending = new List<FeedbackStore.Voice>();
+        int savedVoices;
         static readonly Rect VoiceButton = new Rect(28, 284, 125, 40);
+        static readonly Rect RemoveVoiceButton = new Rect(502, 284, 118, 40);
         static readonly Rect FolderButton = new Rect(28, 400, 148, 44);
         static readonly Rect CancelButton = new Rect(326, 400, 128, 44);
         static readonly Rect SaveButton = new Rect(466, 400, 154, 44);
@@ -56,6 +59,8 @@ namespace ProjectVolley
             saveTrajectory = onSave;
             question = prompt;
             text = composing = error = "";
+            try { savedVoices = FeedbackStore.VoiceCount(folder, trialId); }
+            catch (Exception) { savedVoices = -1; }
             caret = 0;
             pressedAt = Vector2.negativeInfinity;
             selectAll = false;
@@ -130,8 +135,12 @@ namespace ProjectVolley
                     if (Click(VoiceButton))
                     {
                         if (clip != null) StopRecording(true);
-                        else if (samples != null) samples = null;
                         else StartRecording();
+                    }
+                    if (clip == null && pending.Count > 0 && Click(RemoveVoiceButton))
+                    {
+                        pending.RemoveAt(pending.Count - 1);
+                        error = "";
                     }
                     if (Click(FolderButton))
                     {
@@ -200,7 +209,7 @@ namespace ProjectVolley
                 frames = Mathf.Min(frames, frequency * MaxSeconds);
                 if (frames <= 0) { error = "没有录到声音，请检查设备或填写文字。"; return; }
                 var data = new float[frames * channels];
-                if (clip.GetData(data, 0)) samples = data;
+                if (clip.GetData(data, 0)) pending.Add(new FeedbackStore.Voice(data, channels, frequency));
                 else error = "录音读取失败，仍可保存文字。";
             }
             catch (Exception) { error = "录音中断，仍可保存文字。"; }
@@ -209,16 +218,29 @@ namespace ProjectVolley
 
         void Save()
         {
-            if (clip != null) StopRecording(true);
+            if (clip != null)
+            {
+                StopRecording(true);
+                if (!string.IsNullOrEmpty(error)) return;
+            }
             if (composing.Length != 0) { error = "请先完成输入法选词。"; return; }
-            if (string.IsNullOrWhiteSpace(text) && samples == null) { error = "请填写文字或添加一段录音。"; return; }
+            int count = pending.Count;
+            if (string.IsNullOrWhiteSpace(text) && count == 0) { error = "请填写文字或添加一段录音。"; return; }
             try
             {
-                FeedbackStore.Save(folder, trialId, summary, telemetry, text, samples, channels, frequency, saveTrajectory);
+                FeedbackStore.SavePending(folder, trialId, summary, telemetry, ref text, pending, saveTrajectory);
+                notice = count == 0 ? "已保存反馈与动作轨迹  ·  L 查看" : $"已保存 {count} 条语音与动作轨迹  ·  L 查看";
                 noticeUntil = Time.realtimeSinceStartup + 3;
                 Dispose();
             }
-            catch (Exception) { error = "保存失败，请检查本地目录权限和可用空间后重试。"; }
+            catch (Exception)
+            {
+                int committed = count - pending.Count;
+                if (savedVoices >= 0) savedVoices += committed;
+                caret = Math.Min(caret, text.Length);
+                error = committed == 0 ? "保存失败，请检查本地目录权限和可用空间后重试。" :
+                    $"已保存 {committed} 条，剩余 {pending.Count} 条未保存。请检查磁盘空间后重试。";
+            }
         }
 
         public void Dispose()
@@ -228,7 +250,7 @@ namespace ProjectVolley
             saveTrajectory = null;
             Application.focusChanged -= OnFocus;
             StopRecording(false);
-            samples = null;
+            pending.Clear();
             text = composing = "";
             if (keyboard != null)
             {
@@ -310,20 +332,24 @@ namespace ProjectVolley
                 if (clip != null)
                 {
                     Button(VoiceButton, "停止录音", orange, panel);
-                    GUI.Label(new Rect(168, 284, 450, 40), $"●  正在录音    {frames / (float)frequency:0.0} / 60 秒", Style(16, orange));
+                    GUI.Label(new Rect(168, 284, 450, 40), $"●  正在录第 {pending.Count + 1} 条    {frames / (float)frequency:0.0} / 60 秒", Style(16, orange));
                 }
-                else if (samples != null)
+                else if (pending.Count > 0)
                 {
-                    Button(VoiceButton, "删除录音", surface, orange);
-                    GUI.Label(new Rect(168, 284, 450, 40), $"已录制 {frames / (float)frequency:0.0} 秒    ·    保存时附带 WAV", Style(15, aqua));
+                    Button(VoiceButton, "再录一条", surface, aqua);
+                    GUI.Label(new Rect(168, 284, 326, 40),
+                        $"待保存 {pending.Count} 条    ·    末条 {pending[pending.Count - 1].Seconds:0.0} 秒", Style(15, aqua));
+                    Button(RemoveVoiceButton, "移除末条", surface, orange);
                 }
                 else
                 {
                     Button(VoiceButton, "开始录音", surface, aqua);
-                    GUI.Label(new Rect(168, 284, 450, 40), "语音可选    ·    最长 60 秒", Style(15, soft));
+                    GUI.Label(new Rect(168, 284, 450, 40), "本球可录多条    ·    每条最长 60 秒", Style(15, soft));
                 }
+                string tally = savedVoices > 0 ? $"本球已存 {savedVoices} 条语音。 " : "";
+                string hint = pending.Count > 1 ? "每条单独保存并附带轨迹，文字随首条保存。" : "保存时附带轨迹。取消会丢弃未保存的内容。";
                 GUI.Label(new Rect(28, 334, 592, 36), string.IsNullOrEmpty(error) ?
-                    "附带本次训练数据。取消后不会保存内容。" : error, Style(15, string.IsNullOrEmpty(error) ? soft : orange));
+                    tally + hint : error, Style(15, string.IsNullOrEmpty(error) ? soft : orange));
                 Box(new Rect(28, 382, 592, 1), surface);
                 Button(FolderButton, "查看本地目录", surface, soft);
                 Button(CancelButton, "取消    Esc", surface, Color.white);

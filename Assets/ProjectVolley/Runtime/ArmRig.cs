@@ -95,8 +95,20 @@ namespace ProjectVolley
         private static Quaternion GripRotation(int side, float lateral, float pulse) =>
             Quaternion.Euler(14+5*pulse,lateral*44,0) * Quaternion.Euler(0,-side*1.5f,-side*89);
 
+        // In a two-handed set, guide each elbow about 30 degrees out of
+        // the sagittal plane. Preserve the hand target and bone lengths.
+        private static Vector3 SettingPole(Vector3 arm, int side)
+        {
+            Vector3 outer = Vector3.ProjectOnPlane(Vector3.right*side,arm);
+            float flex = Mathf.Sqrt(Mathf.Max(.0002f,.315f*.315f-.25f*arm.sqrMagnitude));
+            float fraction = Mathf.Clamp((.156f-.51f*side*arm.x) /
+                Mathf.Max(.001f,flex*outer.magnitude),0,.999f);
+            Vector3 front = Vector3.Cross(Vector3.right,arm).normalized;
+            return outer.normalized*fraction + front*Mathf.Sqrt(1-fraction*fraction);
+        }
+
         internal void RaiseArms(float left, float right, float forward, float lateral, float overhead,
-            HandShape shape, float pulse = 0)
+            HandShape shape, float pulse = 0, bool setter = false)
         {
             bool both = Mathf.Min(left,right) > .01f;
             for (int i = 0; i < 2; ++i)
@@ -127,6 +139,7 @@ namespace ProjectVolley
                 // Steering the hinge leaves the swept palm centre untouched.
                 var pole = shape == HandShape.Set ? new Vector3(side,-.25f,.40f)
                     : new Vector3(side*.55f,-.7f,-.55f);
+                if (setter && both) pole = SettingPole(wrist-shoulder,side);
                 var elbow = BendArm(shoulder,wrist,limb.fore.localPosition,
                     pole,w,platform ? .012f : (float?)null);
                 PlaceArm(limb,shoulder,elbow,wrist);

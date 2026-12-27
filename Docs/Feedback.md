@@ -1,6 +1,6 @@
 # 给刚才这一球留反馈
 
-**0.9.2 · 按发行包隔离，按球记录，按轮复查**
+**0.9.3 · 按发行包隔离，按球记录，按轮复查**
 
 启动游戏会显示「技术清单」，训练中也能按 **M** 打开。左栏选技术分组，中栏选项目，右栏显示来球、操作和观察重点。左右键换组，上下键或滚轮选项目，PgUp / PgDn 翻页。按 Enter 或点「开始试打」「继续试打」进入已开放的项目。只想浏览时，按 M 或 Esc 返回训练。
 
@@ -9,8 +9,13 @@
 > DEF-009 鱼跃。出球后我向前跨一步就够到了。想练鱼跃的话，试试把落点再放远半米。
 
 1. **写字或录音**。可以只用一种，也可以两种都用。文字支持中文输入和粘贴，最多 1,200 字符。
-2. **添加语音**。点击「开始录音」后才会使用麦克风。首次使用若系统询问权限，可按需允许。看到「正在录音」和计时后再说话。点击「停止录音」结束，最长 60 秒。切换到其他窗口会停止录音。想重录可先点「删除录音」。若设备不可用，可直接保存文字，稍后检查 Windows 麦克风权限和默认输入设备。
-3. **保存或放弃**。点击「保存反馈」或按 Ctrl + Enter，看到「已保存反馈与动作轨迹」即完成。录音中直接保存会同时结束录音。按 Esc 或点「取消」会丢弃这次未保存的文字和录音。
+2. **添加语音**。点击「开始录音」后才启用麦克风。点「停止录音」结束，每条最长 60 秒。继续点「再录一条」可追加，点「移除末条」只撤掉最后一段草稿。切换窗口会停止录音。
+3. **批量保存**。点「保存反馈」或按 Ctrl + Enter，录音中会先停止录音。每条分别生成 WAV、JSON 和轨迹，文字只跟第一条一起保存。多个片段共用打开反馈时的球次和观察时刻。若要标记不同帧，请分别打开 B 提交。Esc 取消会丢弃所有未存草稿。
+4. **确认条数**。再次按 B 可见本球已存条数，按 L 查看语音序号，例如 2/3。中途写盘失败会保留尚未保存的录音，重试不会重复保存已成功的条目。
+
+## 球落地后继续试跑
+
+0.9.3 在单球回放结束后额外采集移动、制动和起跳。留在训练场按 B 提交，反馈 JSON 的 `telemetry.afterPlay` 会保留最近 360 个运动采样，按 60 Hz 约六秒，停稳约半秒后暂停采样。跨段时用 clock 判断时间间隔。feet、velocity 是场地坐标，鞋、膝、手的位置及胸、髋的旋转相对角色根节点。这个补充记录用于分析，不延长 V 回放。换球后重新记录。
 
 ## 给回放里的某一帧留意见
 
@@ -66,7 +71,7 @@ python .\Tools\trajectory.py $record.JsonPath
 在反馈面板点「查看本地目录」，或将下方路径粘贴到 Windows 文件资源管理器地址栏。
 
 ```text
-%USERPROFILE%\AppData\LocalLow\ProjectVolley\ProjectVolley\Releases\v0.9.2\<构建编号>\Feedback
+%USERPROFILE%\AppData\LocalLow\ProjectVolley\ProjectVolley\Releases\v0.9.3\<构建编号>\Feedback
 ```
 
 每次保存都会新建一个 UTF-8 JSON 文件和同名 .jsonl.gz 轨迹文件，有语音时会多一份同名的 WAV 文件。旧版记录留在原目录。缺少轮次的记录归入历史，按轮筛选时不会混入第 1 轮。
@@ -84,9 +89,9 @@ python .\Tools\trajectory.py $record.JsonPath
 | `telemetry.predictedTime`、`clickTime`、`contactTime`、`landingTime` | 同一快照中的预计时刻、按键时刻、触球时刻和球落地时刻 |
 | `telemetry.actionPressTime`、`scheduledActionTime` | 启动动作的那次按键和计划起势时刻，单位秒。未启动为 −1 |
 
-0.9.2 的每帧 state 也保存 clickTime、actionPressTime 和 scheduledActionTime。重复点按时，用 actionPressTime 与 scheduledActionTime 配对。后者减去前者再乘 1000 即校正毫秒数，正值表示推迟起势，负值表示从准备段稍靠后的位置开始。旧版没有这组字段。
+从 0.9.2 起每帧 state 也保存 clickTime、actionPressTime 和 scheduledActionTime。重复点按时，用 actionPressTime 与 scheduledActionTime 配对。后者减去前者再乘 1000 即校正毫秒数，正值表示推迟起势，负值表示从准备段稍靠后的位置开始。旧版没有这组字段。
 
-复查 0.9.2 的二传时，先看 `telemetry.setTarget`、`action` 和 `bodyPart`。4 号位传球要看球下降至约 2.95 米时的位置，攻手未扣时的最终落点可能越过边线。后排 1、6 号位则用 `landingCenter.z` 的绝对值评估落地距网距离。
+复查 0.9.3 的二传时，先看 `telemetry.setTarget`、`action` 和 `bodyPart`。4 号位传球要看球下降至约 2.95 米时的位置，攻手未扣时的最终落点可能越过边线。后排 1、6 号位则用 `landingCenter.z` 的绝对值评估落地距网距离。
 
 快照中的距离用米、时间用秒。判断一传到位时，先看 `measuredAtSetter` 是否为真，再看 `setterCrossing`。它记录球下降到 2.20 米高度时的位置。还没到这个高度时，不能拿默认坐标判断球路。
 

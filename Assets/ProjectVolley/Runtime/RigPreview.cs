@@ -30,6 +30,13 @@ namespace ProjectVolley
                 if (motion) Directory.CreateDirectory(frames);
                 int serial = 0;
                 var camera = lab.view;
+                int sample = Array.IndexOf(args,"-auditMotion");
+                if (sample >= 0 && sample+1 < args.Length)
+                {
+                    yield return CaptureInputMotion(lab,frames,args[sample+1]);
+                    replayVerified = priorChecks;
+                    yield break;
+                }
                 void Shot(string name)
                 {
                     ok &= SaveFrame(camera, name,folder);
