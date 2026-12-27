@@ -57,7 +57,8 @@ namespace ProjectVolley
         public bool IsSet => Drill >= Drill.SetHigh && Drill <= Drill.OneSet;
         public bool IsServe => Drill >= Drill.UnderServe && Drill <= Drill.JumpPower;
         public bool IsAttack => Drill >= Drill.Spike && Drill <= Drill.BackAttack;
-        public bool LockView => Tracking && (IsSet ? SetterLocked : !IsAttack || !Player.Grounded)
+        public bool LockView => IsServe && !WaitingServe && Clock < 0 ||
+            Tracking && (IsSet ? SetterLocked : !IsAttack || !Player.Grounded)
             || (Report.passed && !Ball.Landed && Clock < followThroughUntil);
         public Vector3 Eye(Vector3 normal) => IsDive ? DiveEye(normal) :
             normal - Vector3.up * (.32f * passBend);
@@ -172,7 +173,7 @@ namespace ProjectVolley
             var p = Player;
             if (IsNet || IsDive || IsServe)
             {
-                Body.Pose(p.Feet, p.Yaw, p.Velocity, p.Grounded, p.Crouch, p.Receive,
+                Body.Pose(p.Feet, p.Yaw, p.Velocity, p.Grounded, IsDive ? SaveCrouch : p.Crouch, p.Receive,
                     p.Stride, CameraIndex == 0, extendedKnee: IsAttack ? 158f :
                         Drill == Drill.Block || Drill == Drill.MoveBlock ? 170f : 0);
                 if (IsNet) NetPose();
@@ -209,8 +210,8 @@ namespace ProjectVolley
             if (Drill == Drill.Short) BrakeShort(ref input);
             Applied = input;
             if (!Diving) Player.Tick(Dt, input, Clock, Easy && !IsNet && !IsDive && !IsServe,
-                LockView, stance, Remaining);
-            if (WaitingServe) HoldServiceBall();
+                LockView, stance, Remaining, IsAttack || ServeJump, Drill == Drill.Block || Drill == Drill.MoveBlock);
+            if (WaitingServe || (IsServe && Clock < 0)) HoldServiceBall();
             if (Player.Jumps > jumps)
             {
                 r.jumps++;
@@ -307,10 +308,13 @@ namespace ProjectVolley
                     return;
                 }
                 Vector3 hips = Player.Feet + Vector3.up * (0.87f - (Player.Crouch + passBend) * 0.30f);
-                var trunk = Closest(p, hips, hips + Vector3.up * 0.50f);
+                // A rounded head and a bounded, flat chest give different normals.
+                Vector3 plate = hips + Player.Forward*.14f;
+                var trunk = plate + Player.Right*Mathf.Clamp(Vector3.Dot(p-plate, Player.Right),-.17f,.17f)
+                    + Vector3.up*Mathf.Clamp(p.y-plate.y,0,.51f);
                 var head = hips + Vector3.up * 0.73f + Player.Forward * 0.06f;
                 if ((p - head).magnitude <= 0.238f) { Deflect(p, head, 0.133f, "头部"); return; }
-                if ((p - trunk).magnitude <= 0.285f) { Deflect(p, trunk, 0.18f, "躯干"); return; }
+                if ((p - trunk).magnitude <= VolleyBall.Radius+.035f) { Deflect(p, trunk, .035f, "躯干"); return; }
             }
         }
 

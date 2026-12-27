@@ -28,10 +28,14 @@ namespace ProjectVolley
         private NetRole netRole;
         private Vector3 netFeedPoint;
         private float swingStart, handWeight, blockLift;
-        private bool isRightAction, leftReach, twoHands, lowReach, stretch, attackLocked;
+        private bool isRightAction, leftReach, twoHands, stretch, attackLocked;
         private const float ClosingStep = 0.70f;
         private float approachPeak, peakTime, stepBlend;
         private bool waitingForPlant, shuffle;
+        private const int PlantTicks = 10;
+        private int plantTicks;
+        private float blockLean;
+        private bool strikingLeft;
         private static readonly int[] Routes = { 4, 3, 2, 1, 6, 7 };
         internal int NetTarget { get; private set; }
         internal bool SetterLocked => Clock >= Report.predictedTime * (2f / 3f);
@@ -46,9 +50,13 @@ namespace ProjectVolley
             blockLift = handWeight = 0;
             approachPeak = stepBlend = 0;
             waitingForPlant = shuffle = false;
+            strikingLeft = false;
+            plantTicks = 0;
+            blockLean = 0;
+            Body.ResetNetArms();
             peakTime = -10;
-            isRightAction = leftReach = twoHands = lowReach = stretch = attackLocked = false;
-            NetTarget = next == Drill.Dump ? 7 : next == Drill.SetQuick ? 3 : 4;
+            isRightAction = leftReach = twoHands = stretch = attackLocked = false;
+            NetTarget = next == Drill.Dump ? 7 : 4;
             float yaw = 0;
             Vector3 start;
             float seconds = 1.60f;
@@ -62,13 +70,7 @@ namespace ProjectVolley
             }
             else if (netRole == NetRole.Setter)
             {
-                start = new Vector3(0.85f, 0, next == Drill.Dump ? -0.65f : -1.10f);
-                bool jump = next == Drill.JumpSet || next == Drill.Dump;
-                Vector3 relative = next == Drill.LowSet ? new Vector3(0, 1.0f, 0.68f) :
-                    next == Drill.OneSet ? new Vector3(0.80f, 1.77f, 0.25f) :
-                    new Vector3(0, jump ? 2.62f : 2.01f, 0.24f);
-                netFeedPoint = start + relative;
-                r.feedOrigin = new Vector3(-0.40f, 1.12f, -5.5f);
+                BeginSetting(next, out start, out yaw, out seconds);
             }
             else
             {
@@ -76,12 +78,13 @@ namespace ProjectVolley
                     next == Drill.Line ? 0 : next == Drill.BackAttack ? -4 : 24;
                 bool forced = next == Drill.Forced;
                 bool back = next == Drill.BackAttack;
-                // A high outside set ends 55 cm inside the antenna. The player
-                // starts outside the sideline with room to approach on a diagonal.
+                // Restore the inside lane of the original outside set. For
+                // the pipe, the unplayed ball should LAND 2.5–3 m from the
+                // net. The hitter leaves behind the line and drifts forward.
                 var facing = Quaternion.Euler(0, yaw, 0);
-                netFeedPoint = new Vector3(back ? 0 : -3.95f, forced ? 2.46f : 2.96f,
-                    back ? -2.98f : next == Drill.Small ? -0.46f : -0.68f);
-                start = netFeedPoint - facing * new Vector3(forced ? 0.64f : 0.20f, 0, 3.55f);
+                netFeedPoint = new Vector3(back ? 0 : -2.85f, forced ? 2.46f : 2.96f,
+                    back ? -2.54f : next == Drill.Small ? -0.46f : -0.68f);
+                start = netFeedPoint - facing * new Vector3(forced ? 0.64f : 0.20f, 0, back ? 4.60f : 3.55f);
                 start.y = 0;
                 r.feedOrigin = new Vector3(0.85f, 2.18f, -0.85f);
             }
@@ -104,6 +107,15 @@ namespace ProjectVolley
         // clock. Turning away, sidestepping or releasing W cancels the assist.
         private float ToPlant => Vector3.Dot(netFeedPoint - Player.Feet, Player.Forward) - 0.46f;
 
+        internal void ClearLostPress()
+        {
+            // A lost key-up during a pause cancels an uncommitted jump. After
+            // release, the motor owns the remaining steps of an attack plant.
+            if (plantTicks > 0 && IsAttack) return;
+            waitingForPlant = false;
+            if (Player.Charging) Player.CancelCharge();
+        }
+
         private void Approach(ref MotionInput input)
         {
             if (!Player.Grounded) return;
@@ -115,17 +127,27 @@ namespace ProjectVolley
             bool planted = aligned && stepBlend > 0 && input.Move.y >= 0 && distance < ClosingStep;
             if (advancing && stepBlend == 0) shuffle = Mathf.Sin(Player.Stride) < -0.1f;
             stepBlend = Mathf.MoveTowards(stepBlend, advancing || planted ? 1 : 0, 10f * Dt);
-            // A held key is an intent, not three steps of crouching. Releasing
-            // early still triggers a quick jump where the player actually is.
-            if (advancing && distance > ClosingStep && input.JumpDown)
-            {
-                waitingForPlant = true;
-                input.JumpDown = false;
-            }
-            if (waitingForPlant && (distance <= ClosingStep || !advancing || input.JumpUp))
+            // Release commits to a physical plant. A tap and a long hold
+            // both drive the full attack jump. The last two ground contacts
+            // brake the run as the hips drop, even if W was already released.
+            if (input.JumpDown && plantTicks == 0) waitingForPlant = true;
+            bool commit = waitingForPlant && input.JumpUp;
+            input.JumpDown = input.JumpUp = false;
+            if (commit)
             {
                 waitingForPlant = false;
+                plantTicks = PlantTicks;
                 input.JumpDown = true;
+            }
+            else if (plantTicks > 0 && --plantTicks == 0)
+            {
+                input.JumpUp = true;
+                strikingLeft = lateral < -.12f;
+            }
+            if (input.JumpUp && Mathf.Abs(lateral) < .86f && distance < ClosingStep)
+            {
+                float reserve = 1f - Mathf.InverseLerp(.56f, .78f, Clock - peakTime);
+                Player.UsePlantSpeed(approachPeak * reserve);
             }
             if (!advancing && !planted) return;
             float speed = Vector3.Dot(Player.Velocity, Player.Forward);
@@ -135,31 +157,25 @@ namespace ProjectVolley
                 peakTime = Clock;
             }
             if (advancing) Player.BrakeForPlant(ref input, distance);
-            if (input.JumpUp && (Player.Charging || input.JumpDown) && distance <= ClosingStep)
-            {
-                float reserve = 1f - Mathf.InverseLerp(0.51f, 0.70f, Clock - peakTime);
-                Player.UsePlantSpeed(approachPeak * reserve);
-            }
         }
 
         private void ApproachPose(float swingAge)
         {
+            if (Player.LandedSpeed > 0) stepBlend = 0;
             float d = ToPlant;
             float phase = Mathf.InverseLerp(2.76f, 1.90f, d) +
                 Mathf.InverseLerp(1.90f, ClosingStep, d) +
                 Mathf.InverseLerp(ClosingStep, 0.12f, d);
             float air = Player.Grounded ? 0 : Clock - Report.jumpTime;
             float adjust = shuffle && d > 2.76f ? Mathf.Sin(Mathf.PI * Mathf.InverseLerp(3.40f, 2.76f, d)) : 0;
-            if (Player.Grounded && stepBlend >= 1 && phase > 0)
-                Player.Stride = Mathf.Repeat(phase * Mathf.PI + 0.01f, 2 * Mathf.PI);
             if (stepBlend > 0 && air < 0.12f)
                 Body.ApproachFeet(phase, d, stepBlend * Mathf.SmoothStep(1, 0, air / 0.12f), adjust);
             float lift = Mathf.SmoothStep(0, 1, air / 0.22f);
             float armsBack = stepBlend * Mathf.SmoothStep(0, 1, phase - 0.83f);
             float load = Mathf.Lerp(armsBack, 1, lift) * Mathf.SmoothStep(1, 0, (air - 0.48f) / 0.2f);
             if (load <= 0) return;
-            bool left = Vector3.Dot(netFeedPoint - Player.Feet, Player.Right) < 0;
-            Body.PrepareHit(phase, lift, load, left, swingAge);
+            float release = plantTicks > 0 ? 1f-plantTicks/(float)PlantTicks : Player.Grounded ? 0 : 1;
+            Body.PrepareHit(release, air, load, strikingLeft, swingAge);
         }
 
         private void NetInput(ref MotionInput input)
@@ -171,6 +187,14 @@ namespace ProjectVolley
             bool setting = netRole == NetRole.Setter;
             bool blocking = netRole == NetRole.Blocker;
             if (IsAttack) Approach(ref input);
+            if (blocking)
+            {
+                // Keeping the button held through the whistle or through
+                // contact preserves the pose, independently of camera lock.
+                blockLift = Mathf.MoveTowards(blockLift, input.Held || click ? 1 : 0, Dt*9);
+                float speed = Vector3.Dot(Player.Velocity,Player.Right);
+                blockLean = Mathf.MoveTowards(blockLean,Mathf.Clamp(speed/3.8f,-1,1),Dt*6);
+            }
             if (setting && open)
             {
                 if (Array.IndexOf(Routes, input.SetTarget) >= 0) NetTarget = input.SetTarget;
@@ -187,73 +211,72 @@ namespace ProjectVolley
                 adjustment = r.mouseAdjustment = Vector2.zero;
             }
             attackLocked = locked && IsAttack;
-            if (!locked)
-            {
-                blockLift = Mathf.MoveTowards(blockLift, 0, Dt * 8);
-                return;
-            }
+            if (!locked) return;
             if (!Easy && Clock >= r.adjustmentStart && Remaining >= -0.12f)
             {
                 adjustment.x = Mathf.Clamp(adjustment.x + input.Mouse.x, -185, 185);
                 r.mouseAdjustment = adjustment / 185f;
             }
             input.Mouse = Vector2.zero;
-            if (blocking)
-                blockLift = Mathf.MoveTowards(blockLift, input.Held || click ? 1 : 0, Dt * 9);
             bool alternate = input.RightClick && !blocking && (!setting || NetTarget != 7);
             if (!click && !alternate) return;
             if (!blocking && Clock - swingStart < 0.27f) return;
             isRightAction = alternate && !click;
             r.presses++;
             r.clickTime = Clock;
-            swingStart = Easy && Remaining < 0.55f && Remaining > 0.16f
-                ? r.predictedTime - 0.16f : Clock;
+            float lead = IsAttack ? .19f : .16f;
+            swingStart = Easy && Remaining < .55f && Remaining > lead ? r.predictedTime - lead : Clock;
         }
 
         private void NetPose()
+        {
+            if (netRole == NetRole.Setter) SettingPose();
+            else AttackOrBlockPose();
+            Body.StabiliseNetArms(Clock);
+        }
+
+        private void AttackOrBlockPose()
         {
             float age = Clock - swingStart;
             if (IsAttack) ApproachPose(swingStart < 0 ? -1 : age);
             if (netRole == NetRole.Blocker)
             {
-                handWeight = blockLift;
+                float height = Player.Feet.y/Mathf.Max(.01f,Player.LastRise);
+                float extend = Mathf.SmoothStep(0,1,Mathf.InverseLerp(.05f,.87f,height));
+                handWeight = blockLift*extend;
                 twoHands = true;
                 float offset = Report.mouseAdjustment.x * 0.18f;
-                if (blockLift > 0) Body.RaiseArms(blockLift, blockLift, .215f, offset, .74f,
-                    HandShape.Block, ContactPulse());
+                Body.BlockPose(blockLift,extend,blockLean,offset);
                 return;
             }
 
-            float recovery = Easy ? 0.34f : 0.225f;
-            handWeight = Mathf.SmoothStep(0, 1, age / (Easy ? 0.075f : 0.116f)) *
-                Mathf.SmoothStep(1, 0, (age - recovery) / 0.16f);
+            handWeight = Mathf.SmoothStep(0,1,(age-.036f)/.123f) *
+                Mathf.SmoothStep(1,0,(age-.34f)/.16f);
             if (handWeight <= 0) return;
             Vector3 relative = netFeedPoint - Player.Feet;
             float side = Vector3.Dot(relative, Player.Right);
             float ahead = Vector3.Dot(relative, Player.Forward);
-            bool setter = netRole == NetRole.Setter;
-            lowReach = setter && relative.y < 1.42f;
-            twoHands = setter && Mathf.Abs(side) < 0.43f;
-            leftReach = side < 0;
-            stretch = !setter && (ahead > 0.59f || Mathf.Abs(side) > 0.54f);
+            twoHands = false;
+            leftReach = strikingLeft;
+            // A back-row hitter may still drift ~20 cm towards the ball
+            // during the wind-up. Evaluate reach at contact, not take-off.
+            float drift = Mathf.Clamp(Remaining,0,.24f);
+            stretch = ahead - drift * Vector3.Dot(Player.Velocity,Player.Forward) > .59f ||
+                Mathf.Abs(side - drift * Vector3.Dot(Player.Velocity,Player.Right)) > .54f;
             float f = Mathf.Clamp(ahead - 0.056f, -0.04f, 0.71f);
-            float x = twoHands ? Mathf.Clamp(side, -0.25f, 0.25f) :
-                Mathf.Clamp(side + (leftReach ? 0.201f : -0.201f), -0.66f, 0.66f);
-            float y = lowReach ? -0.435f : Mathf.Clamp(relative.y - 1.42f, 0.24f, 0.75f);
+            float x = Mathf.Clamp(side + (leftReach ? 0.201f : -0.201f), -0.66f, 0.66f);
+            float y = Mathf.Clamp(relative.y - 1.42f, 0.24f, 0.75f);
             // Lift the striking arm behind the contact plane and follow through.
-            if (!setter && !stretch && !isRightAction)
+            if (!stretch && !isRightAction)
             {
-                f += 0.28f * Mathf.Clamp((age - 0.145f) / 0.11f, -1, 1);
-                float follow = Mathf.SmoothStep(0, 1, (age - 0.174f) / 0.17f);
-                f = Mathf.Lerp(f, 0.56f, follow);
-                y = Mathf.Lerp(y, -0.18f, follow);
-                x = Mathf.Lerp(x, leftReach ? 0.28f : -0.28f, follow);
+                f += .15f * Mathf.Clamp((age-.18f)/.085f,-1,1);
+                float follow = Mathf.SmoothStep(0,1,(age-.238f)/.152f);
+                f = Mathf.Lerp(f,.39f,follow);
+                y = Mathf.Lerp(y,-.29f,follow);
+                x = Mathf.Lerp(x,leftReach ? .32f : -.32f,follow);
             }
-            HandShape shape = lowReach ? (twoHands ? HandShape.Platform : HandShape.Reach) :
-                setter && NetTarget != 7 ? HandShape.Set :
-                setter || stretch || isRightAction ? HandShape.Tip : HandShape.Spike;
-            float pulse = shape == HandShape.Spike || shape == HandShape.Tip
-                ? Mathf.SmoothStep(0,1,(age-.119f)/.10f) : ContactPulse();
+            HandShape shape = stretch || isRightAction ? HandShape.Tip : HandShape.Spike;
+            float pulse = Mathf.SmoothStep(0,1,(age-.15f)/.10f);
             Body.RaiseArms(twoHands || leftReach ? handWeight : 0,
                 twoHands || !leftReach ? handWeight : 0, f, x, y, shape, pulse);
         }
@@ -274,6 +297,7 @@ namespace ProjectVolley
 
         private void NetContact(Vector3 start, ArmPose now)
         {
+            if (netRole == NetRole.Setter) { SettingContact(start, now); return; }
             if (handWeight < 0.5f) return;
             float left = twoHands || leftReach ? PalmTime(start, last.l1, now.l1) : float.PositiveInfinity;
             float right = twoHands || !leftReach ? PalmTime(start, last.r1, now.r1) : float.PositiveInfinity;
@@ -290,27 +314,10 @@ namespace ProjectVolley
                 outgoing = Vector3.Reflect(Ball.Velocity - Player.Velocity, normal) * 0.66f + Player.Velocity;
                 r.action = "拦网";
             }
-            else if (netRole == NetRole.Setter && (NetTarget != 7 || lowReach))
-            {
-                bool quick = isRightAction && !lowReach;
-                r.action = lowReach ? "下手调整" : (!twoHands ? "单手挑" : Player.Grounded ? "" : "跳传") +
-                    (quick ? "快球" : "高球");
-                float x = NetTarget == 4 ? -3.3f : NetTarget == 3 ? 0 :
-                    NetTarget == 6 ? 0 : 3.3f;
-                float z = NetTarget == 6 || NetTarget == 1 ? -3.25f : -0.84f;
-                r.aimD90 = lowReach ? 0.82f : twoHands ? 0.26f : 0.57f;
-                var rng = new System.Random(r.randomSeed);
-                double radial = CalibrationMath.SigmaFromD90(r.aimD90) * Math.Sqrt(-2 * Math.Log(1 - rng.NextDouble()));
-                double angle = 2 * Math.PI * rng.NextDouble();
-                var goal = new Vector3(x + trim * 0.68f + (float)(radial * Math.Cos(angle)),
-                    2.62f, z + (float)(radial * Math.Sin(angle)));
-                outgoing = VolleyBall.Aim(p, goal, quick ? 0.56f : 1.24f, true);
-            }
             else
             {
-                bool dump = netRole == NetRole.Setter;
-                bool soft = dump || stretch || isRightAction || p.y < 2.54f;
-                r.action = dump ? "二次进攻" : stretch || p.y < 2.54f ? "处理球" : soft ? "吊球" : "扣球";
+                bool soft = stretch || isRightAction || p.y < 2.54f;
+                r.action = stretch || p.y < 2.54f ? "处理球" : soft ? "吊球" : "扣球";
                 Vector3 direction = Quaternion.Euler(0, 32 * trim, 0) * Player.Forward;
                 float depth = Mathf.Clamp(Vector3.Dot(p - Player.Feet, Player.Forward) - 0.32f, -0.35f, 0.35f);
                 float angle = Mathf.Abs(direction.x);
@@ -320,7 +327,6 @@ namespace ProjectVolley
                 Vector3 goal = p + direction * range;
                 goal.y = VolleyBall.Radius;
                 float seconds = soft ? (p.y < 2.54f ? 1.1f : 0.88f) : 0.49f;
-                if (dump && p.y > 2.62f && p.z > -0.65f) seconds = 0.68f;
                 // Off-net hits need a flatter launch and more flight time to clear the tape.
                 if (p.z < -1.65f)
                 {
@@ -329,7 +335,7 @@ namespace ProjectVolley
                     seconds += extra * 0.31f;
                 }
                 outgoing = VolleyBall.Aim(p, goal, seconds, true) + Player.Velocity * 0.10f;
-                if (!soft) spin = Vector3.Cross(Vector3.up, direction) * 40f;
+                if (!soft) spin = Vector3.Cross(Vector3.up, direction.normalized) * 65f;
             }
             r.passed = true;
             r.result = r.action;
@@ -346,37 +352,38 @@ namespace ProjectVolley
                 if (Ball.Landed)
                 {
                     var p = Ball.FirstLanding;
+                    if (netRole == NetRole.Setter && NetTarget != 7)
+                        return NetTarget == 1 || NetTarget == 6
+                            ? $"{NetTarget}号位 · {Report.action} · 落地距网 {Mathf.Abs(p.z):F2} m"
+                            : $"{NetTarget}号位 · {Report.action} · 最高 {Report.passApex:F2} m";
                     return Report.action + (Mathf.Abs(p.x) > 4.5f || Mathf.Abs(p.z) > 9 ? " · 界外" :
                         p.z > 0 ? " · 对面落地" : " · 己方落地");
                 }
                 return $"{Report.action} · 触球高 {Report.contactPoint.y:F2} m";
             }
             if (Ball.Landed) return "未碰到球 · R 重试";
+            if (netRole == NetRole.Setter) return SettingHint();
             bool block = netRole == NetRole.Blocker;
-            bool set = netRole == NetRole.Setter;
-            bool jump = block || netRole == NetRole.Hitter || netFeedPoint.y > 2.4f;
-            string route = NetTarget == 7 ? "二次进攻" : NetTarget + "号位";
             if (Drill == Drill.MoveBlock && Player.Feet.x < 1.3f && Remaining > 0.82f)
                 return "先按 D 向右并步约半秒，松开制动";
-            if (jump && Player.Grounded && Report.jumps == 0)
+            if (Player.Grounded && Report.jumps == 0)
             {
                 if (Remaining < 0.08f) return "起跳偏晚 · R 重试";
                 if (IsAttack)
                 {
                     if (Remaining > 1.58f) return "球一抛出，准备按住 Shift + W 助跑";
                     if (Remaining > 0.83f) return "按住 Shift + W · 左、右、左三步上步";
-                    if (Remaining <= 0.53f) return "松空格起跳 · 空中左扣右吊";
-                    return Player.Charging ? "最后一步制动 · 准备松空格" : "按住空格 · 最后一步蓄力";
+                    if (plantTicks > 0) return "最后一步下沉 · 准备挥臂";
+                    if (Remaining <= .54f) return "松空格全力起跳 · 空中左扣右吊";
+                    return waitingForPlant ? "最后一步制动 · 准备松空格" : "最后一步按空格 · 松开后下沉起跳";
                 }
                 if (Remaining <= 0.45f) return "现在松开空格起跳！";
                 if (Player.Charging) return "保持空格 · 准备松开";
                 if (Remaining < 0.97f) return "按住空格蓄力";
-                return block ? "准备起跳封网" : set ? route + " · 准备跳传" : "准备起跳 · 先看球";
+                return block ? "准备起跳封网" : "准备起跳 · 先看球";
             }
-            if (block) return "按住左键伸手 · 松开收手";
-            if (set && !SetterLocked) return route + " · 数字键或滚轮选目标";
-            if (Remaining > 0.32f) return set ? route + " · 等球接近" : "准备挥臂";
-            if (set) return NetTarget == 7 ? "点左键 · 二次进攻" : route + " · 左高右快";
+            if (block) return "按住左键架臂 · 随起跳伸手";
+            if (Remaining > 0.32f) return "准备挥臂";
             if (Drill == Drill.Tip) return "点右键轻吊";
             return "现在出手 · 左扣右吊";
         }
@@ -395,16 +402,17 @@ namespace ProjectVolley
 
         public static void VerifyNet(TrainingTrial t)
         {
+            VerifySetting(t);
             VerifyApproach(t);
+            VerifyAttackAndBlock(t);
             foreach (bool easy in new[] { false, true })
             foreach (var drill in new[] { Drill.Spike, Drill.Tip, Drill.Small, Drill.Cross, Drill.Line,
-                Drill.Forced, Drill.BackAttack, Drill.Block, Drill.MoveBlock, Drill.SetHigh,
-                Drill.SetQuick, Drill.JumpSet, Drill.LowSet, Drill.Dump, Drill.OneSet })
+                Drill.Forced, Drill.BackAttack, Drill.Block, Drill.MoveBlock })
             {
                 t.Begin(drill, easy, 0.2f);
                 bool block = drill == Drill.Block || drill == Drill.MoveBlock;
-                bool jump = block || t.netRole == NetRole.Hitter || drill == Drill.JumpSet || drill == Drill.Dump;
-                bool alternate = drill == Drill.Tip || drill == Drill.SetQuick || drill == Drill.LowSet;
+                bool jump = block || t.netRole == NetRole.Hitter;
+                bool alternate = drill == Drill.Tip;
                 int due = Mathf.RoundToInt((t.Report.predictedTime + 0.2f) / Dt);
                 int lead = easy ? 30 : 20;
                 for (int i = 0; i < 780 && !t.Ball.Landed; i++)
@@ -414,25 +422,93 @@ namespace ProjectVolley
                         Move = drill == Drill.MoveBlock && i < 59 ? Vector2.right : Vector2.zero,
                         JumpDown = jump && n == 84, JumpUp = jump && n == 39,
                         Pass = n == lead && !alternate, RightClick = n == lead && alternate,
-                        Held = block && n <= lead,
-                        SetTarget = drill == Drill.Dump && n == 120 ? 7 : 0
+                        Held = block && n <= lead
                     });
                 }
                 var r = t.Report;
-                bool across = t.netRole != NetRole.Setter || drill == Drill.Dump;
                 if (!r.passed || !r.landed || r.outgoing.sqrMagnitude < 0.1f ||
-                    (across && (r.landingCenter.z <= 0 || r.landingCenter.z > 9 ||
-                     Mathf.Abs(r.landingCenter.x) > 4.5f)) ||
+                    r.landingCenter.z <= 0 || r.landingCenter.z > 9 ||
+                    Mathf.Abs(r.landingCenter.x) > 4.5f ||
                     (drill == Drill.Spike && r.action != "扣球") ||
                     (drill == Drill.Tip && r.action != "吊球") ||
-                    (drill == Drill.SetQuick && r.action != "快球") ||
-                    (drill == Drill.Forced && r.action != "处理球") ||
-                    (drill == Drill.OneSet && r.bodyPart == "双手") ||
-                    (drill == Drill.LowSet && r.action != "下手调整"))
+                    (drill == Drill.BackAttack && (r.takeoffFeet.z >= -3 ||
+                        r.playerAtTouch.z - r.takeoffFeet.z < .05f || r.action != "扣球")) ||
+                    (drill == Drill.Forced && r.action != "处理球"))
                     throw new InvalidOperationException($"Net {drill}/{r.mode}: action={r.action} t={r.contactTime:F3} " +
                         $"feet={r.playerAtTouch} gap={r.closestArmGap:F4} incoming={r.incoming} " +
                         $"outgoing={r.outgoing} point={r.contactPoint} landing={r.landingCenter}");
             }
+        }
+
+        private static void VerifyAttackAndBlock(TrainingTrial t)
+        {
+            t.Begin(Drill.BackAttack,false,0);
+            for (int i=0; i<390 && !t.Ball.Landed; i++) t.Tick(default);
+            float z = t.Ball.FirstLanding.z;
+            if (!t.Ball.Landed || z < -3 || z > -2.5f)
+                throw new InvalidOperationException($"Unplayed back-row set landed at {z:F3}");
+
+            // Even a one-frame tap plants and dips before the full attack jump.
+            t.Begin(Drill.Spike,false,0);
+            float release = 0;
+            var palm = t.Body.Root.Find("Right hand");
+            var forearm = t.Body.Root.Find("Right forearm");
+            for (int n = Mathf.RoundToInt(t.Report.predictedTime/Dt); n >= -65; n--)
+            {
+                var input = AttackExample(n,false,false);
+                input.JumpDown = input.JumpUp;
+                Quaternion hand = palm.localRotation, fore = forearm.localRotation;
+                t.Tick(input);
+                if (n == 48) release = t.Clock;
+                if (n == 43 && (!t.Player.Grounded || t.Player.Crouch < .05f))
+                    throw new InvalidOperationException("Attack left the floor without a plant");
+                float wristTurn = Quaternion.Angle(hand,palm.localRotation);
+                float armTurn = Quaternion.Angle(fore,forearm.localRotation);
+                if (wristTurn > 12.1f || armTurn > 80)
+                    throw new InvalidOperationException($"Attack n={n} turned palm={wristTurn:F1} forearm={armTurn:F1}");
+                if (n == 17)
+                {
+                    var point = palm.position;
+                    t.UpdateView();
+                    if ((point-palm.position).sqrMagnitude > 1e-8f)
+                        throw new InvalidOperationException("View refresh moved the attacking hand");
+                }
+            }
+            var r = t.Report;
+            if (Mathf.Abs(r.jumpTime-release-PlantTicks*Dt) > .001f || r.jumpHeight < .8f || r.action != "扣球")
+                throw new InvalidOperationException($"Tap spike delay={r.jumpTime-release:F3} rise={r.jumpHeight:F2} action={r.action}");
+
+            // ATK-006 #210: a later run, release 433 ms ahead and click
+            // 242 ms ahead. The follow-through must not pull down too soon.
+            t.Begin(Drill.Cross,false,0);
+            for (int n = Mathf.RoundToInt(t.Report.predictedTime/Dt); n >= -20; n--)
+                t.Tick(new MotionInput {
+                    Move = n <= 145 && n >= 56 ? Vector2.up : Vector2.zero,
+                    Sprint = n <= 141 && n >= 57, JumpDown = n == 102,
+                    JumpUp = n == 52, Pass = n == 29
+                });
+            if (t.Report.action != "扣球")
+                throw new InvalidOperationException($"Early swing gap={t.Report.closestArmGap:F3} height={t.Report.jumpHeight:F2}");
+
+            // A short hop should clear the tape with part of the forearm.
+            // Keep both hands up before take-off, after the touch and on return.
+            t.Begin(Drill.Block,false,0);
+            for (int n = Mathf.RoundToInt(t.Report.predictedTime/Dt); n >= -66; n--)
+            {
+                t.Tick(new MotionInput { Held = true, JumpDown = n==41, JumpUp = n==39 });
+                float height = palm.position.y;
+                if (((n == 65 || n == -66) && (height < 1.38f || height > 1.90f)) ||
+                    (n == 0 && height < 2.53f) || (n == -8 && height < 2.43f))
+                    throw new InvalidOperationException($"Short block at n={n} wrist height={height:F3}");
+            }
+            if (!t.Report.passed || t.Report.action != "拦网")
+                throw new InvalidOperationException($"Short block gap={t.Report.closestArmGap:F3}");
+
+            t.Begin(Drill.MoveBlock,false,0);
+            for (int i=0; i<45; i++) t.Tick(new MotionInput { Move = Vector2.right, Held = true });
+            var torso = t.Body.Root.Find("Raglan jersey");
+            if (Vector3.Dot(torso.up,t.Player.Right) < .05f)
+                throw new InvalidOperationException("Lateral block did not lean into travel");
         }
 
         private static void VerifyApproach(TrainingTrial t)
@@ -452,12 +528,12 @@ namespace ProjectVolley
                     float prior = t.ToPlant;
                     t.Tick(input);
                     topSpeed = Mathf.Max(topSpeed, t.Player.Speed);
-                    if (running && prior > ClosingStep && t.Player.Charging)
+                    if (running && n > 48 && prior > ClosingStep && t.Player.Charging)
                         throw new InvalidOperationException($"Early crouch at {prior:F2} m before plant");
                 }
                 var r = t.Report;
                 if (r.contacted != running || r.jumps != 1 ||
-                    (running && (r.approachSpeed >= topSpeed || r.contactPoint.x > -3.6f ||
+                    (running && (r.approachSpeed >= topSpeed || Mathf.Abs(r.contactPoint.x+2.85f)>.17f ||
                      r.jumpHeight < .80f || r.trialStart.z > -3 || r.trialStart.z < -4)))
                     throw new InvalidOperationException($"Approach run={running} peak={topSpeed:F2} " +
                         $"release={r.approachSpeed:F2} rise={r.jumpHeight:F2} contact={r.contactPoint}");
@@ -519,28 +595,117 @@ namespace ProjectVolley
             }
         }
 
-        internal void PrepareHit(float phase, float lift, float load, bool left, float swingAge)
+        internal void BlockPose(float weight, float extend, float lean, float lateral)
         {
-            float coil = lift * load * Mathf.SmoothStep(1, 0, swingAge / .125f);
-            float support = lift * Mathf.SmoothStep(1, 0, swingAge / .18f);
-            float recover = Mathf.SmoothStep(1, 0, (swingAge - .12f) / .16f);
-            float carry = Mathf.Max(lift, Mathf.SmoothStep(0, 1, phase - 2));
-            int hittingSide = left ? -1 : 1;
-            // Open the hitting shoulder, then unwind before palm contact.
-            trunk.localRotation *= Quaternion.Euler(-10 * coil, hittingSide * 23 * coil, 0);
-            head.localPosition = trunk.localPosition + trunk.localRotation * new Vector3(0, .533f, 0)
-                + new Vector3(0, .185f, .058f);
+            // Follow lateral momentum rather than a target coordinate. This also
+            // moves both physical hand centres during a running block.
+            trunk.localRotation *= Quaternion.Euler(0,0,-lean*12f);
+            SetCollar();
+            if (weight <= 0) return;
+            for (int i=0; i<2; ++i)
+            {
+                int side = i*2-1;
+                float x = side*Mathf.Lerp(.043f,-.09f,extend) + lateral;
+                RaiseArms(i == 0 ? weight : 0, i == 1 ? weight : 0,
+                    Mathf.Lerp(.33f,.215f,extend), x, Mathf.Lerp(.234f,.75f,extend), HandShape.Block,extend*.36f);
+            }
+        }
+
+        private void SetCollar()
+        {
+            head.localPosition = trunk.localPosition + trunk.localRotation * new Vector3(0,.533f,0)
+                + new Vector3(0,.185f,.058f);
+        }
+
+        internal void PrepareHit(float release, float air, float load, bool left, float swingAge)
+        {
+            // Swing on a shoulder-centred arc through the bottom, rather than
+            // passing straight from behind the hip to behind the head.
+            float rising = Mathf.SmoothStep(0,1,(release*.083f+air)/.227f);
+            float carry = Mathf.Lerp(-54,154,rising)*Mathf.Deg2Rad;
+            float cock = Mathf.SmoothStep(0,1,(air-.095f)/.113f);
+            float coil = cock*load*Mathf.SmoothStep(1,0,(swingAge-.022f)/.12f);
+            float point = Mathf.SmoothStep(1,0,(swingAge-.045f)/.186f);
+            float recover = Mathf.SmoothStep(1,0,(swingAge-.157f)/.125f);
+            trunk.localRotation *= Quaternion.Euler(-12*coil, (left ? -1 : 1)*24*coil, 0);
+            SetCollar();
             for (int i = 0; i < 2; i++)
             {
-                int side = i * 2 - 1;
-                bool hitting = side == hittingSide;
-                float up = hitting ? coil : support;
-                float f = Mathf.Lerp(Mathf.Lerp(-.54f, .45f, carry), hitting ? -.35f : .34f, up);
-                float y = Mathf.Lerp(Mathf.Lerp(-.36f, -.21f, carry), hitting ? .46f : .65f, up);
-                float w = load * recover;
-                RaiseArms(i == 0 ? w : 0, i == 1 ? w : 0, f, side * .10f, y,
-                    hitting ? HandShape.Windup : HandShape.Reach, up);
+                int side = 2*i-1;
+                bool hitting = left == (i == 0);
+                float w = load * (hitting ? recover : point);
+                if (w <= 0) continue;
+                var limb = limbs[i];
+                var shoulder = MoveShoulder(limb,side,.04f*rising*w,
+                    (hitting ? -.035f*coil : .036f*rising)*w,0);
+                var reach = new Vector3(side*.095f,-.574f*Mathf.Cos(carry),.574f*Mathf.Sin(carry));
+                if (hitting)
+                {
+                    // Draw the hand past the ear while the elbow remains high.
+                    // The active strike starts by leading with that elbow.
+                    float drive = Mathf.SmoothStep(0,1,(swingAge-.015f)/.102f);
+                    var behindEar = new Vector3(-side*.035f,.337f+.16f*drive,-.233f+.076f*drive);
+                    reach = Vector3.Lerp(reach,behindEar,cock);
+                }
+                var wrist = Vector3.Lerp(limb.hand.localPosition,shoulder+reach,w);
+                var pole = new Vector3(side*.77f,-.5f,-.49f);
+                if (hitting) pole = Vector3.Lerp(pole,new Vector3(side,.48f,-.75f),cock);
+                var elbow = BendArm(shoulder,wrist,limb.fore.localPosition,pole,w);
+                PlaceArm(limb,shoulder,elbow,wrist);
+                limb.hand.localPosition = wrist;
+                float pitch = Mathf.Lerp(130,-64,rising);
+                if (hitting) pitch = Mathf.Lerp(pitch,-102,cock);
+                var rotation = Quaternion.Euler(pitch,side*10,-side*Mathf.Lerp(57,21,rising));
+                limb.hand.localRotation = Quaternion.Slerp(limb.hand.localRotation,rotation,w);
+                limb.grip.Pose(hitting ? HandShape.Windup : HandShape.Reach,w);
             }
+        }
+
+        // Two admissible elbow planes become nearly indistinguishable as
+        // the arm straightens. Transport the last pole into the new plane
+        // before steering it. A camera refresh at the same clock consumes
+        // no angular budget, even if the display renders faster than 120 Hz.
+        private readonly Vector3[] netPoles = new Vector3[2];
+        private readonly Quaternion[] netPalms = new Quaternion[2];
+        private float lastNetPoseTime;
+
+        internal void ResetNetArms() => lastNetPoseTime = float.NaN;
+
+        internal void StabiliseNetArms(float clock)
+        {
+            bool reset = float.IsNaN(lastNetPoseTime);
+            float elapsed = reset ? 0 : Mathf.Max(0,clock-lastNetPoseTime);
+            for (int i = 0; i < 2; ++i)
+            {
+                var arm = limbs[i];
+                var hand = arm.hand;
+                Vector3 shoulder = arm.upper.localPosition;
+                Vector3 pole = arm.fore.localPosition - shoulder;
+                Vector3 wrist = hand.localPosition;
+                if (!reset)
+                {
+                    hand.localRotation = Quaternion.RotateTowards(netPalms[i],hand.localRotation,1440*elapsed);
+                    // Keep the physical contact centre exactly where the
+                    // solver put it while the fingers rotate around it.
+                    Vector3 offset = hand.localRotation * Vector3.forward * palmOffset[i].magnitude;
+                    wrist += root.InverseTransformDirection(palmOffset[i]) - offset;
+                    palmOffset[i] = root.TransformDirection(offset);
+                    hand.localPosition = wrist;
+                }
+                Vector3 axis = wrist - shoulder;
+                pole = Vector3.ProjectOnPlane(pole,axis).normalized;
+                if (!reset)
+                {
+                    Vector3 prior = Vector3.ProjectOnPlane(netPoles[i],axis).normalized;
+                    if (prior.sqrMagnitude > .5f)
+                        pole = Vector3.RotateTowards(prior,pole,1320*Mathf.Deg2Rad*elapsed,0);
+                    var elbow = BendArm(shoulder,wrist,arm.fore.localPosition,pole,1);
+                    PlaceArm(arm,shoulder,elbow,wrist);
+                }
+                netPalms[i] = hand.localRotation;
+                netPoles[i] = pole;
+            }
+            lastNetPoseTime = clock;
         }
     }
 }

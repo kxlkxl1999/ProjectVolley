@@ -37,7 +37,8 @@ namespace ProjectVolley
             float flex = Mathf.Sqrt(Mathf.Max(.0002f,.315f*.315f-.25f*axis.sqrMagnitude));
             var bend = Vector3.Slerp(rest,target,w)*flex;
             if (lockedBend.HasValue)
-                bend = Vector3.Lerp(bend,pole*lockedBend.Value,Mathf.SmoothStep(0,1,(w-.84f)/.16f));
+                bend = Vector3.Lerp(bend,pole*lockedBend.Value,Mathf.SmoothStep(0,1,(w-.84f)/.16f)
+                    * Mathf.InverseLerp(.56f,.63f,axis.magnitude));
             return pivot + bend;
         }
 
@@ -152,7 +153,10 @@ namespace ProjectVolley
             {
                 case HandShape.Platform: return GripRotation(side,lateral,pulse);
                 case HandShape.Block: return Quaternion.Euler(-77+9*pulse,lateral*80+side*5,-side*7);
-                case HandShape.Set: return Quaternion.Euler(-106-15*pulse,lateral*40+side*19,-side*34);
+                case HandShape.Set: return Quaternion.Euler(-106-21*pulse,lateral*40+side*19,-side*34);
+                case HandShape.Dig:
+                    // Turn the radial edge up. Do not present an open palm to a hard serve.
+                    return Quaternion.LookRotation(aim,Vector3.up)*Quaternion.Euler(0,0,-side*89);
                 case HandShape.Spike: return Quaternion.Euler(-100+66*pulse,lateral*39,-side*7);
                 case HandShape.Tip: return Quaternion.Euler(-66+20*pulse,lateral*45,-side*15);
                 case HandShape.Toss: return Quaternion.Euler(-16,0,-side*175);

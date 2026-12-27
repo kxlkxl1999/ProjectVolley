@@ -1,6 +1,6 @@
 # 给刚才这一球留反馈
 
-**0.6.0 · 按发行包隔离，按球记录，按轮复查**
+**0.7.0 · 按发行包隔离，按球记录，按轮复查**
 
 启动游戏会显示「技术清单」，训练中也能按 **M** 打开。左栏选技术分组，中栏选项目，右栏显示来球、操作和观察重点。左右键换组，上下键或滚轮选项目，PgUp / PgDn 翻页。按 Enter 或点「开始试打」「继续试打」进入已开放的项目。只想浏览时，按 M 或 Esc 返回训练。
 
@@ -44,7 +44,7 @@ python .\Tools\trajectory.py $record.JsonPath
 
 - `state.input` 是本步交给训练系统的键鼠指令，包含方向、加速、跳跃按下与松开、左键按下或保持、右键、滚轮、目标和鼠标增量。`state.motor` 是动作系统处理后的移动指令。自动制动等内部效果也反映在运动状态中。
 - `state.clock` 相对出球计时。`ball / velocity / spin / rotation` 是球心、速度、角速度和姿态。`feet / movement / yaw / pitch / hold / crouch` 等记录身体运动，`leftHand / rightHand / leftElbow / rightElbow` 为击球和观察参考点。
-- `local` 是角色所有层级的局部位置、四元数和缩放，按首行的 `nodes` 顺序排列。0.6.0 记录 49 个节点，包含颈部、双肩、双手和 30 个手指关节。`parents[i]` 表示第 i 个节点的父节点序号，根节点对应 −1。长度以米计，时间以秒计。回放直接应用记录的姿态，重试使用当前运动模型。
+- `local` 是角色所有层级的局部位置、四元数和缩放，按首行的 `nodes` 顺序排列。自 0.6.0 起记录 49 个节点，包含颈部、双肩、双手和 30 个手指关节。`parents[i]` 表示第 i 个节点的父节点序号，根节点对应 −1。长度以米计，时间以秒计。回放直接应用记录的姿态，重试使用当前运动模型。
 - 分析脚本对带有层级信息的触球帧输出 `contactJoints` 和 `thumbJointGapMetres`。例如 `joint_point(h, rows[h["contact"]], "Right middle 3", (0, 0, 0.013))` 可取得救球时右手中指末节向前 13 毫米的指腹参考点。先确认 `h["contact"] >= 0`。两拇指间距按末节关节中心计算，包含手指本身的厚度。
 
 ## 什么时候换轮
@@ -66,7 +66,7 @@ python .\Tools\trajectory.py $record.JsonPath
 在反馈面板点「查看本地目录」，或将下方路径粘贴到 Windows 文件资源管理器地址栏。
 
 ```text
-%USERPROFILE%\AppData\LocalLow\ProjectVolley\ProjectVolley\Releases\v0.6.0\<构建编号>\Feedback
+%USERPROFILE%\AppData\LocalLow\ProjectVolley\ProjectVolley\Releases\v0.7.0\<构建编号>\Feedback
 ```
 
 每次保存都会新建一个 UTF-8 JSON 文件和同名 .jsonl.gz 轨迹文件，有语音时会多一份同名的 WAV 文件。旧版记录留在原目录。缺少轮次的记录归入历史，按轮筛选时不会混入第 1 轮。
@@ -82,6 +82,8 @@ python .\Tools\trajectory.py $record.JsonPath
 | `telemetry.action`、`telemetry.bodyPart`、`telemetry.result` | 实际动作、触球部位和当前结果。未完成时部分字段可能为空 |
 | `telemetry.mode`、`telemetry.number`、`telemetry.view`、`telemetry.feedbackPhase` | 模式、球次、视角和记录时所处的阶段 |
 | `telemetry.predictedTime`、`clickTime`、`contactTime`、`landingTime` | 同一快照中的预计时刻、按键时刻、触球时刻和球落地时刻 |
+
+复查 0.7.0 的二传时，先看 `telemetry.setTarget`、`action` 和 `bodyPart`。4 号位传球要看球下降至约 2.95 米时的位置，攻手未扣时的最终落点可能越过边线。后排 1、6 号位则用 `landingCenter.z` 的绝对值评估落地距网距离。
 
 快照中的距离用米、时间用秒。判断一传到位时，先看 `measuredAtSetter` 是否为真，再看 `setterCrossing`。它记录球下降到 2.20 米高度时的位置。还没到这个高度时，不能拿默认坐标判断球路。
 

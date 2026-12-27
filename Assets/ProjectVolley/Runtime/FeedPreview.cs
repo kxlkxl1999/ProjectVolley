@@ -30,6 +30,9 @@ namespace ProjectVolley
         private float pendingTime, kick, previousStep, autoPause;
         private MotionInput pending;
         private Quaternion look;
+        private TrialReport viewTrial;
+        private bool wasTracking;
+        private Vector2 releaseBias;
         private static readonly string[] Cameras = { "第一人称", "背后跟随", "侧面观察" };
         private readonly string session = DateTime.UtcNow.ToString("yyyyMMdd-HHmmss");
         internal float Speed => slow ? 0.25f : 1;
@@ -225,6 +228,13 @@ namespace ProjectVolley
             Capture(false);
         }
 
+        internal void PollJump(Keyboard keys, ref MotionInput target)
+        {
+            target.JumpDown |= keys.spaceKey.wasPressedThisFrame;
+            target.JumpUp |= keys.spaceKey.wasReleasedThisFrame;
+            if (!keys.spaceKey.isPressed && !target.JumpUp) Trial.ClearLostPress();
+        }
+
         private void Update()
         {
             if (Testing) return;
@@ -265,8 +275,7 @@ namespace ProjectVolley
             {
                 resumeFromModal = false;
                 Capture(true);
-                if (Trial.Player.Charging && (k == null || !k.spaceKey.isPressed))
-                    Trial.Player.CancelCharge();
+                if (k == null || !k.spaceKey.isPressed) Trial.ClearLostPress();
                 autoPause = Time.unscaledTime + 2f;
                 return;
             }
@@ -300,10 +309,7 @@ namespace ProjectVolley
                 pending.Move = new Vector2((k.dKey.isPressed ? 1 : 0) - (k.aKey.isPressed ? 1 : 0),
                                           (k.wKey.isPressed ? 1 : 0) - (k.sKey.isPressed ? 1 : 0));
                 pending.Sprint = k.leftShiftKey.isPressed || k.rightShiftKey.isPressed;
-                pending.JumpDown |= k.spaceKey.wasPressedThisFrame;
-                pending.JumpUp |= k.spaceKey.wasReleasedThisFrame;
-                if (Trial.Player.Charging && !k.spaceKey.isPressed && !pending.JumpUp)
-                    Trial.Player.CancelCharge();
+                PollJump(k,ref pending);
             }
             if (m != null && !suppressMouse)
             {
@@ -389,27 +395,34 @@ namespace ProjectVolley
                 pos += p.Forward * (0.13f + p.Crouch * 0.04f - kick) +
                     Vector3.up * (athlete.height - 0.21f - p.Crouch * 0.32f + bob);
                 pos = Trial.Eye(pos);
-                var target = Quaternion.Euler(p.Pitch, p.Yaw, 0);
+                if (viewTrial != Trial.Report)
+                {
+                    viewTrial = Trial.Report;
+                    wasTracking = false;
+                    releaseBias = Vector2.zero;
+                }
                 // Face the ball during the approach. Never force a turn behind the player.
                 Vector3 toBall = b.Position - pos;
                 bool inFront = Vector3.Dot(p.Forward, toBall) > 0.08f;
-                if (Trial.LockView && (inFront || Trial.IsSet || Trial.IsServe || Trial.IsNet))
+                bool tracking = Trial.LockView && (inFront || Trial.IsNet || Trial.IsServe);
+                if (wasTracking && !tracking)
+                {
+                    // Keep the rendered direction at unlock without rotating the
+                    // motor or changing the next contact at different frame rates.
+                    var angles = look.eulerAngles;
+                    releaseBias = new Vector2(Mathf.DeltaAngle(p.Pitch,angles.x),Mathf.DeltaAngle(p.Yaw,angles.y));
+                }
+                wasTracking = tracking;
+                var target = Quaternion.Euler(Mathf.Clamp(p.Pitch+releaseBias.x,-82,79),p.Yaw+releaseBias.y,0);
+                if (tracking)
                 {
                     float horizontal = new Vector2(toBall.x, toBall.z).magnitude;
                     float angle = -Mathf.Atan2(toBall.y, horizontal) * Mathf.Rad2Deg;
                     float x = Mathf.Clamp(angle * .90f + p.Receive * 11f, -78, 61);
                     float y = Mathf.Clamp(Vector3.SignedAngle(p.Forward,
                         new Vector3(toBall.x, 0, toBall.z), Vector3.up), -65f, 65f);
-                    target = Quaternion.Euler(x, p.Yaw + y, 0);
-                }
-                // A small lift leaves the pass visible above the tape. Free look is
-                // restored on contact, so the player can still turn immediately.
-                else if (!Trial.IsNet && !Trial.IsServe && Trial.Report.passed && !Trial.Report.landed)
-                {
-                    float age = Mathf.Max(0, Trial.Clock - Trial.Report.contactTime);
-                    float lift = Mathf.SmoothStep(0, 1, age / .22f) *
-                                 Mathf.SmoothStep(1, 0, (age - .68f) / .65f);
-                    target = Quaternion.Euler(p.Pitch - 19 * lift, p.Yaw, 0);
+                    var tracked = Quaternion.Euler(x, p.Yaw + y, 0);
+                    target = Trial.IsSet ? Quaternion.Slerp(target,tracked,Trial.SetViewBlend) : tracked;
                 }
                 float weight = 1 - Mathf.Exp(-dt * (Trial.LockView ? 24 : 13));
                 look = snap ? target : Quaternion.Slerp(look, target, weight);

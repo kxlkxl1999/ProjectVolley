@@ -26,16 +26,16 @@ internal static class Program
     private static void CheckJump()
     {
         static float Rise(float held, float approach) =>
-            CalibrationMath.JumpHeight(held, approach, 0.07f, 0.22f, 0.29f, 0.58f, 0.84f);
+            CalibrationMath.JumpHeight(held, approach, 0.07f, 0.147f, 0.29f, 0.58f, 0.84f);
 
         Near("quick tap", Rise(0f, 0f), 0.29);
         Near("tap while sprinting", Rise(0.07f, 1f), 0.42);
-        Near("quarter charge smoothstep", Rise(0.1075f, 0f), 0.3353125);
-        Near("half charge standing", Rise(0.145f, 0f), 0.435);
-        Near("half charge running", Rise(0.145f, 1f), 0.63);
-        Near("partial approach", Rise(0.22f, 0.5f), 0.71);
-        Near("standing", Rise(0.22f, 0f), 0.58);
-        Near("running", Rise(0.22f, 1f), 0.84);
+        Near("quarter charge smoothstep", Rise(0.08925f, 0f), 0.3353125);
+        Near("half charge standing", Rise(0.1085f, 0f), 0.435);
+        Near("half charge running", Rise(0.1085f, 1f), 0.63);
+        Near("partial approach", Rise(0.147f, 0.5f), 0.71);
+        Near("standing", Rise(0.147f, 0f), 0.58);
+        Near("running", Rise(0.147f, 1f), 0.84);
         Near("hold cap", Rise(2f, 1f), 0.84);
         Near("negative approach", Rise(1f, -1f), 0.58);
         Near("approach cap", Rise(1f, 2f), 0.84);

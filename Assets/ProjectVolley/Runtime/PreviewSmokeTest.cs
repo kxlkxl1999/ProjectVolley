@@ -90,6 +90,21 @@ namespace ProjectVolley
             Debug.Log("Smoke text feedback saved: " + saved);
             lab.Dialog.Dispose();
             yield return ReplayCheck(lab, keys);
+            // Real keyboard polling runs between fixed steps. After key-up it
+            // must not clear the remaining crouch before an attack takes off.
+            lab.Trial.Begin(Drill.Spike,false,0);
+            for (int i=0; i<9; i++)
+            {
+                InputSystem.QueueStateEvent(keys,i<2 ? new KeyboardState(Key.Space) : new KeyboardState());
+                yield return null;
+                MotionInput keyState = default;
+                lab.PollJump(keys,ref keyState);
+                lab.Step(keyState);
+                lab.Step(default);
+            }
+            bool planted = !lab.Trial.Player.Grounded && lab.Trial.Report.jumps==1;
+            Debug.Log("Keyboard attack takeoff: "+planted);
+            replayVerified &= planted;
             InputSystem.RemoveDevice(keys);
             lab.Trial.Begin(Drill.Front, true, 4);
             for (int i = 0; i < 130; i++)
@@ -116,7 +131,7 @@ namespace ProjectVolley
                     lab.Step(drill == Drill.Spike ? TrainingTrial.AttackExample(n,false,true) : new MotionInput {
                         Move = dive && i==66 ? (drill == Drill.Dive ? Vector2.up : Vector2.right) : Vector2.zero,
                         Sprint = dive && i==66,
-                        JumpDown = !dive && !lab.Trial.IsSet && n==84,
+                        JumpDown = drill == Drill.Dive && i==66 || !dive && !lab.Trial.IsSet && n==84,
                         JumpUp = !dive && !lab.Trial.IsSet && n==39,
                         Pass = dive ? i==66 : n==20,
                         Held = block && n<=20

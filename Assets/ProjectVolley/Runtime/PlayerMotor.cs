@@ -57,7 +57,7 @@ namespace ProjectVolley
         }
 
         public void Tick(float dt, MotionInput input, float time, bool easy, bool tracking,
-            Vector3 desiredFeet, float remaining)
+            Vector3 desiredFeet, float remaining, bool fullJump = false, bool blocking = false)
         {
             LandedSpeed = 0;
             if (!tracking)
@@ -98,9 +98,17 @@ namespace ProjectVolley
                     if (Active || axis.sqrMagnitude < 0.01f)
                         goal = Vector3.ClampMagnitude(offset / Mathf.Max(remaining, 0.08f), 2.4f);
                 }
+                // Brake only the approach to the net. Shuffle along the net
+                // and retreat at normal speed, even when very close to it.
+                float room = Mathf.Max(0,-.40f-Feet.z);
+                float braking = Mathf.Max(.1f,profile.braking);
+                float safe = Mathf.Max(0, Mathf.Sqrt(2*braking*room)-braking*dt);
+                goal.z = Mathf.Min(safe,goal.z);
                 float rate = Vector3.Dot(Velocity, goal - Velocity) < 0
                     ? profile.braking : profile.acceleration;
+                float maxForward = Mathf.Max(safe,Velocity.z-braking*dt);
                 Velocity = Vector3.MoveTowards(Velocity, goal, rate * dt);
+                Velocity.z = Mathf.Min(Velocity.z,maxForward);
                 peakRun = Mathf.Max(Vector3.Dot(Velocity, Forward), peakRun - dt * 6);
                 Stride = Mathf.Repeat(Stride + Speed * dt * 3.7f, Mathf.PI * 2);
 
@@ -108,9 +116,17 @@ namespace ProjectVolley
                 {
                     float approach = Mathf.InverseLerp(1.5f, Mathf.Min(profile.sprintSpeed, 4.6f), peakRun);
                     LastCharge = Hold;
-                    LastRise = profile.JumpRise(Hold, approach);
-                    Velocity *= Mathf.Lerp(0.9f, 0.48f, Charge);
+                    LastRise = profile.JumpRise(fullJump ? profile.fullSeconds : Hold, approach);
+                    if (blocking) LastRise = Mathf.Max(LastRise,Mathf.Min(.50f,profile.standingRise));
+                    // A moving block carries the lateral step even on a full
+                    // jump. Releasing the direction still lets the player plant.
+                    float carry = fullJump ? .48f : Mathf.Lerp(.9f,.48f,Charge);
+                    bool pursuing = blocking && Velocity.x * (Right.x*axis.x) > 0;
+                    Velocity.x *= pursuing ? Mathf.Max(.68f,carry) : carry;
+                    Velocity.z *= carry;
                     Velocity.y = Mathf.Sqrt(19.62f * LastRise);
+                    // Limit forward carry at takeoff, not by steering in midair.
+                    Velocity.z = Mathf.Min(Velocity.z,room*9.81f/(2*Velocity.y));
                     peakRun = 0;
                     Jumps++;
                     CancelCharge();

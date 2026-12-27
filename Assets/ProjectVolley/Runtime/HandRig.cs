@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace ProjectVolley
 {
-    internal enum HandShape { Ready, Platform, Set, Block, Spike, Tip, Reach, Floor, Toss, Windup }
+    internal enum HandShape { Ready, Platform, Set, Block, Spike, Tip, Reach, Floor, Toss, Windup, Dig, Float }
 
     public sealed partial class AthleteView
     {
@@ -57,6 +57,14 @@ namespace ProjectVolley
                 float open = 37, opposition = 51, press = 17, thumbTip = 12;
                 switch (shape)
                 {
+                    case HandShape.Dig:
+                        bend = 60; curl = 89; tip = 58; bias = 1;
+                        spread = .02f; open = 12; opposition = 73; press = 24; thumbTip = 29;
+                        break;
+                    case HandShape.Float:
+                        bend = -2; curl = 3; tip = 2; bias = 0;
+                        spread = .35f; open = 31; opposition = 40; press = 3; thumbTip = 2;
+                        break;
                     case HandShape.Platform:
                         bool inside = side < 0;
                         bend = (inside ? 28 : 24) + 2*pulse;

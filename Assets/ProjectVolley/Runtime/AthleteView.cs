@@ -57,7 +57,7 @@ namespace ProjectVolley
         public void Pose(Vector3 feet, float yawDegrees, Vector3 velocity, bool grounded,
             float crouch, float receive, float stridePhase, bool firstPerson,
             float lateralPlant = 0, float platformHeight = -1, float platformSide = 0, float extendedKnee = 0,
-            float impact = 0)
+            float impact = 0, float cushion = 0)
         {
             root.SetPositionAndRotation(feet, Quaternion.Euler(0, yawDegrees, 0));
             palmOffset[0] = palmOffset[1] = Vector3.zero;
@@ -71,12 +71,31 @@ namespace ProjectVolley
             float drop = .32f*c;
             Vector3 centre = new Vector3(.024f*sway, .896f-drop-.035f*Mathf.Abs(sway), -.036f-.166f*c);
             hips.localPosition = trunk.localPosition = centre;
+            trunk.localPosition += Vector3.back * (.034f*cushion);
             hips.localRotation = Quaternion.Euler(0, -sway*10,0);
             trunk.localRotation = Quaternion.Euler(11+17*c+run*7+r*6, sway*11*(1-r), -sway*3);
             Vector3 neck = centre + trunk.localRotation * new Vector3(0,.533f,0);
             head.localPosition = neck + new Vector3(0,.185f,.058f);
             head.localRotation = Quaternion.Euler(-9*fall+6*r,0,-sway*3);
             PlaceNeck();
+            float reach = Mathf.SmoothStep(0,1,r);
+            float shrug = .061f*reach - .013f*impact - .018f*cushion;
+            float protract = .065f*reach - .04f*cushion;
+            var target = new Vector3(platformSide, (platformHeight > 0 ? platformHeight : .93f-drop)-.082f*cushion,
+                .74f-.145f*cushion);
+            // Project the common grip into the intersection of both arms' reach.
+            // In particular an early call while running must not grow longer arms.
+            if (r > 0)
+            {
+                for (int n=0; n<4; n++)
+                {
+                    int side = n%2*2-1;
+                    var origin = trunk.localPosition + trunk.localRotation *
+                        new Vector3(side*(.201f-.032f*reach),.483f+shrug-.009f*side*sway,protract-.018f*side*sway);
+                    var pivot = origin-GripOffset(side,platformSide);
+                    target = pivot+Vector3.ClampMagnitude(target-pivot,.661f);
+                }
+            }
             for (int i=0;i<2;i++)
             {
                 int side = i*2-1;
@@ -119,9 +138,7 @@ namespace ProjectVolley
                 limb.shoe.localPosition = foot;
                 limb.shoe.localRotation = Quaternion.Euler(lift*58,side*9,0);
 
-                float reach = Mathf.SmoothStep(0,1,r);
-                Vector3 shoulder = MoveShoulder(limb, side, .061f*reach - .013f*impact - .009f*stride,
-                    .065f*reach - .018f*stride, .032f*reach);
+                Vector3 shoulder = MoveShoulder(limb,side,shrug-.009f*stride,protract-.018f*stride,.032f*reach);
                 float swing = -stride*.22f;
                 Vector3 elbow = shoulder+new Vector3(side*.068f,-.317f,.025f+swing);
                 Vector3 wrist = elbow+new Vector3(-side*.078f,-.082f+swing*.59f,.282f+.037f*run);
@@ -133,7 +150,6 @@ namespace ProjectVolley
                 // Join the palms before the elbows finish extending. The grip stays
                 // together through contact, including with an off-centre pass.
                 float join = Mathf.SmoothStep(0, 1, r * 1.34f);
-                var target = new Vector3(platformSide, platformHeight > 0 ? platformHeight : .93f-drop, .74f);
                 Vector3 joint = target + GripOffset(side, platformSide);
                 if (r > 0)
                 {
@@ -142,8 +158,12 @@ namespace ProjectVolley
                     float depth = Mathf.Lerp(wrist.z,joint.z,reach);
                     wrist = Vector3.Lerp(wrist,joint,join);
                     wrist.z = depth;
-                    elbow = BendArm(shoulder,wrist,elbow,Vector3.down,reach,.012f+.008f*impact);
                 }
+                // Limit the swing on a sprint and in the jump transition too.
+                // Use the same shoulder and elbow constraint on both sides of
+                // the first/last tick of a platform to avoid a length pop.
+                wrist = shoulder+Vector3.ClampMagnitude(wrist-shoulder,.664f);
+                elbow = BendArm(shoulder,wrist,elbow,Vector3.down,reach,.012f+.008f*impact);
                 PlaceArm(limb, shoulder, elbow, wrist);
                 limb.hand.localPosition = wrist;
                 var ready = Quaternion.LookRotation(wrist-elbow) * Quaternion.Euler(7+3*stride,0,-side*49);

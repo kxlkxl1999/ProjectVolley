@@ -13,6 +13,10 @@ namespace ProjectVolley
         private static readonly Vector3 Gravity = new Vector3(0, -9.81f, 0);
         private bool air, rolling, touchingNet;
         private double elapsed;
+        private bool floating;
+        private double releaseTime;
+        private Vector3 driftAxis;
+        private float phaseX, phaseY;
         public Vector3 Position { get; private set; }
         public Vector3 Velocity { get; private set; }
         public Vector3 Spin { get; private set; }
@@ -36,11 +40,34 @@ namespace ProjectVolley
 
         public void Strike(Vector3 position, Vector3 velocity, Vector3 spin)
         {
+            floating = false;
             Position = position;
             Velocity = velocity;
             Spin = spin;
             rolling = false;
             touchingNet = false;
+        }
+
+        // Low-spin wake movement is a smooth force, never a displacement
+        // applied to a rendered ball. Same seed and inputs give the same flight.
+        internal void FloatServe(Vector3 point, Vector3 velocity, int seed)
+        {
+            driftAxis = Vector3.Cross(Vector3.up,velocity).normalized;
+            Strike(point,velocity,driftAxis*.35f);
+            var rng = new System.Random(seed);
+            phaseX = (float)rng.NextDouble()*2*Mathf.PI;
+            phaseY = (float)rng.NextDouble()*2*Mathf.PI;
+            releaseTime = elapsed;
+            floating = true;
+        }
+
+        private Vector3 Wake()
+        {
+            float t = (float)(elapsed-releaseTime);
+            float strength = Mathf.SmoothStep(0,1,t/.12f)*Mathf.InverseLerp(4,12,Velocity.magnitude);
+            float lateral = 1.85f*Mathf.Sin(10*t+phaseX) + 1.05f*Mathf.Sin(17*t+phaseY);
+            float vertical = .72f*Mathf.Sin(11.5f*t+phaseY)+.37f*Mathf.Sin(19*t+phaseX);
+            return (driftAxis*lateral + Vector3.up*vertical)*strength;
         }
 
         // For v' = acceleration - drag * v, displacement is b * v0 + c * acceleration.
@@ -88,6 +115,7 @@ namespace ProjectVolley
                 bool aero = air && !rolling;
                 Vector3 a = rolling ? Vector3.zero : Gravity;
                 if (aero) a += 0.004f * Vector3.Cross(Spin, Velocity);
+                if (aero && floating) a += Wake();
                 Weights(remaining, aero, out float b, out float c);
                 Vector3 delta = Velocity * b + a * c;
                 Hit hit = Sweep(Position, delta);
@@ -98,6 +126,7 @@ namespace ProjectVolley
                 if (aero) Spin *= (float)Math.Exp(-0.13 * used);
                 remaining -= used;
                 if (hit.Kind == Surface.None) break;
+                floating = false;
                 Resolve(hit, (float)(elapsed + h - remaining));
             }
 
@@ -237,6 +266,19 @@ namespace ProjectVolley
             }
 
             Vector3 from = new Vector3(0, 3, 1);
+            Vector3 serve = new Vector3(0,3,-9), fast = new Vector3(0,4,18);
+            Vector3 Fly(float spin, int? seed = null)
+            {
+                ball.Launch(serve,fast,Vector3.right*spin,true);
+                if (seed.HasValue) ball.FloatServe(serve,fast,seed.Value);
+                for (int i=0; i<54; i++) ball.Step(Tick);
+                return ball.Position;
+            }
+            var flat = Fly(0);
+            Check(Fly(69).y < flat.y-.35f && Fly(40).y > Fly(69).y, "topspin drop");
+            var floater = Fly(0,24);
+            Check(floater == Fly(0,24) && Mathf.Abs(floater.x) < .25f &&
+                Vector3.Distance(floater,Fly(0,938))>.01f, "repeatable low spin wake");
             Vector3 target = new Vector3(0, Radius, -2.5f);
             foreach (bool drag in new[] { false, true })
             {

@@ -17,7 +17,7 @@ namespace ProjectVolley
         [Min(0)] public float runningRise = 0.84f;
         [Header("空格按住时长（秒）")]
         [Min(0)] public float tapSeconds = 0.07f;
-        [Min(0.01f)] public float fullSeconds = 0.22f;
+        [Min(0.01f)] public float fullSeconds = 0.147f;
 
         [Header("移动上限（米每秒）")]
         [Min(0)] public float forwardSpeed = 3.2f;

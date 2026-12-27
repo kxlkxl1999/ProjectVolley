@@ -83,6 +83,67 @@ namespace ProjectVolley
             }
         }
 
+        private static bool CheckLookRelease(FeedPreview lab)
+        {
+            var trial = lab.Trial;
+            int camera = trial.CameraIndex;
+            trial.CameraIndex = 0;
+            trial.Begin(Drill.Push,true,0);
+            lab.Present(0,true);
+            bool released = false;
+            Quaternion last = Quaternion.identity;
+            for (int i=0; i<500; i++)
+            {
+                bool locked = trial.LockView;
+                lab.Step(new MotionInput { Pass = trial.Report.presses==0 && trial.Remaining<.22f });
+                lab.Present(TrainingTrial.Dt);
+                if (!locked || trial.LockView || !trial.Report.passed) continue;
+                last = lab.view.transform.rotation;
+                for (int n=0; n<48; n++)
+                {
+                    lab.Step(default);
+                    lab.Present(TrainingTrial.Dt);
+                }
+                float drift = Quaternion.Angle(last,lab.view.transform.rotation);
+                lab.Step(new MotionInput { Mouse = new Vector2(110,0) });
+                lab.Present(.2f);
+                float turn = Quaternion.Angle(last,lab.view.transform.rotation);
+                Debug.Log($"Camera unlock: drift={drift:F3}, turn={turn:F2}");
+                released = drift<.1f && turn>8;
+                break;
+            }
+            trial.CameraIndex = camera;
+            return released;
+        }
+
+        // Feed the archived raw controls into today's drill, not the old poses
+        // or contact decisions. Changes to tosses and key bindings can change hits.
+        private static bool AuditInput(TrainingTrial trial, ReplayTake saved)
+        {
+            var source = saved.Report;
+            int index = System.Array.FindIndex(SkillCatalog.All,s => s.Id == source.drill && s.Playable);
+            if (index < 0) return false;
+            trial.Begin(SkillCatalog.All[index].Task,source.mode=="Easy",
+                Mathf.Max(0,TrainingTrial.Dt-saved.At(0).clock));
+            var root = trial.Body.Root;
+            var lu = root.Find("Left upper arm");
+            var ru = root.Find("Right upper arm");
+            var lf = root.Find("Left forearm");
+            var rf = root.Find("Right forearm");
+            float upper=0, fore=0;
+            for (int i=0; i<saved.Count; i++)
+            {
+                var tick = saved.At(i);
+                trial.Tick(tick.input);
+                upper = Mathf.Max(upper,Mathf.Max(lu.localScale.y,ru.localScale.y));
+                fore = Mathf.Max(fore,Mathf.Max(lf.localScale.y,rf.localScale.y));
+                if (!(trial.Ball.Position.sqrMagnitude < 1e6f && trial.Player.Feet.sqrMagnitude < 1e6f)) return false;
+            }
+            var r = trial.Report;
+            Debug.Log($"Input audit {source.drill} #{source.number}: {saved.Count} ticks, hit {source.contacted}->{r.contacted}, upper={upper:F3} fore={fore:F3}, {r.action}");
+            return trial.Drill != Drill.Short || upper < .35f && fore < .34f;
+        }
+
         private static IEnumerator ReplayCheck(FeedPreview lab, Keyboard keys)
         {
             var replay = lab.Replay;
@@ -271,7 +332,8 @@ namespace ProjectVolley
             lab.Trial.Begin(Drill.OverServe,true,0);
             for (int i=0; i<1700; i++) lab.Step(default);
             lab.Step(new MotionInput { Pass=true });
-            for (int i=0; i<470; i++) lab.Step(new MotionInput { Pass=i==72 });
+            for (int i=0; i<560; i++)
+                lab.Step(new MotionInput { Pass=lab.Trial.Remaining<=.16f && lab.Trial.Report.presses==0 });
             Check(lab.StartReplay(),"serve");
             if (!replay.Active) yield break;
             Check(replay.Report.drill=="SRV-002" && replay.Contact>replay.Launch &&
@@ -301,15 +363,21 @@ namespace ProjectVolley
                 Check(CheckArticulatedTrack(lab.Trial,saved,replay.DisplayBody),
                     "archive resimulation, shoulder and digit interpolation");
             }
+            Check(CheckLookRelease(lab),"camera return or mouse look after reception");
             // Optional read-only migration check, run on a local fixture folder.
             string archive = System.Environment.GetEnvironmentVariable("VOLLEY_TEST_NOTES");
             if (Directory.Exists(archive))
             {
                 lab.Archive.Open(archive);
-                int retries = 0;
+                int retries = 0, reviewed = 0;
                 foreach (var item in lab.Archive.Records)
                 {
                     var source = item.telemetry;
+                    if (item.Playable)
+                    {
+                        Check(AuditInput(lab.Trial,replay.Read(item.path,item.trialId)), "input audit "+source.number);
+                        reviewed++;
+                    }
                     if (!lab.Retry(source) || lab.Trial.IsServe) continue;
                     Check(Vector3.Distance(lab.Trial.Ball.Position,source.feedOrigin)<.0001f &&
                           Vector3.Distance(lab.Trial.Ball.Velocity,source.feedVelocity)<.0001f &&
@@ -317,7 +385,7 @@ namespace ProjectVolley
                           lab.Trial.Report.randomSeed == source.randomSeed, "recorded feed setup");
                     retries++;
                 }
-                Debug.Log("Recorded feed checks: "+retries);
+                Debug.Log($"Input audit total: {reviewed}. Recorded feed checks: {retries}");
             }
             replayVerified = ok;
             Debug.Log("Replay check - inputs, frame, pose, feedback, resume, long toss and miss: "+ok);

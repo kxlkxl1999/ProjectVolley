@@ -43,7 +43,8 @@ namespace ProjectVolley
 
                 trial.CameraIndex = 0;
                 foreach (var drill in new[] { Drill.Front, Drill.SetHigh, Drill.Block,
-                             Drill.Spike, Drill.Tip, Drill.Dive, Drill.Pancake })
+                             Drill.Spike, Drill.Tip, Drill.Dive, Drill.Pancake,
+                             Drill.UnderServe, Drill.FloatServe, Drill.JumpPower })
                 {
                     trial.Begin(drill, true, 0);
                     int due = Mathf.RoundToInt(trial.Report.predictedTime / TrainingTrial.Dt);
@@ -53,12 +54,13 @@ namespace ProjectVolley
                         int n = due-i;
                         bool block = drill == Drill.Block;
                         bool dive = trial.IsDive && i == 65;
-                        lab.Step(trial.IsAttack ? TrainingTrial.AttackExample(n, drill == Drill.Tip, true)
+                        lab.Step(trial.IsServe ? TrainingTrial.ServeExample(trial)
+                            : trial.IsAttack ? TrainingTrial.AttackExample(n, drill == Drill.Tip, true)
                             : new MotionInput {
                                 Move = dive ? Vector2.up : Vector2.zero, Sprint = dive,
-                                JumpDown = block && n == 84, JumpUp = block && n == 39,
+                                JumpDown = block && n == 84 || dive && drill == Drill.Dive, JumpUp = block && n == 39,
                                 Pass = trial.IsDive ? dive : drill == Drill.Front ? i == 124 : n == 20,
-                                Held = block && n <= 20
+                                Held = block
                             });
                         lab.Present(TrainingTrial.Dt);
                         if (drill == Drill.Front && (n == 12 || n == 6))
@@ -109,6 +111,9 @@ namespace ProjectVolley
                         Angle("set-touch", hands, new Vector3(.69f,.22f,.55f), 42);
                     else if (drill == Drill.Block)
                         Angle("block-touch", hands, new Vector3(-.54f,.75f,.94f), 36);
+                    else if (trial.IsServe)
+                        Angle(drill + "-touch",Vector3.Lerp(ball,body.ViewCenter,.52f),
+                            new Vector3(1.67f,.39f,1.03f),54);
                     else if (trial.IsAttack)
                         Angle(drill == Drill.Spike ? "spike-touch" : "tip-touch",
                             ball - Vector3.up*.15f, new Vector3(1.02f,.38f,.62f), 39);
@@ -117,12 +122,13 @@ namespace ProjectVolley
                             Vector3.Lerp(ball,body.ViewCenter,.26f), new Vector3(1.12f,.31f,.43f),
                             drill == Drill.Dive ? 38 : 27);
                     lab.StopReplay();
-                    if (!motion || drill == Drill.Tip || drill == Drill.Dive) continue;
+                    if (!motion || drill == Drill.Tip) continue;
 
                     // Optional review strip. Record follow-through before sampling
                     // unmodified replay poses at one simulation step per image.
-                    for (int i=0; i<26; i++)
-                        lab.Step(new MotionInput { Held = drill == Drill.Block && i < 10 });
+                    int end = drill == Drill.Block ? 53 : drill == Drill.Dive ? 44 : 26;
+                    for (int i=0; i<end; i++)
+                        lab.Step(new MotionInput { Held = drill == Drill.Block });
                     lab.Present(0,true);
                     if (!lab.StartReplay()) yield break;
                     replay.ToEvent();
@@ -140,13 +146,23 @@ namespace ProjectVolley
                     }
                     else if (drill == Drill.Block)
                     {
-                        focus = hands - Vector3.up*.087f;
-                        offset = new Vector3(-.61f,.64f,1.17f);
+                        focus = hands - Vector3.up*.65f;
+                        offset = new Vector3(-1.81f,.64f,2.29f);
                     }
                     else if (drill == Drill.Spike)
                     {
-                        focus = ball - Vector3.up*.53f;
-                        offset = new Vector3(1.9f,.43f,1.06f);
+                        focus = ball - Vector3.up*.79f;
+                        offset = new Vector3(2.79f,.43f,1.28f);
+                    }
+                    else if (drill == Drill.Dive)
+                    {
+                        focus = ball + Vector3.up*.31f - body.Root.forward*1.21f;
+                        offset = new Vector3(3.2f,.89f,.82f);
+                    }
+                    else if (trial.IsServe)
+                    {
+                        focus = ball - body.Root.forward*.48f + Vector3.up*(drill == Drill.UnderServe ? .14f : -.63f);
+                        offset = new Vector3(3.26f,.26f,1.21f);
                     }
                     else
                     {
@@ -156,8 +172,10 @@ namespace ProjectVolley
                     for (int pass=0; pass<(drill == Drill.Front ? 2 : 1); pass++)
                     {
                         if (pass == 1) replay.ToggleHands();
-                        int start = drill == Drill.Front ? (pass == 0 ? -46 : -39) : -31;
-                        for (int k=start; k<=22; ++k)
+                        int start = drill == Drill.Front ? (pass == 0 ? -46 : -39) :
+                            trial.IsServe || drill == Drill.Block || drill == Drill.Dive || drill == Drill.Spike ? -58 : -31;
+                        Debug.Log($"Motion preview {drill} from frame {serial}");
+                        for (int k=start; k<=end-4; ++k)
                         {
                             replay.SeekFrame(Mathf.RoundToInt(replay.Contact/TrainingTrial.Dt)+k);
                             if (pass == 0)
