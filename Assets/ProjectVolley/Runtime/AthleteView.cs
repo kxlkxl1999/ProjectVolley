@@ -54,11 +54,39 @@ namespace ProjectVolley
             Pose(Vector3.zero, 0, Vector3.zero, true, 0, 0, 0, false);
         }
 
+        // A lateral shuffle advances in court coordinates. The lead shoe
+        // opens the stance, then supports the body while the other closes.
+        // Pin support until toe-off instead of translating both shoes with
+        // the pelvis. Finishing the step blends into the existing wide base.
+        private const float ShuffleStride = .98f;
+        private static void SideShuffle(int side, float travel, float speed, ref Vector3 foot, ref float lift)
+        {
+            const float stride = ShuffleStride;
+            const float open = .47f;
+            float d = Mathf.Abs(travel);
+            float axis = Mathf.Sign(travel);
+            float t = Mathf.Repeat(d,stride);
+            bool leading = axis*side>0;
+            float swing = leading ? Mathf.Clamp01(t/open) : Mathf.InverseLerp(open,stride,t);
+            float initial = d<stride ? (leading ? .192f : -.192f) : (leading ? .088f : -.128f);
+            float end = leading ? stride+.088f : stride-.128f;
+            // Short acceleration and braking ramps around a near-uniform
+            // swing limit peak shoe speed during the fastest lateral step.
+            float move = swing < .20f ? swing*swing/.32f :
+                swing > .80f ? 1-(1-swing)*(1-swing)/.32f : (swing-.10f)/.80f;
+            float step = Mathf.Lerp(initial,end,move)-t;
+            float high = Mathf.Sin(Mathf.PI*move)*(leading ? .112f : .085f);
+            float weight = Mathf.SmoothStep(0,1,Mathf.Abs(speed)/1.4f);
+            foot = Vector3.Lerp(foot,new Vector3(axis*step,high,side*.042f),weight);
+            lift = Mathf.Lerp(lift,high*1.7f,weight);
+        }
+
         public void Pose(Vector3 feet, float yawDegrees, Vector3 velocity, bool grounded,
             float crouch, float receive, float stridePhase, bool firstPerson,
             float lateralPlant = 0, float platformHeight = -1, float platformSide = 0, float extendedKnee = 0,
             float impact = 0, float cushion = 0, float sideReach = 0, float loadForward = 0,
-            Vector3 drive = default, float stepRecovery = 0, float blockFlight = -1)
+            Vector3 drive = default, float stepRecovery = 0, float blockFlight = -1,
+            bool sidePass = false, float sideTravel = 0)
         {
             root.SetPositionAndRotation(feet, Quaternion.Euler(0, yawDegrees, 0));
             palmOffset[0] = palmOffset[1] = Vector3.zero;
@@ -82,11 +110,25 @@ namespace ProjectVolley
                 .038f*jog+.028f*sprint*jog*Mathf.Cos(2*stridePhase)-.029f*transfer.magnitude,
                 .158f*loadForward+.042f*transfer.z);
             centre.x += brace*(.063f*(1-settle)-.035f*Mathf.Sin(Mathf.PI*settle));
+            if (sidePass)
+            {
+                centre.x += .068f*flank;
+                // Sink progressively over the wide plant before pushing the
+                // trailing foot off. A constant hip height overextends its
+                // knee during the brief transition between support feet.
+                float opening = Mathf.Sin(Mathf.PI*sideTravel/ShuffleStride);
+                centre.y -= (.139f+.085f*opening*opening)*
+                    Mathf.SmoothStep(0,1,Mathf.Abs(motion.x)/1.9f)*(1-r);
+                // Transfer weight over the planted lead foot. The platform
+                // meets the pass in front of the body while the elbows stay
+                // open, without lengthening either arm or moving the root.
+                centre.z += .082f*Mathf.SmoothStep(0,1,r);
+            }
             hips.localPosition = trunk.localPosition = centre;
             hips.localRotation = Quaternion.Euler(4*jog, -sway*12+flank*13+brace*9*(1-settle), flank*7+2*sway);
             trunk.localRotation = Quaternion.Euler(11+17*c+run*7+r*6+6*jog*sprint+19*loadForward+13*transfer.z,
-                sway*13*(1-r)+sideReach*8+flank*12+brace*6*(1-settle),
-                -sway*3-17*sideReach+flank*10-10*transfer.x);
+                sway*13*(1-r)+sideReach*8+flank*(sidePass ? 27 : 12)+brace*6*(1-settle),
+                -sway*3-17*sideReach+flank*(sidePass ? -10 : 10)-10*transfer.x);
             Vector3 neck = centre + trunk.localRotation * new Vector3(0,.533f,0);
             head.localPosition = neck + new Vector3(0,.185f,.058f);
             head.localRotation = Quaternion.Euler(-9*fall+6*r,0,-sway*3);
@@ -95,7 +137,7 @@ namespace ProjectVolley
             float shrug = .061f*reach - .013f*impact - .018f*cushion + .016f*Mathf.Abs(flank);
             float protract = .065f*reach - .04f*cushion;
             var target = new Vector3(platformSide, (platformHeight > 0 ? platformHeight : .93f-drop)-.082f*cushion,
-                .74f-.145f*cushion);
+                (sidePass ? .822f : .74f)-.145f*cushion);
             // Project the common grip into the intersection of both arms' reach.
             // In particular an early call while running must not grow longer arms.
             if (r > 0)
@@ -148,6 +190,7 @@ namespace ProjectVolley
                         foot.y += high;
                         lift += 3*high;
                     }
+                    if (sidePass) SideShuffle(side,sideTravel,motion.x,ref foot,ref lift);
                 }
                 else if (blockFlight >= 0)
                 {

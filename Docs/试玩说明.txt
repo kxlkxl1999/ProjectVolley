@@ -1,13 +1,14 @@
-ProjectVolley  /  技术试打与单球回放  /  Windows x64  0.9.4
+ProjectVolley  /  技术试打与单球回放  /  Windows x64  0.9.5
 
 请先完整解压，再双击 ProjectVolley.exe。保留旁边所有数据目录和运行库。
 
 这一版先试
-    DEF-002-L 侧扑翻滚。按 V 回看，Tab 换机位，观察击球手、侧髋和肩背怎样依次接触。
+    DEF-002-L / R 侧扑翻滚。按 V 回看，Tab 换机位，观察髋部能否沿肩侧绕过。
+    REC-005-L / R 跨步侧垫。观察侧移时的支撑脚、双前臂接球和两脚依次回收。
     DEF-009 鱼跃和 DEF-005 手背救球。观察后脚蹬地、腾空、滑行减速、收腿与撑起。
     ATK-001 扣球。看引肘、掌面触球、手臂顺势下摆到腹前，以及双脚落地后的缓冲。
     SRV-004 跳飘和 BLK-001 拦网。注意离地前后双脚和重心，观察落地后第二次起跳。
-    REC-005-L 跨步侧垫。观察重心移向支撑脚和两脚依次回收。SET-001 看伸膝送球。
+    SET-001 看伸膝送球。
 
 同一球可以留多条语音
     按 B，点击「开始录音」，说完点「停止录音」，再点「再录一条」。每条最多 60 秒。
@@ -78,7 +79,7 @@ ProjectVolley  /  技术试打与单球回放  /  Windows x64  0.9.4
     只显示当前发行包的反馈。要复查旧版，请打开原来的游戏包。
 
 记录目录
-    %USERPROFILE%\AppData\LocalLow\ProjectVolley\ProjectVolley\Releases\v0.9.4\<构建编号>\Feedback
+    %USERPROFILE%\AppData\LocalLow\ProjectVolley\ProjectVolley\Releases\v0.9.5\<构建编号>\Feedback
     每条意见有 JSON、同名 .jsonl.gz 逐帧轨迹和可选 WAV。构建编号见 ProjectVolley.build.json。
     反馈框点「查看本地目录」可以找到这些文件。不要在未保存时按 Esc。
 

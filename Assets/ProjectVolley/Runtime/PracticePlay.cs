@@ -92,6 +92,8 @@ namespace ProjectVolley
         private void PassPose()
         {
             var p = Player;
+            bool sidePass = Drill == Drill.StepLeft || Drill == Drill.StepRight ||
+                Drill == Drill.Left || Drill == Drill.Right;
             bool passive = Drill == Drill.Head || Drill == Drill.Chest;
             float age = Report.contacted ? Clock - Report.contactTime : -Remaining;
             float w = Report.contacted ? 0 : PassReach();
@@ -106,7 +108,7 @@ namespace ProjectVolley
                 else if (single) passType = handSide < 0 ? "左手" : "右手";
                 else
                 {
-                    intercept = Intercept(.71f);
+                    intercept = Intercept(sidePass ? .665f : .71f);
                     handSide = Vector3.Dot(intercept, p.Right);
                 }
                 handHeight = intercept.y;
@@ -137,7 +139,9 @@ namespace ProjectVolley
                 w = Report.passed ? Mathf.Lerp(touchReach, 1, Ease(age, 0, .065f)) : touchReach;
                 w *= 1 - Ease(age, Report.passed ? .12f : 0, Report.passed ? .42f : .23f);
             }
-            float height = Mathf.Clamp(handHeight - .16f, .66f, 1.19f) + .17f * extend;
+            // A side pass is framed above the paired forearms, roughly
+            // 10 cm proximal to the wrist, not at the end of the grip.
+            float height = Mathf.Clamp(handHeight - (sidePass && platform ? .228f : .16f), .66f, 1.19f) + .17f * extend;
             float cushion = 0;
             if (platform && Report.passed)
             {
@@ -153,10 +157,14 @@ namespace ProjectVolley
             float lean = platform || overhead ? 0 : Mathf.Sign(handSide)*w;
             float plant = step * Ease(age,-.47f,-.096f) * Ease(age,.45f,.39f);
             float recover = Mathf.InverseLerp(.006f,.38f,age);
+            float travel = Vector3.Dot(p.Feet-Report.trialStart,p.Right);
+            float lateral = sidePass && platform ? Mathf.Clamp(handSide*1.11f,-.41f,.41f) :
+                Mathf.Clamp(handSide,-.25f,.25f);
             Body.Pose(p.Feet, bodyYaw, p.Velocity, p.Grounded, p.Crouch + passBend,
                 platform ? w : 0, p.Stride, CameraIndex == 0, plant,
-                height, Mathf.Clamp(handSide, -.25f, .25f), impact: platform ? ContactPulse() : 0,
-                cushion: cushion, sideReach: lean, drive: p.Drive, stepRecovery: recover);
+                height, lateral, impact: platform ? ContactPulse() : 0,
+                cushion: cushion, sideReach: lean, drive: p.Drive, stepRecovery: recover,
+                sidePass: sidePass && platform, sideTravel: travel);
             if (w < .01f || Clock < 0 || platform) return;
             float shoulder = 1.365f - .32f * (p.Crouch + passBend);
             if (overhead)
@@ -226,6 +234,7 @@ namespace ProjectVolley
 
         private static void VerifyPassVariants(TrainingTrial t)
         {
+            VerifySidePlatform(t);
             // An early accepted command must still be extending in the final
             // 60 ms. A second tap cannot restart it, or shorten the recovery.
             foreach (bool easy in new[] { true, false })
@@ -300,6 +309,51 @@ namespace ProjectVolley
                 !automatic.measuredAtSetter || automatic.setterCrossing.z > -.4f)
                 throw new InvalidOperationException($"Heavy ball: {rigid.incoming}, rigid={rigid.landingCenter}, " +
                     $"cushion={soft.setterCrossing}, easy={automatic.setterCrossing}");
+        }
+
+        // REC-005-L #4 and its mirror. Overstep the receiving line slightly
+        // and measure the resulting support and contact, not just the label.
+        private static void VerifySidePlatform(TrainingTrial t)
+        {
+            foreach (int side in new[] {-1,1})
+            foreach (bool easy in new[] {false,true})
+            {
+                t.Begin(side<0 ? Drill.StepLeft : Drill.StepRight,easy,0);
+                float slip = 0;
+                Vector3 previousLeft = default, previousRight = default;
+                FootworkSample pose = default;
+                for (int n=Mathf.RoundToInt(t.Report.predictedTime/Dt);n>=-20 && !t.Report.contacted;n--)
+                {
+                    t.Tick(new MotionInput {
+                        Move = n<=103 && n>=51 ? side*Vector2.right : Vector2.zero,
+                        // Pro #4 pressed 278 ms before the nominal meet.
+                        // One tick late here would be a passive deflection.
+                        Pass = n==(easy ? 21 : 34)
+                    });
+                    t.Body.ReadFootwork(ref pose);
+                    var left = t.Body.Root.TransformPoint(pose.leftShoe);
+                    var right = t.Body.Root.TransformPoint(pose.rightShoe);
+                    if (t.Player.Speed > 1.6f && t.Player.Speed < 3.5f)
+                    {
+                        float movement = Mathf.Min(Mathf.Abs(left.x-previousLeft.x),Mathf.Abs(right.x-previousRight.x));
+                        slip = Mathf.Max(slip,movement);
+                    }
+                    previousLeft = left;
+                    previousRight = right;
+                }
+                var a = t.last;
+                var start = .5f*(a.l0+a.r0);
+                var axis = a.Hands-start;
+                var p = t.Report.contactPoint;
+                float fraction = Vector3.Dot(p-start,axis)/Mathf.Max(.001f,axis.sqrMagnitude);
+                float gap = Mathf.Max(Vector3.Distance(p,Closest(p,a.l0,a.l1)),
+                    Vector3.Distance(p,Closest(p,a.r0,a.r1)));
+                string result = $"Side platform {side}/{t.Report.mode}: support={slip:F4}, from elbow={fraction:F3}, far arm={gap:F3}, t={t.Report.contactTime:F4}";
+                Debug.Log(result);
+                if (!t.Report.passed || t.Report.action != "双臂垫球" || fraction > 1 || fraction<.12f ||
+                    gap>.245f || slip>.009f)
+                    throw new InvalidOperationException(result);
+            }
         }
     }
 }

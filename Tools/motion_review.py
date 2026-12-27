@@ -26,6 +26,44 @@ def centre(r):
     return tuple(sum(m*p[i] for m, p in terms) for i in range(3))
 
 
+def roll_support(samples):
+    # Landmarks measure geometry, not the forces passing through a joint.
+    def clearance(r):
+        a, b = point(r, "head"), point(r, "pelvis")
+        return math.hypot(a[0]-b[0], a[2]-b[2])
+    crest = max(samples, key=lambda r: float(r["pelvis_y"]))
+    closest = min(samples, key=clearance)
+    shoulder = min(float(closest[s+"shoulder_y"]) for s in "LR")
+    print(f"    peak pelvis {float(crest['pelvis_y']):.3f} m @f{crest['frame']}, "
+          f"min plan head/hip separation {clearance(closest):.3f} m @f{closest['frame']}, "
+          f"lower shoulder then {shoulder:.3f} m")
+    for s in "LR":
+        # Longest continuous palm sweep near the floor. A hand moving
+        # through the air and replanting elsewhere should not count as slip.
+        distance = longest = 0
+        for a, b in zip(samples, samples[1:]):
+            p, q = point(a, s+"palm"), point(b, s+"palm")
+            if max(p[1], q[1]) < .06:
+                distance += math.hypot(p[0]-q[0], p[2]-q[2])
+                longest = max(longest, distance)
+            else:
+                distance = 0
+        print(f"    {s} palm path continuously below 6 cm: {longest:.3f} m")
+
+
+def platform(row):
+    ball = point(row, "ball")
+    for s in "LR":
+        w, e = point(row, s+"wrist"), point(row, s+"elbow")
+        axis = difference(e, w)
+        length = math.dist(w, e)
+        along = sum(x*y for x, y in zip(difference(ball, w), axis))/max(1e-8, length)
+        fraction = max(0, min(1, along/max(length, 1e-8)))
+        nearest = tuple(x+fraction*y for x, y in zip(w, axis))
+        print(f"    {s} ball projection from wrist toward elbow {along*100:.1f} cm, "
+              f"centre to forearm axis {100*math.dist(ball, nearest):.1f} cm")
+
+
 def physics(rows, check=False):
     # Split at every real change of support. Ignore acceleration estimates
     # spanning a phase boundary. The skeleton can rotate around a ballistic
@@ -66,6 +104,7 @@ def physics(rows, check=False):
                 low, f = min(trend)
                 print(f"    visual centre along travel (50ms) {low:.2f} @f{f} .. {max(trend)[0]:.2f} m/s")
         if phase == "roll":
+            roll_support(samples)
             low = min(samples, key=lambda r: float(r["head_y"]))
             shoulder = min(float(low[side+"shoulder_y"]) for side in "LR")
             print(f"    lowest head centre {float(low['head_y']):.3f} m @f{low['frame']}, "
@@ -75,6 +114,11 @@ def physics(rows, check=False):
         return
     print("  ball velocity just before/at contact (m/s)",
           *(tuple(round(float(rows[k]["ball_v"+a]), 2) for a in "xyz") for k in (touched-1, touched)))
+    if rows[0]["cut"].startswith("REC-005-"):
+        platform(rows[touched])
+        length, side, at = max((math.dist(point(row, s+"hip"), point(row, s+"ankle")),
+                                s, int(row["frame"])) for row in rows for s in "LR")
+        print(f"    peak hip-ankle distance {length:.3f} m ({side}) @f{at}")
     def speed(k, name):
         return math.dist(point(rows[k], name), point(rows[k-2], name))*HZ/2
     print("  palm speed at -33, 0, +33, +67, +100, +150 ms (m/s)")
@@ -138,12 +182,16 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--physics", action="store_true", help="Show support phases, inertia and palm speeds")
     parser.add_argument("--check-flight", action="store_true", help="Fail on a non-ballistic free jump")
+    parser.add_argument("--require-active", action="store_true",
+                        help="Require a played ball in every selected drill, excluding passive rebounds")
     parser.add_argument("traces", type=Path, nargs="+")
     args = parser.parse_args()
     for trace in args.traces:
         print(trace)
         for key, samples in cuts(trace):
             print(key, " | ".join(review(samples)))
+            if args.require_active and not any(row.get("active_hit") == "1" for row in samples):
+                raise ValueError(f"No active hit in {key} or trace predates active_hit")
             if args.check_flight and "phase" not in samples[0]:
                 raise ValueError("Need a trace with support phases")
             if args.physics or args.check_flight:

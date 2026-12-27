@@ -1,4 +1,4 @@
-# 动作复核 · 0.9.4
+# 动作复核 · 0.9.5
 
 同一组按键和来球，在原版和候选版各跑一次。先看正常速度，再同步看两个机位的慢放。记录每个问题的球次、物理帧、镜头、身体部位、当时的支撑点和预期的下一步。实现和复核分开，复核时先看成片，再查数据和代码。
 
@@ -17,17 +17,17 @@
 先设置 `VOLLEY_TEST_NOTES` 指向本地已有的反馈目录。下面演示左侧翻滚第 21 球。另一份档案需要使用对应的编号和帧范围。输出到新的临时目录，原反馈不导入新版。
 
 ```powershell
-$player = Join-Path $PWD 'Builds/v0.9.4/ProjectVolley.exe'
+$player = Join-Path $PWD 'Builds/v0.9.5/ProjectVolley.exe'
 $out = Join-Path $env:TEMP ('volley-' + [guid]::NewGuid())
 New-Item -ItemType Directory -Path $out | Out-Null
-$cuts = 'DEF-002-L:21:264:120:2'
-$options = "-volleyCheck -rigPreview `"$out`" -auditMotion $cuts -auditAngles -screen-width 1152 -screen-height 648 -screen-fullscreen 0 -logFile `"$out/player.log`""
+$cuts = 'DEF-002-L:21:264:126:2,DEF-002-L:21:264:126:2:mirror'
+$options = "-volleyCheck -rigPreview `"$out`" -auditMotion $cuts -auditAngles -auditCourt -screen-width 1152 -screen-height 648 -screen-fullscreen 0 -logFile `"$out/player.log`""
 $run = Start-Process -FilePath $player -ArgumentList $options -PassThru -Wait -WindowStyle Hidden
 if ($run.ExitCode) { throw "检查失败，请看 $out/player.log" }
 python Tools/motion_review.py --check-flight "$out/motion/joints.csv"
 ```
 
-片段格式为 `练习编号:球次:起始物理帧:画面数:采样间隔`。用英文逗号串接多个片段。间隔 2 时，每秒渲染 60 帧。主视角在 `motion`，第二视角在 `motion/other`。把 `-auditAngles` 换为 `-auditOnly` 可跳过片段渲染。独立程序的其他自动检查仍会运行。
+片段格式为 `练习编号:球次:起始物理帧:画面数:采样间隔`。用英文逗号串接多个片段。间隔 2 时，每秒渲染 60 帧。主视角在 `motion`，第二视角在 `motion/other`。侧垫和侧扑可加 `-auditCourt`，额外输出固定低机位 `motion/floor` 和固定俯视图 `motion/overhead`。在片段末尾追加 `:mirror` 时，用原记录的左右相反输入重新运行另一侧练习。它是合成复核，不会写入玩家档案。把 `-auditAngles` 换为 `-auditOnly` 可跳过片段渲染。独立程序的其他自动检查仍会运行。
 
 ## 怎样读报告
 
@@ -37,4 +37,6 @@ python Tools/motion_review.py --check-flight "$out/motion/joints.csv"
 - 画面重心用身体分段质量粗估，头部 8%、躯干 50%、两臂合计 10%、两腿合计 32%。沿行进方向取 50 毫秒平均速度。不同动作的姿态求解与测量工具独立，重心偏差只提示复看位置。关节中心与皮肤表面有距离，仍要核实两幅画面。
 - 阶段标签来自游戏状态。模型没有测力台数据，也没有逐关节肌肉力求解。球碰到手、触网、落地和掌部控制出球时，速度变化都需要结合接触解释。
 
-本轮基准覆盖侧垫、扣球、鱼跃、侧扑、手背、二传、下手发球、跳飘和连续拦网。旧输入 SET-002 第 52 球在 0.9.3 和本轮都未追上新版来球，单独保留为未命中案例。
+侧垫和侧翻的成功样本可加 `--require-active`，检查每段至少有一次主动处理球。球碰到身体后自然弹起也会触发 contact，但不会通过此项检查。检查侧垫时将球心投影到腕肘轴，腕部为零，朝肘方向为正。检查侧滚时核对头髋的最小水平间距和掌部贴近地板时的移动距离。
+
+0.9.4 基准覆盖侧垫、扣球、鱼跃、侧扑、手背、二传、下手发球、跳飘和连续拦网。旧输入 SET-002 第 52 球在 0.9.3 和本轮都未追上新版来球，单独保留为未命中案例。

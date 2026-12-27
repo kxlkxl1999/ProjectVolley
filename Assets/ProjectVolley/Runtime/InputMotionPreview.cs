@@ -20,10 +20,18 @@ namespace ProjectVolley
             var flags = Environment.GetCommandLineArgs();
             bool metricsOnly = Array.IndexOf(flags,"-auditOnly") >= 0;
             bool alternate = Array.IndexOf(flags,"-auditAngles") >= 0;
+            bool court = Array.IndexOf(flags,"-auditCourt") >= 0;
+            var floor = Path.Combine(folder,"floor");
+            var overhead = Path.Combine(folder,"overhead");
+            if (court && !metricsOnly)
+            {
+                Directory.CreateDirectory(floor);
+                Directory.CreateDirectory(overhead);
+            }
             string other = Path.Combine(folder,"other");
             if (alternate && !metricsOnly) Directory.CreateDirectory(other);
             using var trace = new StreamWriter(Path.Combine(folder,"joints.csv"),false);
-            trace.Write("cut,tick,frame,contact,phase,grounded,net_hits,ball_landed,ball_vx,ball_vy,ball_vz,root_vx,root_vy,root_vz");
+            trace.Write("cut,tick,frame,contact,active_hit,phase,grounded,net_hits,ball_landed,ball_vx,ball_vy,ball_vz,root_vx,root_vy,root_vz");
             foreach (string joint in AthleteView.ReviewJoints)
                 trace.Write($",{joint}_x,{joint}_y,{joint}_z");
             trace.WriteLine();
@@ -31,9 +39,24 @@ namespace ProjectVolley
             foreach (var request in cuts.Split(','))
             {
                 var cut = request.Split(':');
+                bool mirror = cut.Length == 6 && cut[5] == "mirror";
+                if (cut.Length != 5 && !mirror) throw new ArgumentException("Invalid input motion: "+request);
                 int number=int.Parse(cut[1]), first=int.Parse(cut[2]);
                 int count=int.Parse(cut[3]), stride=int.Parse(cut[4]);
                 int index = Array.FindIndex(SkillCatalog.All,s=>s.Id==cut[0] && s.Playable);
+                var drill = cut[0];
+                if (mirror)
+                {
+                    switch (cut[0])
+                    {
+                        case "REC-005-L": drill="REC-005-R"; break;
+                        case "REC-005-R": drill="REC-005-L"; break;
+                        case "DEF-002-L": drill="DEF-002-R"; break;
+                        case "DEF-002-R": drill="DEF-002-L"; break;
+                        default: throw new ArgumentException("No mirror drill for "+cut[0]);
+                    }
+                    index = Array.FindIndex(SkillCatalog.All,s=>s.Id==drill && s.Playable);
+                }
                 ReplayTake take = null;
                 foreach (var note in lab.Archive.Records)
                 {
@@ -47,12 +70,23 @@ namespace ProjectVolley
                 trial.CameraIndex = 1;
                 trial.Begin(SkillCatalog.All[index].Task,take.Report.mode=="Easy",
                     Mathf.Max(0,TrainingTrial.Dt-take.At(0).clock));
-                Debug.Log($"Input motion {request} from {serial}");
+                var key = $"{drill}-{number}" + (mirror ? "-mirror" : "");
+                Debug.Log($"Input motion {request} from {serial} as {key}");
+                // These two cameras stay fixed on the court. Never track the
+                // hips when checking whether the floor contact itself slides.
+                float sign = drill.EndsWith("-R",StringComparison.Ordinal) ? 1 : -1;
+                Vector3 centre = trial.Player.Feet + Vector3.right * (trial.IsDive ? 1.83f : .92f)*sign;
                 for (int i=0;i<=first+(count-1)*stride;i++)
                 {
-                    trial.Tick(take.At(i).input);
+                    var controls = take.At(i).input;
+                    if (mirror)
+                    {
+                        controls.Move.x = -controls.Move.x;
+                        controls.Mouse.x = -controls.Mouse.x;
+                    }
+                    trial.Tick(controls);
                     if (i<first) continue;
-                    trace.Write($"{cut[0]}-{number},{i},{serial},{(trial.Report.contacted ? 1 : 0)}");
+                    trace.Write($"{key},{i},{serial},{(trial.Report.contacted ? 1 : 0)},{(trial.Report.passed ? 1 : 0)}");
                     var v = trial.Ball.Velocity;
                     var u = trial.Player.Velocity;
                     trace.Write($",{trial.ReviewPhase},{(trial.Player.Grounded ? 1 : 0)},{trial.Ball.NetHits},{(trial.Ball.Landed ? 1 : 0)}");
@@ -94,7 +128,18 @@ namespace ProjectVolley
                         if (!SaveFrame(camera,id,other))
                             throw new InvalidDataException("Empty alternate in "+request);
                     }
+                    if (court)
+                    {
+                        camera.fieldOfView = 35;
+                        camera.transform.position = centre + new Vector3(0,.29f,-4.25f);
+                        camera.transform.LookAt(centre+Vector3.up*.86f);
+                        if (!SaveFrame(camera,id,floor)) throw new InvalidDataException("Empty ground view");
+                        camera.transform.position = centre + Vector3.up*5.8f;
+                        camera.transform.rotation = Quaternion.LookRotation(Vector3.down,Vector3.forward);
+                        if (!SaveFrame(camera,id,overhead)) throw new InvalidDataException("Empty overhead view");
+                    }
                 }
+                Debug.Log($"Input outcome {key}: active={trial.Report.passed} {trial.Report.action} {trial.Report.result}");
             }
         }
     }
