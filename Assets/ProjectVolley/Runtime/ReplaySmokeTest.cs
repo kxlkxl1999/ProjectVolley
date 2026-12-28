@@ -173,6 +173,8 @@ namespace ProjectVolley
                 var tick = saved.At(i);
                 var previous = lab.view.transform.rotation;
                 trial.Tick(tick.input);
+                if (i==0 && trial.WaitingServe && saved.Launch==ReplayTake.Preparation)
+                    trial.ResumeTossApproach(tick);
                 lab.Present(TrainingTrial.Dt);
                 if (trial.IsServe && !trial.WaitingServe && !trial.Report.contacted && trial.LockView)
                 {

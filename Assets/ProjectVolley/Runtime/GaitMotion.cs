@@ -48,7 +48,7 @@ namespace ProjectVolley
         internal readonly Shoe[] shoes = new Shoe[2];
         internal Vector3 pelvis;
         internal Quaternion hips, chest, armFrame;
-        internal float pump, effort, dash, shuffle, retreat, settle, breathe, armLead;
+        internal float pump, effort, dash, shuffle, retreat, settle, breathe, armLead, relaxed;
         internal bool landed;
 
         private Vector3 origin, velocity, drive;
@@ -56,6 +56,7 @@ namespace ProjectVolley
         private float cut, turnRate, softLoad, hipDrop, regain;
         private bool releasing;
         private bool moving, first, square, freeRun;
+        private float settleCadence;
         private int reachLead;
         private float chase, shuffleLoad;
         private float chaseCentre, chaseShift;
@@ -205,8 +206,9 @@ namespace ProjectVolley
         {
             origin = root;
             facing = yaw;
-            bearing = time = effort = dash = shuffle = retreat = settle = armLead = 0;
+            bearing = time = effort = dash = shuffle = retreat = settle = armLead = relaxed = 0;
             softLoad = cut = turnRate = lastDistance = closingTime = 0;
+            settleCadence=0;
             rightPrint=.54f;
             updateGap=HeelReserve=0;
             BrakingContact=false;
@@ -251,6 +253,15 @@ namespace ProjectVolley
             Balance(0);
         }
 
+        internal bool Moving => moving;
+
+        internal void LeadSupport(Vector3 sole,float yaw)
+        {
+            sole.y=0;
+            feet[0].flat=feet[0].anchor=sole;
+            feet[0].yaw=yaw;
+        }
+
         internal void OnMarks(Vector3 mark)
         {
             for (int i=0;i<2;i++)
@@ -259,8 +270,10 @@ namespace ProjectVolley
 
         internal void Tick(PlayerMotor player, float yaw, float dt, bool sidePass = false,
             bool recovering = false, bool turnInPlace = false, int reachSide = 0, float chaseDistance = 0,
-            bool cutting = false, bool allowRedirect = false, bool runningSet = false, float throughSet = 0)
+            bool cutting = false, bool allowRedirect = false, bool runningSet = false, float throughSet = 0,
+            float loosen = 0, bool serveExit = false)
         {
+            relaxed=Mathf.Lerp(relaxed,loosen,1-Mathf.Exp(-dt*12));
             if (!approaching && !serving) stride = default;
             if (!approaching)
             {
@@ -397,7 +410,13 @@ namespace ProjectVolley
                 float cadence = 1.56f+.38f*speed+.62f*retreat+1.92f*shuffle;
                 rate = Mathf.Lerp(cadence,5.4f,settle*(1-Ease(speed/1.5f)));
                 if (!travel) rate = Mathf.MoveTowards(Mathf.Max(2.8f,rate),5.4f,dt*25);
-                if (first) rate = Mathf.Max(4.1f,rate);
+                // A landing begins with a fast catch step. Lower cadence
+                // over the next portion of swing, otherwise time-to-plant
+                // and the predicted footprint jump together on touchdown.
+                if (serveExit && first) settleCadence=1;
+                else settleCadence=Mathf.Max(0,settleCadence-dt/.115f);
+                if (first || settleCadence>0)
+                    rate=Mathf.Lerp(rate,Mathf.Max(4.1f,rate),first ? 1 : Ease(settleCadence));
                 if (travel) rate += Margin(4.9f*cut-rate,.37f);
                 if (pivot && (feet[0].pivot || feet[1].pivot)) rate = 1/PivotStep;
                 // Keep one shoe down while reading a lateral pass. The wide
@@ -1437,9 +1456,9 @@ namespace ProjectVolley
                 + effort*(.075f*shuffle + .026f*retreat) + .32f*crouch + turnBend;
             var transfer = inverse*weightShift;
             pelvis = Yaw(turnLag)*new Vector3(.014f*roll+.014f*rock+.027f*drive.x,
-                .893f+.012f*effort-depth+.004f*breathe,-.039f-.166f*crouch+.028f*drive.z)+transfer;
+                .893f+.012f*effort-depth+.004f*breathe+.024f*relaxed*rest,-.039f-.166f*crouch+.028f*drive.z)+transfer;
             hips = Quaternion.Euler(4*effort,bearing-9*twist+turnLag,2.6f*roll+rock+15*transfer.x);
-            float lean = 11+5*effort+5.3f*dash+11*drive.z+17*crouch+.8f*breathe;
+            float lean = 11+5*effort+5.3f*dash+11*drive.z+17*crouch+.8f*breathe-relaxed*(8-6*dash);
             float pivot = .56f*bearing+9*twist+turnLag;
             chest = Quaternion.Euler(lean,pivot,-1.8f*roll-10*drive.x-.8f*rock-24*transfer.x);
             armFrame = Yaw(.74f*bearing+5*twist+turnLag);

@@ -88,7 +88,7 @@ namespace ProjectVolley
 
         public void Tick(float dt, MotionInput input, float time, bool easy, bool tracking,
             Vector3 desiredFeet, float remaining, bool setting = false, bool blocking = false,
-            bool freeJump = false, int plantSteps = 0, bool coast = false)
+            bool freeJump = false, int plantSteps = 0, bool coast = false, bool servingJump = false)
         {
             LandedSpeed = 0;
             if (!tracking)
@@ -195,6 +195,11 @@ namespace ProjectVolley
                     // A moving block carries the lateral step even on a full
                     // jump. Releasing the direction still lets the player plant.
                     float carry = freeJump ? Mathf.Lerp(.81f,.9f,gather) : .48f;
+                    // A jump server has an open landing zone across the
+                    // baseline. Keep the approach through extension, with a
+                    // firmer plant on fast runs. There is no in-air correction.
+                    if (servingJump)
+                        carry = Mathf.Lerp(.79f,.63f,Mathf.InverseLerp(2.15f,3.65f,Speed));
                     bool pursuing = blocking && Velocity.x * (Right.x*axis.x) > 0;
                     entryVelocity=Velocity;
                     releaseVelocity = new Vector3(

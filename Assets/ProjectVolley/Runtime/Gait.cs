@@ -7,6 +7,9 @@ namespace ProjectVolley
         private readonly GaitMotion footworkMotion = new GaitMotion();
         private float gaitBlend, legBlend;
         private float plantBlend;
+        private float exitPlant;
+        private Vector3 exitSole;
+        private Quaternion exitTurn;
         private Vector3 plantStart, plantGoal;
         private Quaternion plantFacing;
         private Vector3 stopMark;
@@ -67,9 +70,28 @@ namespace ProjectVolley
             bodyYaw += Mathf.Clamp(turn-swivel,-Dt*rate,Dt*rate);
         }
 
+        // Once the serve has left the hand the landing legs and the
+        // returning arms have to use one step clock, even before ball-down.
+        private bool ReturnFromServe => IsServe && Report.contacted && !WaitingServe &&
+            Player.Grounded && !Player.Pushing && !Player.Charging;
+        private float RelaxedStride
+        {
+            get
+            {
+                if (Diving || WaitingServe || !Player.Grounded || Player.Pushing || Player.Charging) return 0;
+                float dead = Ball.Landed ? Ease(Ball.FlightTime-Ball.LandTime,.24f,.63f) : 0;
+                if (!ReturnFromServe) return dead;
+                float unlocked = Ease(Clock-Report.contactTime,.36f,.64f);
+                if (Report.jumpLanded) unlocked *= Ease(Clock-Report.jumpLandingTime,.16f,.43f);
+                return Mathf.Max(dead,unlocked*Ease(Player.Speed,.22f,1.56f));
+            }
+        }
+
         private float GaitWindow()
         {
             if (Diving || WaitingServe) return 0;
+            float returning = ReturnFromServe ? Ease(Clock-Report.contactTime,.36f,.62f)*Ease(Player.Speed,.12f,.92f) : 0;
+            if (returning>0 && !Ball.Landed) return returning;
             if (IsSet && Player.Grounded && !Player.Charging && !Player.Pushing && !Report.jumpLanded)
             {
                 // Run after a shank with the arms free. Join the platform
@@ -84,7 +106,8 @@ namespace ProjectVolley
             {
                 if (!Ball.Landed || Player.Charging || Player.Pushing || !Player.Grounded) return 0;
                 if (Report.jumpLanded && Clock-Report.jumpLandingTime < .26f) return 0;
-                return Ease(Ball.FlightTime-Ball.LandTime,.18f,.43f);
+                float resume=Ease(Ball.FlightTime-Ball.LandTime,.18f,.43f);
+                return Mathf.Max(resume,returning);
             }
             if (Report.contacted) return Ease(Clock-Report.contactTime,.48f,.74f);
             if (Ball.Landed) return 1;
@@ -102,6 +125,7 @@ namespace ProjectVolley
             if (!Player.Grounded || Diving) return 0;
             // A toss, set or moving block keeps the authored upper body and
             // contact timing while the feet continue to move on the court.
+            if (exitPlant>0) return 1;
             if (ServeJump || IsNet || (IsDive && !Ball.Landed && !Report.contacted)) return 1;
             // A single-arm reach can keep the trailing shoe planted right
             // through impact. The trunk and the hands retain their own clock.
@@ -117,7 +141,7 @@ namespace ProjectVolley
             reachLead = 0;
             lookSide = 0;
             reverseLanding = cutting = false;
-            plantBlend = stopBlend = 0;
+            plantBlend = stopBlend = exitPlant = 0;
             gaitBlend = GaitWindow();
             legBlend = LegWindow(gaitBlend);
         }
@@ -209,7 +233,7 @@ namespace ProjectVolley
                 float age = Clock-Report.contactTime;
                 if (age>=.41f && age<.41f+Dt) footworkMotion.Reset(Player.Feet,bodyYaw);
             }
-            bool turnInPlace = !DedicatedSteps && gaitBlend>.95f && stopBlend<=0 &&
+            bool turnInPlace = (!DedicatedSteps || ReturnFromServe) && gaitBlend>.95f && stopBlend<=0 &&
                 Applied.Move.sqrMagnitude<.01f && Player.Receive<.05f;
             if (ReachPass)
             {
@@ -230,8 +254,18 @@ namespace ProjectVolley
             bool freeRun = !DedicatedSteps && !ReachPass && !LockView && !Player.Active && !Report.contacted;
             float followSet = IsSet && Report.contacted && settingForm==SettingForm.Platform ?
                 Ease(Clock-Report.contactTime,0,.04f) : 0;
+            // A standing serve leaves the front shoe well ahead of
+            // neutral. Start the return stride from its actual footprint.
+            if (exitPlant>0) exitPlant=Mathf.Max(0,exitPlant-Dt);
+            else if (ReturnFromServe && !ServeJump && Clock-Report.contactTime<.34f &&
+                !footworkMotion.Moving && Player.Speed>.08f && Applied.Move.y>.5f)
+            {
+                Body.FrontPrint(out exitSole,out exitTurn);
+                footworkMotion.LeadSupport(exitSole,exitTurn.eulerAngles.y);
+                exitPlant=.22f;
+            }
             footworkMotion.Tick(Player,bodyYaw,Dt,LateralPass && !Ball.Landed,stopBlend>=1,turnInPlace,
-                reachLead,chase,cutting,freeRun,IsSet,followSet);
+                reachLead,chase,cutting,freeRun || ReturnFromServe || (ServeJump && WaitingServe),IsSet,followSet,RelaxedStride,ReturnFromServe);
             if (chase>0) footworkMotion.BrakeChase(Applied.Move.sqrMagnitude<.01f);
             if (!DedicatedSteps && Player.Charging && Player.PlantTime<=1.5f*Dt && Player.Speed>1)
                 PlanJumpPlant();
@@ -258,7 +292,11 @@ namespace ProjectVolley
             float legTarget = LegWindow(target);
             bool landing = Report.jumpLanded && Clock-Report.jumpLandingTime < .16f;
             gaitBlend = Mathf.MoveTowards(gaitBlend,landing ? 0 : target,Dt*7);
-            legBlend = Mathf.MoveTowards(legBlend,landing ? 0 : legTarget,Dt*7);
+            // AbsorbLanding already mixes the planted landing into each
+            // new shoe separately. A second delayed leg blend would drag
+            // the first planted heel as the runner picks up speed.
+            bool runningCatch=ReturnFromServe && ServeJump && Applied.Move.y>.5f;
+            legBlend = Mathf.MoveTowards(legBlend,landing && !runningCatch ? 0 : legTarget,Dt*7);
         }
 
         // Estimate the free part of the long stride using the same closing
@@ -396,9 +434,16 @@ namespace ProjectVolley
                     Ease(Player.Speed,2.35f,4.32f)*legBlend : 0;
                 bool blockStep = Drill==Drill.MoveBlock && !Report.jumpLanded && !Player.Pushing;
                 float gather = LateralPass && !Report.contacted ? Ease(Remaining,.46f,.71f) : 0;
-                Body.ApplyGait(footworkMotion,Mathf.SmoothStep(0,1,gaitBlend),Mathf.SmoothStep(0,1,legBlend),
-                    chase,blockStep,gather,IsSet ? PlatformDrop() : 0);
+                // Carry the ball through the same free step as the hands.
+                // Fade into the authored toss before it leaves the palm.
+                float carry = ServeJump ? (WaitingServe ? 1 : releasing ? 1-Ease(Clock,-TossLift,-Dt) : 0) : 0;
+                var offset = Body.ApplyGait(footworkMotion,Mathf.SmoothStep(0,1,gaitBlend),Mathf.SmoothStep(0,1,legBlend),
+                    chase,blockStep ? 1 : carry,gather,IsSet ? PlatformDrop() : 0);
+                if (carry>0 && offset.sqrMagnitude>0)
+                    Ball.Launch(TossPoint(LiftFraction)+Body.Root.TransformVector(offset),Vector3.zero,Vector3.zero,true);
             }
+            if (exitPlant>0 && ReturnFromServe)
+                Body.KeepFrontPrint(exitSole,exitTurn,Ease(exitPlant,.068f,.176f));
             if (stopBlend>0)
                 Body.MarkRecovery(stopMark,stopFacing,RecoveryWeight);
             if (plantBlend>0)
@@ -417,6 +462,17 @@ namespace ProjectVolley
         private float jumpWait;
         private GaitMotion.Shoe jumpStride;
         internal float serveSupport = 1;
+        internal void FrontPrint(out Vector3 position,out Quaternion rotation) =>
+            limbs[0].shoe.GetPositionAndRotation(out position,out rotation);
+
+        internal void KeepFrontPrint(Vector3 position,Quaternion rotation,float w)
+        {
+            if (w<=0) return;
+            var shoe=limbs[0].shoe;
+            LandShoe(0,Vector3.Lerp(shoe.localPosition,root.InverseTransformPoint(position),w),
+                Quaternion.Slerp(shoe.localRotation,Quaternion.Inverse(root.rotation)*rotation,w));
+        }
+
         internal void MarkRecovery(Vector3 mark,Quaternion facing,float weight)
         {
             for (int i=0;i<2;i++)
@@ -448,7 +504,7 @@ namespace ProjectVolley
             }
         }
 
-        internal void ApplyGait(GaitMotion gait, float w, float legs,float chase,bool blockStep,float gather,
+        internal Vector3 ApplyGait(GaitMotion gait, float w, float legs,float chase,float coast,float gather,
             float platformDrop)
         {
             jumpFoot = gait.JumpFoot;
@@ -533,11 +589,19 @@ namespace ProjectVolley
                 // Drive both links together on the forward pump. A sprint
                 // already has a wider arm arc, so it needs less extra lift.
                 float lead = Mathf.SmoothStep(0,1,swing)*gait.armLead*(8-4.5f*gait.dash);
+                // Between balls let the hands hang. A jog keeps more elbow
+                // flexion than a walk but less than a full sprint.
+                float loose = gait.relaxed;
                 float pitch = -4+reach*15+gait.dash*5-swing*(27+14*gait.dash)+6*back-lead;
                 float elbowOut = 11+5*gait.shuffle+4*gait.settle-4*reach+3*back;
                 float lift = 23-18*reach-6*gait.dash-swing*(35+13*gait.dash)+21*back-lead;
+                float hang=loose*(1-reach);
+                float jog=loose*reach*(1-gait.dash);
+                pitch+=8*hang-4*jog;
+                lift+=45*hang+16*jog;
+                elbowOut+=4*hang;
                 var upper = gait.armFrame * Quaternion.Euler(pitch,0,side*elbowOut) * (Vector3.down*.315f);
-                var lower = gait.armFrame * Quaternion.Euler(lift,-side*(14+5*swing),0) * (Vector3.forward*.315f);
+                var lower = gait.armFrame * Quaternion.Euler(lift,-side*(14+5*swing-9*hang),0) * (Vector3.forward*.315f);
                 // The lifted thigh fills the space in front of the same hip.
                 // As the knuckles pass the belt, open the swing from the
                 // shoulder and turn the forearm out, then close on the way up.
@@ -565,14 +629,15 @@ namespace ProjectVolley
             }
             // A middle blocker keeps the hands at the net, but still has
             // to coast between successive footprints during the approach.
-            float flow=blockStep ? 1 : Mathf.Max(w,chase);
+            float flow=Mathf.Max(coast,Mathf.Max(w,chase));
             float brace=gather*gait.ChaseLoad*legs;
-            if (flow<=0 && !gait.Coasting && brace<=0 && !gait.FinishingSet) return;
+            if (flow<=0 && !gait.Coasting && brace<=0 && !gait.FinishingSet) return Vector3.zero;
             var mass = BodyCentre();
             var shift = brace>0 ? gait.BraceChase(mass)*brace :
                 flow>0 || gait.FinishingSet ? gait.Carry(mass,flow,platformDrop) : gait.LongStep(mass);
             serveSupport = gait.ServeSupport;
-            if (shift.sqrMagnitude < 1e-10f) return;
+            if (shift.sqrMagnitude < 1e-10f) return Vector3.zero;
+            var beforeCarry=hips.localPosition;
             // Solve from the desired centre back to the pelvis. Keep both
             // shoe paths in court space, including the planted support foot.
             var goal = mass+shift;
@@ -635,6 +700,7 @@ namespace ProjectVolley
                 mass = BodyCentre();
             }
             gait.ReleaseFromSupport(mass-goal);
+            return hips.localPosition-beforeCarry;
         }
     }
 }

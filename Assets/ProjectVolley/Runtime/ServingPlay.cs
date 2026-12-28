@@ -145,7 +145,7 @@ namespace ProjectVolley
                 move.JumpDown = motor.Grounded && !motor.Pushing && remaining <= ServeCommandLead;
                 move.JumpUp = false;
                 if (motor.Grounded) PreparePlant(motor,ref move);
-                motor.Tick(Dt,move,time,false,true,Vector3.zero,remaining,plantSteps:ExtensionTicks);
+                motor.Tick(Dt,move,time,false,true,Vector3.zero,remaining,plantSteps:ExtensionTicks,servingJump:true);
             }
             return motor.Feet + serveFacing*.39f + Vector3.up*2.10f;
         }
@@ -199,7 +199,7 @@ namespace ProjectVolley
                 // toss. This changes the chosen swing, never the ball.
                 standingFloat = Drill==Drill.JumpFloat && Player.Grounded && Report.jumps==0 && !Player.Pushing && !input.JumpDown;
                 if (standingFloat) Report.predictedTime=standingArrival;
-                Report.Schedule(ActionTiming.Start(Clock,Report.predictedTime,ServeLead,Easy));
+                Report.Schedule(ServeWindupStart());
                 if (ServeJump && !standingFloat && !Player.Grounded)
                 {
                     // Commit the angle of the hitting arm before it swings.
@@ -209,10 +209,44 @@ namespace ProjectVolley
                     float eta=Mathf.Max(0,Report.scheduledActionTime+ServeLead-Clock);
                     VolleyBall.Weights(eta,true,out float travel,out _);
                     var offset=Ball.Position-Player.Feet+Ball.Velocity*travel-Player.Velocity*eta;
-                    serveReach=Mathf.Clamp(Vector3.Dot(offset,serveFacing)-.399f,0,.124f);
+                    // Keep a small amount of reach in reserve past the
+                    // centre of the ball. An early jump otherwise contacts
+                    // it on the downswing, just after the hand brakes.
+                    serveReach=Mathf.Clamp(Vector3.Dot(offset,serveFacing)-.376f,0,.124f);
                 }
             }
             if (Report.presses > 0) serveAge = Clock-Report.scheduledActionTime;
+        }
+
+        // Project the unspun toss and this jump independently, once at the
+        // second click. With an early takeoff the server may be descending
+        // before the planned strike. Meet the ball a little lower in world
+        // space, without holding a pose or altering the ball or player.
+        private float ServeWindupStart()
+        {
+            float when=Report.predictedTime;
+            // A slightly early pendulum swing otherwise catches the falling
+            // toss with the wrist. Allow the draw to finish before accelerating.
+            if (Underhand && !Easy) return Mathf.Clamp(when-ServeLead,Clock-.018f,Clock+.080f);
+            if (!Float && !ServeJump) return ActionTiming.Start(Clock,when,ServeLead,Easy);
+            if (ServeJump && !standingFloat && !Player.Grounded)
+            {
+                float eta=when-Clock;
+                if (eta>0 && eta<.4f)
+                {
+                    var future=Ball.Position+VolleyBall.FeedTravel(Ball.Velocity,eta,true);
+                    float rise=Player.Feet.y+Player.Velocity.y*eta-4.905f*eta*eta;
+                    VolleyBall.Weights(eta,true,out float travel,out _);
+                    float tossSpeed=Ball.Velocity.y-(9.81f+Ball.Velocity.y*(float)VolleyBall.Drag)*travel;
+                    float descent=Player.Velocity.y-9.81f*eta-tossSpeed;
+                    float error=future.y-rise-2.10f;
+                    float weight=Ease(descent,.6f,1.4f)*Ease(Mathf.Abs(error),.005f,.016f);
+                    when+=weight*Mathf.Clamp(error/Mathf.Max(1,descent),-.012f,.030f);
+                }
+            }
+            // Only the drawing phase can be shortened. At the maximum
+            // advance the forearm is still loading behind the shoulder.
+            return Mathf.Clamp(when-ServeLead,Clock-(Easy ? .050f : .038f),Clock+(Easy ? .145f : .075f));
         }
 
         private float ServiceBend
@@ -390,6 +424,14 @@ namespace ProjectVolley
             };
         }
 
+        internal void ReturnExample(ref MotionInput input)
+        {
+            if (!Report.contacted) return;
+            float age=Clock-Report.contactTime;
+            input.Move=age>=.23f && age<2.1f ? Vector2.up : Vector2.zero;
+            input.Sprint=age>=.96f && age<1.59f;
+        }
+
         // Offline comparison only. Keep the recorded approach and first
         // toss click, replacing take-off and strike timing for a taller toss.
         internal void RetimeServeExample(ref MotionInput input,bool stand)
@@ -404,7 +446,9 @@ namespace ProjectVolley
         {
             // Include a second click mid-swing. Neither an early press nor a
             // late one inside the correction window should change the strike.
-            foreach (float lead in new[] { easy ? .28f : .20f, easy ? .14f : .16f, 0f })
+            float late=(drill==Drill.FloatServe || drill==Drill.JumpFloat || drill==Drill.JumpPower)
+                ? (easy ? .132f : .142f) : (easy ? .14f : .16f);
+            foreach (float lead in new[] { easy ? .28f : .20f, late, 0f })
             {
                 t.Begin(drill,easy,0);
                 for (int i=0; i<300 && !t.Ball.Landed && !t.Report.contacted; ++i)
@@ -421,6 +465,66 @@ namespace ProjectVolley
                     throw new InvalidOperationException($"Serve timing {drill}/{r.mode}: lead={lead}, " +
                         $"click={r.clickTime:F3} contact={r.contactTime:F3} expected={expected:F3}");
             }
+        }
+
+        // Short moving approach with a slightly early jump. The toss is
+        // released once, speed is carried through take-off, and a descending
+        // server still needs enough physical reach for the hand to hit.
+        private static void VerifyServeCarry(TrainingTrial t,Drill drill,bool easy)
+        {
+            t.Begin(drill,easy,0);
+            float entry=0;
+            for (int i=-27;i<500 && !t.Ball.Landed;i++)
+            {
+                bool launch=t.Tracking && t.Report.jumps==0 && !t.Player.Pushing &&
+                    t.Remaining<=t.ServeCommandLead+.085f;
+                if (launch) entry=t.Player.Speed;
+                t.Tick(new MotionInput {
+                    Move=Vector2.up,JumpDown=launch,Pass=i==0 ||
+                        t.Report.jumps>0 && t.Report.presses==0 && t.Remaining<=ServeLead+.048f
+                });
+                if (!t.Player.Grounded && !t.Report.contacted)
+                {
+                    float takeoff=Vector3.ProjectOnPlane(t.Report.takeoffVelocity,Vector3.up).magnitude;
+                    if (entry<=0 || takeoff<.65f*entry || takeoff>entry || Mathf.Abs(t.Player.Speed-takeoff)>.002f)
+                        throw new InvalidOperationException($"Airborne serve {drill}: entry={entry:F3}, " +
+                            $"takeoff={takeoff:F3}, speed={t.Player.Speed:F3}");
+                }
+            }
+            var r=t.Report;
+            if (!r.passed || r.contactProbe>=HandSurface.Wrist || !r.landed || r.landingCenter.z<=0 || r.takeoffFeet.z>=-9)
+                throw new InvalidOperationException($"Early serve {drill}/{easy}: {r.contactSurface} " +
+                    $"launch={r.outgoing:F2}, scale={r.relativeSpeedScale:F2}, landing={r.landingCenter:F2}");
+        }
+
+        private static void VerifyReturnStride(TrainingTrial t,Drill drill)
+        {
+            t.Begin(drill,false,0);
+            FootworkSample frame=default;
+            float arms=0, legs=0, paired=0;
+            int samples=0;
+            for (int i=0;i<660;i++)
+            {
+                var input=ServeExample(t);
+                t.ReturnExample(ref input);
+                t.Tick(input);
+                t.Body.ReadFootwork(ref frame);
+                if (!t.Report.contacted) continue;
+                float age=t.Clock-t.Report.contactTime;
+                if (age<.88f || age>2.09f || t.Player.Speed<1.8f) continue;
+                // Forward return: the advancing shoe and opposite hand
+                // should lead together over several steps, including sprint.
+                float a=frame.leftHand.z-frame.rightHand.z;
+                float b=frame.leftShoe.z-frame.rightShoe.z;
+                arms+=a*a;
+                legs+=b*b;
+                paired+=a*b;
+                samples++;
+            }
+            float phase=paired/Mathf.Sqrt(Mathf.Max(arms*legs,.0001f));
+            float restingHands=(frame.leftHand.y+frame.rightHand.y)*.5f-frame.pelvisMm.y*.001f;
+            if (!t.Report.passed || samples<100 || phase>-.55f || restingHands>-.04f)
+                throw new InvalidOperationException($"Return stride {drill}: n={samples}, phase={phase:F3}, hands={restingHands:F3}");
         }
 
         private static void VerifyServes(TrainingTrial t)
@@ -513,6 +617,12 @@ namespace ProjectVolley
                 if (easy) Debug.Log("Serve check "+info);
                 VerifyServeTiming(t,drill,easy,r.contactTime);
             }
+            foreach (var d in new[] { Drill.JumpFloat,Drill.JumpPower })
+                foreach (bool easy in new[] { false,true }) VerifyServeCarry(t,d,easy);
+
+            foreach (var d in new[] { Drill.UnderServe,Drill.JumpFloat,Drill.JumpPower })
+                VerifyReturnStride(t,d);
+
             // Keep the #63 run-up. The old 27/66 ticks were calibrated to
             // the lower toss. The jump and swing now follow the descent.
             foreach (bool sprint in new[] { false,true })

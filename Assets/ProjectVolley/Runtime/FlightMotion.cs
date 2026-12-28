@@ -527,6 +527,9 @@ namespace ProjectVolley
         // Continue the final airborne velocity into the support phase.
         // The shoes roll onto the heels as the knees absorb the landing.
         // Recover the running stance one foot at a time.
+        private Vector3 landingStep;
+        private Quaternion landingTurn;
+        private float landingRun;
         private void AbsorbLanding(TrainingTrial t,float time)
         {
             var p=t.Player;
@@ -539,6 +542,14 @@ namespace ProjectVolley
             float weight=1-Mathf.Pow(1-Mathf.Clamp01(dt/.19f),2);
             if (time<=0)
             {
+                // When continuing into court, the left foot must carry
+                // the hips until the right foot has come through. Capture
+                // a court-space footprint once, before the stride resumes.
+                var forward=Vector3.ProjectOnPlane(p.Velocity,Vector3.up);
+                landingRun=t.ServeJump && t.Applied.Move.y>.5f ?
+                    Ramp(Vector3.Dot(p.Forward,forward),.72f,1.42f) : 0;
+                landingStep=r.jumpLandingFeet+forward*.142f+p.Forward*.167f-p.Right*.145f;
+                landingTurn=Quaternion.Euler(0,p.Yaw-6,0);
                 lowerSet=t.IsSet && r.passed && r.contactTime>=r.jumpTime;
                 lowerBlock=(t.Drill==Drill.Block || t.Drill==Drill.MoveBlock) &&
                     r.passed && r.contactTime>=r.jumpTime && !t.Applied.Held;
@@ -575,10 +586,15 @@ namespace ProjectVolley
                 var old=descentPose.links[i];
                 var leg=limbs[i];
                 var anchor=old.foot+offset;
-                float shift=i==0 ? Ramp(dt,.043f,.155f) : Ramp(dt,.155f,.275f);
+                // In a running landing the first step starts earlier so
+                // the trailing foot has time to overtake and decelerate.
+                float frontDown=Mathf.Lerp(.155f,.129f,landingRun);
+                float rearDown=Mathf.Lerp(.275f,.257f,landingRun);
+                float frontLift=Mathf.Lerp(.043f,.025f,landingRun);
+                float shift=i==0 ? Ramp(dt,frontLift,frontDown) : Ramp(dt,frontDown,rearDown);
                 // Finish the horizontal recovery step just before loading
                 // the lead foot and starting to raise the trailing one.
-                float slide=i==0 ? Ramp(dt,.043f,.155f-.002f*run) : Ramp(dt,.155f+.002f*run,.275f);
+                float slide=i==0 ? Ramp(dt,frontLift,frontDown-.002f*run) : Ramp(dt,frontDown+.002f*run,rearDown);
                 var heel=Quaternion.Euler(0,old.sole.eulerAngles.y,0);
                 var roll=Quaternion.Slerp(old.sole,heel,rotate);
                 var toe=Vector3.forward*.156f;
@@ -590,9 +606,19 @@ namespace ProjectVolley
                     mark.y=SoleHeight(i,leg.shoe.localRotation)-root.position.y;
                     goal=Vector3.Lerp(goal,mark,stopping);
                 }
+                var goalTurn=leg.shoe.localRotation;
+                float holdStep=i==0 ? landingRun*Ramp(dt,.295f,.216f) : 0;
+                if (holdStep>0)
+                {
+                    var mark=root.InverseTransformPoint(landingStep);
+                    var flat=Quaternion.Inverse(root.rotation)*landingTurn;
+                    mark.y=SoleHeight(i,flat);
+                    goal=Vector3.Lerp(goal,mark,holdStep);
+                    goalTurn=Quaternion.Slerp(goalTurn,flat,holdStep);
+                }
                 var gap=Vector3.ProjectOnPlane(goal-anchor,Vector3.up);
                 var foot=Vector3.Lerp(anchor,goal,slide);
-                var turn=Quaternion.Slerp(roll,leg.shoe.localRotation,shift);
+                var turn=Quaternion.Slerp(roll,goalTurn,shift);
                 foot.y=SoleHeight(i,turn)+Mathf.Sin(shift*Mathf.PI)*Mathf.Min(.075f,gap.magnitude*.46f);
                 if (shift>0) foot.y=Mathf.Max(foot.y,goal.y*shift);
                 // Reapply the unshortened marks after correcting the hip.

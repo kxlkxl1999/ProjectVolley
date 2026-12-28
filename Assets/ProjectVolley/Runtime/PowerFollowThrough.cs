@@ -65,6 +65,58 @@ namespace ProjectVolley
             offset = Vector3.Lerp(offset,baseOffset,relax);
             var shoulder = MoveShoulder(arm,side,offset.y-.483f,offset.z,.201f-side*offset.x);
 
+            PowerArc(stroke,age,shoulder,out var reach,out var hand);
+            // Near the tape let the swing travel along the net. Turn the
+            // entire arm and palm together to retain the open elbow.
+            float depth = -root.TransformPoint(shoulder).z;
+            if (stroke.clearanceWeight > 0 && depth < 1.14f)
+            {
+                float along = stroke.clearanceSide;
+                // Anticipate the turn over a short portion of the authored
+                // arc. Sampling the curve (not future play) keeps the wrist
+                // moving; a hard change of steering at the tape looks like
+                // a second impact. The shoulder stays in today's frame.
+                float shift=ArcClearance(reach,hand,depth,along);
+                if (!stroke.serve)
+                {
+                    float total=shift;
+                    for (int j=-3;j<=3;j++)
+                    {
+                        if (j==0) continue;
+                        PowerArc(stroke,Mathf.Max(0,age+j*TrainingTrial.Dt),shoulder,out var r,out var h);
+                        total+=ArcClearance(r,h,depth,along);
+                    }
+                    shift=Mathf.Lerp(shift,total/7,Mathf.SmoothStep(0,1,age/.027f));
+                }
+                var steer = Quaternion.AngleAxis(along*shift*stroke.clearanceWeight,Vector3.up);
+                reach = steer*reach;
+                hand = steer*hand;
+            }
+            var wrist = shoulder + Vector3.Slerp(reach,arm.hand.localPosition-rest,relax);
+            var pole = Vector3.Slerp(stroke.bend,new Vector3(side,.08f,-.25f),Mathf.SmoothStep(0,1,phase/.49f));
+            var elbow = BendArm(shoulder,wrist,arm.fore.localPosition,pole,1-relax);
+            PlaceArm(arm,shoulder,elbow,wrist);
+            hand = Quaternion.Slerp(hand,arm.hand.localRotation,relax);
+            arm.hand.SetLocalPositionAndRotation(wrist,hand);
+            palmOffset[i] = root.TransformDirection(hand*Vector3.forward*(.065f*(1-relax)));
+            // A standing serve already has a finger curl in progress. Carry
+            // its original clock through contact, including early strikes.
+            arm.grip.Pose(overhandSnap.HasValue ? HandShape.OverServe : HandShape.Spike,1-relax,
+                overhandSnap ?? Mathf.SmoothStep(.08f,1,phase/.26f));
+        }
+
+        private float ArcClearance(Vector3 reach,Quaternion hand,float depth,float along)
+        {
+            var fore=root.TransformDirection(reach);
+            var tip=fore+root.TransformDirection(hand*Vector3.forward)*.18f;
+            return Mathf.Max(NetClearance(fore,depth-.05f,along),NetClearance(tip,depth-.046f,along));
+        }
+
+        private void PowerArc(PowerStroke stroke,float age,Vector3 shoulder,
+            out Vector3 reach,out Quaternion hand)
+        {
+            float phase=Mathf.Clamp01(age/stroke.duration);
+            int side=stroke.side;
             // Sweep the radius in the sagittal plane. Interpolating straight
             // from the high hand to the body would collapse the elbow halfway.
             Vector3 initial = stroke.arm.normalized;
@@ -94,7 +146,7 @@ namespace ProjectVolley
             // the striking side, below the guide hand tucked at the stomach.
             float finish = Mathf.SmoothStep(0,1,(phase-.53f)/.47f);
             var low = trunk.localPosition + trunk.localRotation * new Vector3(side*.083f,.024f,.242f);
-            var reach = Vector3.Slerp(axis*length,low-shoulder,finish);
+            reach = Vector3.Slerp(axis*length,low-shoulder,finish);
 
             // The palm rolls over the ball and the fingers trail the forearm.
             var plane = Quaternion.LookRotation(axis,Vector3.Cross(axis,Vector3.right));
@@ -103,32 +155,8 @@ namespace ProjectVolley
             // the arm still points above the tape. Ease out of the snap so
             // the fingers are already turning when the ball leaves.
             float snap = Mathf.Clamp01(phase/.235f);
-            var hand = Quaternion.Slerp(stroke.hand,roll,snap*(1.55f-.55f*snap));
+            hand = Quaternion.Slerp(stroke.hand,roll,snap*(1.55f-.55f*snap));
             hand = Quaternion.Slerp(hand,Quaternion.Euler(58,-side*31,-side*48),finish);
-            // Near the tape let the swing travel along the net. Turn the
-            // entire arm and palm together to retain the open elbow.
-            float depth = -root.TransformPoint(shoulder).z;
-            if (stroke.clearanceWeight > 0 && depth < 1.14f)
-            {
-                var fore = root.TransformDirection(reach);
-                var tip = fore + root.TransformDirection(hand*Vector3.forward)*.18f;
-                float along = stroke.clearanceSide;
-                float shift = Mathf.Max(NetClearance(fore,depth-.05f,along),NetClearance(tip,depth-.046f,along));
-                var steer = Quaternion.AngleAxis(along*shift*stroke.clearanceWeight,Vector3.up);
-                reach = steer*reach;
-                hand = steer*hand;
-            }
-            var wrist = shoulder + Vector3.Slerp(reach,arm.hand.localPosition-rest,relax);
-            var pole = Vector3.Slerp(stroke.bend,new Vector3(side,.08f,-.25f),Mathf.SmoothStep(0,1,phase/.49f));
-            var elbow = BendArm(shoulder,wrist,arm.fore.localPosition,pole,1-relax);
-            PlaceArm(arm,shoulder,elbow,wrist);
-            hand = Quaternion.Slerp(hand,arm.hand.localRotation,relax);
-            arm.hand.SetLocalPositionAndRotation(wrist,hand);
-            palmOffset[i] = root.TransformDirection(hand*Vector3.forward*(.065f*(1-relax)));
-            // A standing serve already has a finger curl in progress. Carry
-            // its original clock through contact, including early strikes.
-            arm.grip.Pose(overhandSnap.HasValue ? HandShape.OverServe : HandShape.Spike,1-relax,
-                overhandSnap ?? Mathf.SmoothStep(.08f,1,phase/.26f));
         }
 
         private static float NetClearance(Vector3 reach,float space,float along)

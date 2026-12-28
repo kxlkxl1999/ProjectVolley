@@ -137,6 +137,12 @@ namespace ProjectVolley
             torso = Quaternion.Slerp(torso, heading * Quaternion.Euler(59, 0, 0), rise-.095f*fold);
             belt = Quaternion.Slerp(belt, heading * Quaternion.Euler(38, 0, 0), rise);
             trunk.localPosition = hips.localPosition = Vector3.Lerp(hips.localPosition, basePoint, weight);
+            // A lateral running stride can leave the pelvis turned well
+            // away from the ready stance. Carry its yaw through the plant
+            // before the knees follow the new direction of support.
+            if (roll && afterReach<0)
+                hips.localRotation=Quaternion.Slerp(saveBase.hips,hips.localRotation,
+                    SaveBlend(afterReach+meetTime,0,.146f));
             hips.localRotation = Quaternion.Slerp(hips.localRotation, belt, weight);
             trunk.localRotation = Quaternion.Slerp(trunk.localRotation, torso, weight);
             if (drive>0)
@@ -364,6 +370,18 @@ namespace ProjectVolley
                 float kneeClear = shortReach && afterReach < 0 ?
                     SaveBlend(weight,0,.076f)*(1-SaveBlend(weight,.28f,.66f)) : 0;
                 wrist += heading*new Vector3(side*.078f,0,.024f)*kneeClear;
+                // On a long low reach the stepping knee rises under the
+                // playing hand. Open the forearm to the outside, then
+                // extend ahead of the knee before presenting a flat palm.
+                // Late stabs have no time for a wide preparatory sweep.
+                float sweepArm=0;
+                if (flat && reaching && afterReach<0)
+                {
+                    float phase=1+afterReach/meetTime;
+                    sweepArm=SaveBlend(meetTime,.259f,.422f)*SaveBlend(phase,0,.211f)*
+                        (1-SaveBlend(phase,.389f,.638f));
+                    wrist+=heading*Vector3.right*(side*.182f*sweepArm);
+                }
                 float reachLimit = .627f;
                 if (flat && reaching)
                 {
@@ -440,7 +458,7 @@ namespace ProjectVolley
                 // Blend only the bend direction, then solve the elbow once.
                 // Blending elbow positions a second time left it behind on recovery.
                 if (weight < 1f) pole = Vector3.Lerp(restPole.normalized, pole.normalized, weight);
-                pole += heading*Vector3.right*(side*.17f*kneeClear);
+                pole += heading*Vector3.right*(side*(.17f*kneeClear+.29f*sweepArm));
                 if (stepClear > 0)
                     pole = Vector3.Lerp(pole.normalized,heading*new Vector3(side,0,.16f),stepClear);
                 if (roll && reaching && afterReach < 0)
@@ -450,6 +468,25 @@ namespace ProjectVolley
                 limb.hand.localPosition = wrist;
                 limb.hand.localRotation = Quaternion.Slerp(limb.hand.localRotation,handRotation,weight);
                 limb.grip.Pose(shape,weight);
+                if (flat && reaching)
+                {
+                    // Lay the fingertips down ahead of the wrist. A level
+                    // hand leaves a gap beneath them and lets a late hand
+                    // tunnel into the underside of the ball as it lands.
+                    float down=weight*SaveBlend(afterReach,-.152f,-.047f)*
+                        (1-SaveBlend(afterReach,.012f,.114f));
+                    var current=limb.hand.localRotation;
+                    var forward=current*Vector3.forward;
+                    float angle=Mathf.Asin(Mathf.Clamp(forward.y,-1,1));
+                    // Unload the outer fingers as the palm turns and takes
+                    // the support. Their pads should skim the floor.
+                    float fingerHeight=.014f+.005f*SaveBlend(afterReach,-.013f,.017f);
+                    float slope=Mathf.Asin(Mathf.Clamp((wrist.y-fingerHeight)/.181f,0,.25f));
+                    limb.hand.localRotation=Quaternion.AngleAxis(
+                        Mathf.Clamp((angle+slope)*Mathf.Rad2Deg,0,15)*down,
+                        Vector3.Cross(Vector3.up,forward))*current;
+                    limb.grip.BraceThumb(down);
+                }
                 if (shape != HandShape.Floor && palmDown > 0) limb.grip.Pose(HandShape.Floor,palmDown*weight);
                 if (pad>0) limb.grip.BraceThumb(pad*palmDown*weight);
 
@@ -698,7 +735,7 @@ namespace ProjectVolley
     internal sealed partial class TrainingTrial
     {
         private SaveMotion save;
-        private bool saveArmed;
+        private bool saveArmed, yieldingFingers;
         private float digExtension, digStart;
         private float leanIn, launchCrouch;
         private int saveHand;
@@ -709,6 +746,30 @@ namespace ProjectVolley
         private const float FeedTime = 128 * Dt;
         private float pushTime, releaseFoot;
         private const float ChordWindow = 11 * Dt;
+
+        // Finish the airborne reach and absorb the first landing at full
+        // speed. As load travels over the back, ease the turn down to 75%
+        // and back up to normal for the stand. Integrating smoothstep keeps
+        // the angular rate and acceleration continuous at both ends.
+        private const float RollLoad=.132f, RollRelease=.942f, RollRamp=.18f;
+        private const float RollSlow=.25f, RollExtra=RollSlow*(RollRelease-RollLoad);
+        private static float LoadIntegral(float t)
+        {
+            if (t<=0) return 0;
+            if (t>=RollRamp) return t-.5f*RollRamp;
+            float u=t/RollRamp;
+            return t*u*u*(1-.5f*u);
+        }
+        private float SavePhase
+        {
+            get
+            {
+                float time=saveAge-reachAt;
+                if (save!=SaveMotion.Roll || time<=RollLoad) return time;
+                if (time>=RollRelease+RollRamp) return time-RollExtra;
+                return time-RollSlow*(LoadIntegral(time-RollLoad)-LoadIntegral(time-RollRelease));
+            }
+        }
 
         // Ramp force up and down over the first/last 12% of the plant.
         // Its integral is symmetric so the player travels exactly the
@@ -733,7 +794,7 @@ namespace ProjectVolley
                 Player.Velocity = Vector3.zero;
             }
             save = SaveMotion.None;
-            saveArmed = false;
+            saveArmed = yieldingFingers = false;
             digExtension = 0;
             saveAge = readyDrop = leanIn = 0;
         }
@@ -884,7 +945,7 @@ namespace ProjectVolley
                 releaseFoot=Mathf.Max(pushTime,reachAt-(side?.106f:flat?.204f:near?.145f:.215f));
                 Body.PlantSave(saveDir,launchVelocity,driveVelocity,releaseFoot,reachAt,side,saveHand);
                 slideAt = reachAt + (side ? .065f : near ? .072f : flat ? .055f : .15f);
-                saveEnd = slideAt + (side ? 1.55f : near ? 1.22f : flat ? 1.27f : 1.42f);
+                saveEnd = slideAt + (side ? 1.55f+RollExtra : near ? 1.22f : flat ? 1.27f : 1.42f);
                 saveDrag = side ? Mathf.Max(1.8f, speed * speed / 1.85f) : near ? 9.5f : 8.10f;
                 Player.LandedSpeed = 0;
                 Player.Receive = 0;
@@ -922,7 +983,10 @@ namespace ProjectVolley
                 {
                     // Transfer the remaining push through the opposite shoulder
                     // in the original direction, fading before the feet plant.
-                    float carry = 1-Ease(saveAge-reachAt,.49f,.96f);
+                    // Carry velocity is in metres per real second. Waiting for
+                    // the foot plant before braking increases distance as well
+                    // as duration without accelerating the lateral motion.
+                    float carry = 1-Ease(SavePhase,.49f,.96f);
                     var roll = saveDir*(rollCarry*carry);
                     driveVelocity = Vector3.MoveTowards(driveVelocity,roll,Mathf.Max(4,saveDrag)*Dt);
                 }
@@ -955,7 +1019,7 @@ namespace ProjectVolley
         private void DivePose()
         {
             if (Diving)
-                Body.StretchForSave(save, saveDir, Extension, saveAge - reachAt,
+                Body.StretchForSave(save, saveDir, Extension, SavePhase,
                     Ease(saveAge, saveEnd - .835f, saveEnd - .382f), saveHand, saveOffset,
                     Mathf.SmoothStep(0,1,digExtension),saveEnd-saveAge-.07f);
         }
@@ -974,7 +1038,7 @@ namespace ProjectVolley
             {
                 // Keep the lens outside the turning shoulders. Follow the
                 // arc of the head around them, without inheriting its roll.
-                float t=saveAge-reachAt;
+                float t=SavePhase;
                 // Cross the shoulder to the far side of the pelvis before
                 // settling back to centre. Stay low through the tuck. Lifting
                 // the lens while the head drops makes the floor fall away.
@@ -995,7 +1059,7 @@ namespace ProjectVolley
         // behind the touch, then whips the view upwards as it passes us.
         internal void FrameSave(ref float pitch,ref float yaw)
         {
-            float t=saveAge-reachAt;
+            float t=SavePhase;
             bool roll=save==SaveMotion.Roll;
             float down=roll ? 32 : save==SaveMotion.FlatHand ? 38 : 31;
             float side=Vector3.SignedAngle(Player.Forward,saveDir,Vector3.up);
@@ -1009,6 +1073,46 @@ namespace ProjectVolley
             yaw=Mathf.Lerp(yaw,turn,roll ? Ease(t,-.26f,-.045f) : Ease(t,-.226f,-.032f));
         }
 
+        // A descending ball may graze the tip while the bottom of its
+        // sphere still has a clear path to the floor. At the exact sweep
+        // time, look for backing from the palm or a proximal finger joint
+        // under the bottom 3 mm cap. A fingertip alone cannot take the load.
+        private bool SupportedDig(ArmPose now,SkinHit hit,Vector3 ball)
+        {
+            const float cap=.003f;
+            float footprint=Mathf.Sqrt(cap*(2*VolleyBall.Radius-cap));
+            var before=(hit.left ? last.left : last.right).centres;
+            var after=(hit.left ? now.left : now.right).centres;
+            for (int i=0;i<HandSurface.Wrist;i++)
+            {
+                if (i>=HandSurface.PadCount && (i-HandSurface.PadCount)%4>=2) continue;
+                var patch=Vector3.Lerp(before[i],after[i],hit.at);
+                float radius=HandSurface.radii[i];
+                float width=footprint+radius;
+                var delta=ball-patch;
+                if (delta.x*delta.x+delta.z*delta.z<=width*width &&
+                    delta.y>0 && delta.y<=VolleyBall.Radius+radius+.008f) return true;
+            }
+            return false;
+        }
+
+        private void GlanceOffFingers(SkinHit hit,Vector3 ball)
+        {
+            // Preserve the actual fingertip velocity in the contact report.
+            // The unsupported tips yield under load. Use the reduced normal
+            // velocity of that patch for the rebound, leaving gravity and
+            // the swept floor test to decide the rest of the flight.
+            Record(ball,hit,"手指");
+            yieldingFingers=true;
+            var r=Report;
+            float closing=Vector3.Dot(hit.velocity-r.incoming,r.surfaceNormal);
+            hit.velocity-=r.surfaceNormal*(.89f*closing);
+            BrushSurface(ball,hit,hit.at);
+            r.outgoing=Ball.Velocity;
+            r.result="擦指未救起";
+            Ball.ContinueStrike(r.contactTailSeconds);
+        }
+
         private void DiveContact(Vector3 start, ArmPose now)
         {
             if (!Diving) { Contact(start, now); return; }
@@ -1016,6 +1120,12 @@ namespace ProjectVolley
             if (!saveArmed || hit.body) { Deflect(p,hit,now); return; }
             bool hand=hit.probe<=HandSurface.Wrist;
             bool pancake=save==SaveMotion.FlatHand && hand && hit.left==(saveHand<0) && p.y<.21f;
+            if (pancake && hit.probe>=HandSurface.PadCount && hit.probe<HandSurface.Wrist &&
+                !SupportedDig(now,hit,p))
+            {
+                GlanceOffFingers(hit,p);
+                return;
+            }
             string part=hand ? (hit.left ? "左手" : "右手") : (hit.left ? "左前臂" : "右前臂");
             if (saveHand==0)
             {
@@ -1097,7 +1207,9 @@ namespace ProjectVolley
                     if (t.Diving)
                     {
                         motion = t.save;
-                        int after = Mathf.RoundToInt((t.saveAge-t.reachAt)/Dt);
+                        // Support and clearance checks follow the anatomical
+                        // phase. The travel check also samples real time.
+                        int after = Mathf.RoundToInt(t.SavePhase/Dt);
                         if (motion == SaveMotion.Lunge && after == 14 &&
                             (Mathf.Max(t.last.l1.y,t.last.r1.y) > .064f || shoulder.position.y < .135f))
                             throw new InvalidOperationException($"Hands must brace before the chest lands: {drill} {press} " +
@@ -1156,8 +1268,9 @@ namespace ProjectVolley
                                     (after == 58 && chest.right.y*move.x < .76f))
                                     throw new InvalidOperationException($"Roll loaded the head at {after}: hip={chest.localPosition}, head={head}, axis={chest.up}");
                             }
-                            if (after == 90 && (t.Player.Feet.x-lateralStart)*move.x < .48f)
-                                throw new InvalidOperationException("Roll lost its lateral carry");
+                            if (after == 90 && (t.saveAge-t.reachAt < .88f ||
+                                (t.Player.Feet.x-lateralStart)*move.x < .64f))
+                                throw new InvalidOperationException("Shoulder roll rushed or lost lateral carry");
                         }
                         if (motion == SaveMotion.Dive && after == 23 && lateral == 0)
                         {
@@ -1228,6 +1341,9 @@ namespace ProjectVolley
                 Play(Drill.Pancake, easy, Vector2.up, 65, SaveMotion.FlatHand, false);
                 Play(Drill.OutOfReach, easy, Vector2.up, 65, SaveMotion.FlatHand, false);
             }
+            // Same low feed with a late sprint and insufficient hand
+            // coverage. A light finger event can precede the floor impact.
+            Play(Drill.Pancake, false, Vector2.up, 104, SaveMotion.FlatHand, false, runTicks:55);
             Play(Drill.Pancake, true, Vector2.up, 73, SaveMotion.FlatHand, true, runTicks:28);
             Play(Drill.Pancake, true, Vector2.up, 73, SaveMotion.FlatHand, false);
             Play(Drill.Pancake, true, Vector2.up, 90, SaveMotion.FlatHand, false);
@@ -1237,7 +1353,10 @@ namespace ProjectVolley
             Play(Drill.Pancake, false, Vector2.up, 93, SaveMotion.FlatHand, true, runTicks:53);
             Play(Drill.Pancake, false, Vector2.up, 93, SaveMotion.Lunge, true, runTicks:56);
             Play(Drill.OutOfReach, true, Vector2.up, 47, SaveMotion.FlatHand, false);
-            Play(Drill.OutOfReach, true, Vector2.up, 65, SaveMotion.FlatHand, true, runTicks: 37);
+            // The old 37-step example could reach with just the tips.
+            // Start the chase sooner to get the actual hand underneath it.
+            Play(Drill.OutOfReach, true, Vector2.up, 65, SaveMotion.FlatHand, false, runTicks:37);
+            Play(Drill.OutOfReach, true, Vector2.up, 65, SaveMotion.FlatHand, true, runTicks:43);
             Play(Drill.Dive, false, Vector2.up, 65, SaveMotion.Dive, true, lateral: .30f, runTicks:22, space:65);
             Play(Drill.Lunge, false, Vector2.up, 65, SaveMotion.Lunge, true, lateral: -.30f);
             Play(Drill.Dive, false, Vector2.zero, -1, SaveMotion.None, false);

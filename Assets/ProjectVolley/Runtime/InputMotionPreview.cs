@@ -23,6 +23,7 @@ namespace ProjectVolley
             int bias = ReadAuditBias(flags);
             bool oppositeSwipe = Array.IndexOf(flags,"-auditReverse") >= 0;
             bool retime = Array.IndexOf(flags,"-auditRetimed") >= 0;
+            bool returnRun = Array.IndexOf(flags,"-auditReturn") >= 0;
             bool firstPerson = Array.IndexOf(flags,"-auditFirst") >= 0;
             bool lookDown = firstPerson && Array.IndexOf(flags,"-auditLookDown") >= 0;
             bool portrait = Array.IndexOf(flags,"-auditPortrait") >= 0;
@@ -107,6 +108,8 @@ namespace ProjectVolley
                 if (take==null && bias!=0)
                     key += bias<0 ? "-early"+(-bias*4) : "-late"+(bias*4);
                 if (run && lookDown) key+="-lookdown";
+                bool runBack = returnRun && take==null && trial.IsServe;
+                if (runBack) key+="-return";
                 Debug.Log($"Input motion {request} from {serial} as {key}");
                 // These two cameras stay fixed on the court. Never track the
                 // hips when checking whether the floor contact itself slides.
@@ -133,8 +136,13 @@ namespace ProjectVolley
                     }
                     if (matchToss && !trial.WaitingServe)
                         trial.RetimeServeExample(ref controls,stand);
+                    if (runBack) trial.ReturnExample(ref controls);
                     if (filming) lab.Step(controls);
                     else trial.Tick(controls);
+                    // The sliding pre-toss buffer may begin in mid-stride.
+                    // Its first row is the state AFTER the first stored input.
+                    if (i==0 && take!=null && trial.WaitingServe && take.Launch==ReplayTake.Preparation)
+                        trial.ResumeTossApproach(take.At(0));
                     fresh?.Capture(trial,nodes,trial.Ball.Rotation,"audit",false,controls,true);
                     if (firstPerson)
                     {
@@ -266,6 +274,20 @@ namespace ProjectVolley
 
     internal sealed partial class TrainingTrial
     {
+        internal void ResumeTossApproach(ReplayTake.Frame start)
+        {
+            if (!start.grounded || start.charging || !WaitingServe) return;
+            Player.Feet=start.feet;
+            Player.Velocity=start.movement;
+            Player.Yaw=bodyYaw=start.yaw;
+            Player.Pitch=start.pitch;
+            Player.Stride=start.stride;
+            Player.Crouch=start.crouch;
+            ResetGait(true);
+            HoldServiceBall();
+            last=UpdateBody();
+        }
+
         // Commanded phase, not an assertion that the visible surfaces touch.
         internal string ReviewPhase => Diving ?
             (saveAge < pushTime ? "push" : saveAge < slideAt ? "reach" :

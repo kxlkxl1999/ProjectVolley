@@ -182,8 +182,12 @@ namespace ProjectVolley
             var travel=Ball.SweepEnd-start;
             var hit = new SkinHit { at=float.PositiveInfinity,left=left };
             float palmAt=float.PositiveInfinity;
+            // A yielding fingertip is still compressed for the next few
+            // milliseconds. Keep the adjacent palm and forearm collidable.
+            bool yielding=yieldingFingers && left==(saveHand<0) && Clock-Report.contactTime<.025f;
             for (int i=0; i<current.Length; i++)
             {
+                if (yielding && i>=HandSurface.PadCount && i<HandSurface.Wrist) continue;
                 // Palm probes are visited first. A loaded hand and the
                 // adjacent wrist tape can compress against the same ball
                 // together. Never favour a palm that didn't actually hit.

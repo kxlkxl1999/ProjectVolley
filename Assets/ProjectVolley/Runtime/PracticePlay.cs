@@ -249,13 +249,17 @@ namespace ProjectVolley
             else
             {
                 bool left = passType == "左手";
-                // Reach into the flight line with an open elbow. Yield
-                // slightly as the fast ball arrives, then lift the arm.
+                // A wide incoming ball is read before the button press. Reach
+                // long in preparation, then lift from the shoulder instead of
+                // snapping the elbow open after the collision. Player.Receive
+                // still decides whether a real touch is active or passive.
                 float give=ContactPulse();
+                float open=Ease(age,-.315f,-.115f)*Ease(age,.285f,.070f)
+                    * Ease(w,.015f,.31f)*Ease(Clock,0,.12f);
                 Body.RaiseArms(left ? w : 0, left ? 0 : w, .669f+.035f*wideReach-.036f*give,
                     Mathf.Clamp(handSide - Mathf.Sign(handSide)*.2f - .18f*lean-.45f*reachShift, -.58f, .58f),
                     Mathf.Clamp(handHeight - shoulder - .095f + .08f*w, -.47f, .44f)
-                        +.116f*extend-.018f*give, HandShape.Dig);
+                        +.116f*extend-.018f*give, HandShape.Dig, reachOpen:open);
                 if (wideReach>0)
                     Body.CounterReach(left,wideReach,Ease(age,-.253f,.028f)*Ease(age,.39f,.084f));
             }
@@ -307,6 +311,23 @@ namespace ProjectVolley
         private static void VerifyPassVariants(TrainingTrial t)
         {
             VerifySidePlatform(t);
+            // Check the real shoulder, elbow and wrist before the button
+            // edge. Reading an incoming ball cannot activate the dig itself.
+            foreach (bool left in new[] { true, false })
+            {
+                t.Begin(left ? Drill.ReachLeft : Drill.ReachRight,true,0);
+                var shoulder=t.Body.Root.Find(left ? "Left shoulder" : "Right shoulder");
+                for (int i=0;i<41;i++)
+                {
+                    t.Tick(default);
+                    if (i<33) continue;
+                    var elbow=left ? t.last.l0 : t.last.r0;
+                    var wrist=(left ? t.last.left : t.last.right).centres[HandSurface.Wrist];
+                    float angle=Vector3.Angle(shoulder.position-elbow,wrist-elbow);
+                    if (angle<160 || t.Player.Active || t.Report.contacted)
+                        throw new InvalidOperationException($"Wide dig preparation {left} at {i}: {angle}");
+                }
+            }
             // An early accepted command must still be extending in the final
             // 60 ms. A second tap cannot restart it, or shorten the recovery.
             foreach (bool easy in new[] { true, false })

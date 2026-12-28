@@ -405,6 +405,10 @@ namespace ProjectVolley
             float lift = Mathf.Lerp(.025f,setReach.y,prepare);
             float front = Mathf.Lerp(.26f,setReach.z,prepare);
             float side = setReach.x*prepare;
+            // Present the thumb-index web to the forehead. Uncup progressively
+            // on the rising stroke so the pads form the contact window by
+            // the time the ball reaches the hands, even on a late command.
+            float cradle = Ease(browTime-Clock,.045f,.235f);
             // Bring the open thumbs around the chin, then draw them back
             // over the brow before the set. Keep the final receiving window
             // and the independent wrist release unchanged.
@@ -433,7 +437,7 @@ namespace ProjectVolley
                 float change=Mathf.SmoothStep(0,1,platformReady);
                 Body.RaiseArms(gather,gather,front+arc*(1-change),side,lift,HandShape.Set,compress,
                     setter:true,lowMix:change);
-                if (change<1) Body.OpenSetHands(gather*(1-change),wrist,0,0);
+                if (change<1) Body.OpenSetHands(gather*(1-change),wrist,0,0,cradle);
                 // At sprint speed most of the impulse comes from the run.
                 // Start lifting earlier and spread the swing over a longer
                 // arc in time so the forearms do not overtake the ball.
@@ -480,7 +484,7 @@ namespace ProjectVolley
                 Body.RaiseArms(gather,gather,front+arc,side,lift,HandShape.Set,wrist,setter:true);
                 float clear = NetTarget==7 ? Mathf.SmoothStep(0,1,since/.032f)*
                     Mathf.SmoothStep(1,0,(since-.047f)/.047f) : 0;
-                Body.OpenSetHands(gather,wrist,NetTarget==7 ? release : 0,clear,finish);
+                Body.OpenSetHands(gather,wrist,NetTarget==7 ? release : 0,clear,cradle,finish);
             }
         }
 
@@ -552,7 +556,17 @@ namespace ProjectVolley
                 return low ? VolleyBall.Aim(p,floor+adjustment,1.94f,true) :
                     AimSetArc(p,floor+adjustment,quick ? 3.80f : 5.43f);
             }
-            float x = target == 4 ? -3.95f : target == 3 ? 0 : 3.95f;
+            // A higher release shortens the ascent. Aiming for exactly the
+            // same point at an unchanged apex would therefore *increase*
+            // cross-court speed. Take the pin slightly inside the antenna
+            // in proportion to actual lift, before applying trim and scatter.
+            float pin = 3.95f;
+            if (settingForm==SettingForm.Overhead && !Player.Grounded)
+            {
+                float lift = Mathf.Min(Player.Feet.y,Mathf.Max(0,p.y-2.05f));
+                pin -= .29f*Mathf.Clamp01(lift/.40f);
+            }
+            float x = target == 4 ? -pin : target == 3 ? 0 : pin;
             var window = new Vector3(x,2.95f,-.80f)+adjustment;
             if (low) return VolleyBall.Aim(p,window,1.70f,true);
             // Reduce the excess height above the attack window for a middle.
@@ -646,20 +660,25 @@ namespace ProjectVolley
     {
         // Keep both thumbs beneath the ball, opening the index fingers
         // around the sides of the setting window, not through its centre.
-        internal void OpenSetHands(float weight,float wrist,float dump,float clear,Vector3 finish=default)
+        internal void OpenSetHands(float weight,float wrist,float dump,float clear,
+            float cradle,Vector3 finish=default)
         {
             for (int i=0;i<2;i++)
             {
                 // As the ball rolls onto the net-side fingertips in a dump,
                 // allow the far wrist to give as well as the finger joints.
                 float roll = i==1 ? 18*dump : 0;
-                PresentHand(i,(-13-roll)*weight,(i==0 ? 32 : -32)*weight);
-                if (finish.sqrMagnitude>0)
+                float side = i==0 ? -1 : 1;
+                PresentHand(i,(-13-roll+2*cradle)*weight,-side*(32-24*cradle)*weight);
+                // Rotate about the palm centre rather than swinging the
+                // fingertips inwards. Roll alone makes the hands look edge-on.
+                var open = finish-Vector3.forward*(side*9*cradle);
+                if (open.sqrMagnitude>0)
                 {
                     // The two palms are opposed. Flex about a common axis
                     // in the player's frame to follow the same outgoing line.
                     var hand = limbs[i].hand;
-                    var turn = Quaternion.AngleAxis(weight*finish.magnitude,finish);
+                    var turn = Quaternion.AngleAxis(weight*open.magnitude,open);
                     var old = root.InverseTransformDirection(palmOffset[i]);
                     hand.localRotation = turn*hand.localRotation;
                     hand.localPosition += old-turn*old;
@@ -671,7 +690,7 @@ namespace ProjectVolley
                 // Allow the wrist to give beneath the ball without closing
                 // the fingertips into it. They still open fully on release.
                 float curl = wrist>0 ? .60f*wrist : wrist;
-                limbs[i].grip.Pose(HandShape.Set,weight,curl-.36f);
+                limbs[i].grip.Pose(HandShape.Set,weight,curl-.36f+.42f*cradle);
             }
         }
 

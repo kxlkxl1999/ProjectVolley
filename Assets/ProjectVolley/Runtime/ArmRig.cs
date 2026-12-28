@@ -133,7 +133,7 @@ namespace ProjectVolley
         }
 
         internal void RaiseArms(float left, float right, float forward, float lateral, float overhead,
-            HandShape shape, float pulse = 0, bool setter = false,float lowMix=0)
+            HandShape shape, float pulse = 0, bool setter = false,float lowMix=0, float reachOpen=0)
         {
             bool both = Mathf.Min(left,right) > .01f;
             for (int i = 0; i < 2; ++i)
@@ -161,6 +161,14 @@ namespace ProjectVolley
                 var offset = limb.hand.localRotation * Vector3.forward * (.065f*w);
                 Vector3 palm = Vector3.Lerp(limb.hand.localPosition,centre,w);
                 Vector3 wrist = palm-offset;
+                if (reachOpen>0)
+                {
+                    // Open the elbow while reading a wide dig. Swing the long
+                    // lever about the shoulder, retaining a little flexion.
+                    // The hand and collision probes follow the same wrist.
+                    var line=wrist-shoulder;
+                    wrist=shoulder+Vector3.Lerp(line,line.normalized*.641f,reachOpen);
+                }
                 // An overhead setting window needs both elbows in front of
                 // the shoulders and open to the sides, even on a back set.
                 // Steering the hinge leaves the swept palm centre untouched.

@@ -76,6 +76,18 @@ namespace ProjectVolley
                             if (Vector3.Dot(l,t.Player.Forward) < .12f || Vector3.Dot(r,t.Player.Forward) < .12f ||
                                 Vector3.Dot(l,t.Player.Right) > -.09f || Vector3.Dot(r,t.Player.Right) < .09f)
                                 throw new InvalidOperationException($"Set elbow plane: {l}, {r}");
+                            // At the brow the thumb web and part of the back of
+                            // each hand must be visible, with soft index joints.
+                            var head = t.Body.Root.Find("Head").position;
+                            foreach (string prefix in new[] {"Left ", "Right "})
+                            {
+                                var palm = t.Body.Root.Find(prefix+"hand");
+                                var joint = palm.Find(prefix+"index 1").Find(prefix+"index 2");
+                                float flex = Quaternion.Angle(Quaternion.identity,joint.localRotation);
+                                float back = Vector3.Dot(palm.up,(head-palm.position).normalized);
+                                if (back<.42f || flex<10 || flex>25)
+                                    throw new InvalidOperationException($"Set gather {prefix} back={back:F2} index={flex:F1}");
+                            }
                             if (!t.SetterLocked || t.SetViewYaw(-60) != t.SetViewYaw(60))
                                 throw new InvalidOperationException("Setter tracked incoming horizontal motion");
                         }
@@ -180,6 +192,11 @@ namespace ProjectVolley
                     float height = number==3 ? (quick ? 3.40f : 4.57f) : quick ? 3.80f : 5.43f;
                     if (Mathf.Abs(ground.passApex-height)>.025f || Mathf.Abs(jump.passApex-height)>.025f)
                         throw new InvalidOperationException($"Set apex on {number} quick={quick} {ground.passApex} vs {jump.passApex}");
+                    if (number==4 && !quick && (jump.outgoing.y>=ground.outgoing.y ||
+                        Mathf.Abs(jump.outgoing.x)>=Mathf.Abs(ground.outgoing.x) ||
+                        jump.landingCenter.x<ground.landingCenter.x+.16f))
+                        throw new InvalidOperationException($"Outside jump set overran: {ground.outgoing} vs {jump.outgoing}, "+
+                            $"landing x={ground.landingCenter.x:F2}/{jump.landingCenter.x:F2}");
                 }
             }
             foreach (int number in new[] { 1,6 })

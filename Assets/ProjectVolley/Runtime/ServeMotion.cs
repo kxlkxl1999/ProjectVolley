@@ -127,7 +127,7 @@ namespace ProjectVolley
             if (under)
             {
                 // A straight-arm sweep from the right hip, through the bottom
-                // of the arc and across to the left after striking the ball.
+                // of the arc, then up the serving lane as the shoulder opens.
                 // Match the angular velocity across contact. The outgoing
                 // cubic eases to rest only at the far end of the swing.
                 float phase = Mathf.Clamp01(age/strikeAge);
@@ -135,9 +135,12 @@ namespace ProjectVolley
                 // Match angular velocity at the bottom of the pendulum,
                 // then coast into recovery without a second held pose.
                 float backswing=.61f*load+.39f*Ramp(toss,0,.77f);
-                float tail = Mathf.Clamp01((age-strikeAge)/(5*36*strikeAge/102));
-                float theta = Mathf.Lerp(1,-46,backswing) + 102*phase*phase*(2-phase) + 36*(1-Mathf.Pow(1-tail,5));
-                float yaw = Mathf.Lerp(-24,4,swing)-37*Ramp(age-strikeAge,0,.24f);
+                const float finish=52;
+                float tail = Mathf.Clamp01((age-strikeAge)/(5*finish*strikeAge/102));
+                float theta = Mathf.Lerp(1,-46,backswing) + 102*phase*phase*(2-phase) + finish*(1-Mathf.Pow(1-tail,5));
+                // Travel with the ball. Hip rotation already brings the
+                // shoulder forward, so do not pull the fist across the navel.
+                float yaw = Mathf.Lerp(-24,4,swing)-5*Ramp(age-strikeAge,0,.24f);
                 var plane = Quaternion.Euler(-theta,yaw,0);
                 var outside = hips.localRotation*Vector3.right;
                 float open = .271f*(1-Ramp(phase,.57f,1));

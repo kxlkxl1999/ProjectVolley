@@ -1,6 +1,12 @@
-# 动作复核 · 0.9.6
+# 动作复核 · 0.9.7
 
 同一组按键和来球，在原版和候选版各跑一次。先看正常速度，再同步看两个机位的慢放。记录每个问题的球次、物理帧、镜头、身体部位、当时的支撑点和预期的下一步。实现和复核分开，复核时先看成片，再查数据和代码。
+
+## 发球后跑回场
+
+用独立测试目录保存输出。沿用下文的自动复测参数，在专项命令中用 `-auditReturn -auditPro -auditMotion SRV-005:0:188:235:2,SRV-004:0:188:235:2,SRV-001:0:92:235:2` 代替整套脚本选项。只对球号 0 的发球示例开启回场输入。出球 0.23 秒后前跑，0.96 至 1.59 秒间冲刺，2.1 秒后松开方向。对比双手和双鞋局部前后位置之差的相关性，检查足底滑动、重心、停步后的手高。脚本单列，不能当成玩家的原始跑动。
+
+存档可能从持球移动的中途开始。首行已经是执行第一次记录输入后的状态，重放时接回该行的脚下位置、速度、朝向和步相，再执行第二行。截断前的完整步态历史不能从这一行还原。
 
 ## 现场复查
 
@@ -17,7 +23,7 @@
 先设置 `VOLLEY_TEST_NOTES` 指向本地已有的反馈目录。下面演示左侧翻滚第 21 球。另一份档案需要使用对应的编号和帧范围。输出到新的临时目录，原反馈不导入新版。
 
 ```powershell
-$player = Join-Path $PWD 'Builds/v0.9.6/ProjectVolley.exe'
+$player = Join-Path $PWD 'Builds/v0.9.7/ProjectVolley.exe'
 $out = Join-Path $env:TEMP ('volley-' + [guid]::NewGuid())
 New-Item -ItemType Directory -Path $out | Out-Null
 $cuts = 'DEF-002-L:21:264:126:2,DEF-002-L:21:264:126:2:mirror'
@@ -41,12 +47,12 @@ python Tools/motion_review.py --check-flight "$out/motion/joints.csv"
 
 0.9.4 基准覆盖侧垫、扣球、鱼跃、侧扑、手背、二传、下手发球、跳飘和连续拦网。旧输入 SET-002 第 52 球在 0.9.3 和0.9.5 都未追上新版来球，单独保留为未命中案例。
 
-## 0.9.6 全套脚本复测
+## 0.9.7 全套脚本复测
 
 在项目根目录运行，使用已经构建的 Windows 版和带 NumPy 的 Python 3。0 号球为离线脚本。下面命令不需要个人录音或反馈。脚本描述操作，球、人体和动作通过训练时的同一条更新路径计算。
 
 ```powershell
-$player = Join-Path $PWD 'Builds/v0.9.6/ProjectVolley.exe'
+$player = Join-Path $PWD 'Builds/v0.9.7/ProjectVolley.exe'
 $out = Join-Path $env:TEMP ('volley-check-' + [guid]::NewGuid())
 New-Item -ItemType Directory -Path $out | Out-Null
 $options = "-volleyCheck -rigPreview `"$out`" -auditSuite -auditGait -auditOnly -auditFull -auditPro -auditIntent -batchmode -force-d3d11 -logFile `"$out/player.log`""

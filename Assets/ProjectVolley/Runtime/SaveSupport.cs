@@ -96,6 +96,18 @@ namespace ProjectVolley
                         Mathf.Max(Vector3.Dot(location-root.position,line)+.103f,travel-.512f)));
                     var markGoal=root.position+line*Mathf.Min(reach,travel+.14f)+
                         (roll ? root.forward*.094f : root.right*(side*.184f));
+                    // A lateral chase can start a roll with the far shoe
+                    // in swing. Brake that foot alongside the loaded leg.
+                    // Stepping across the planted ankle would thread one
+                    // shin through the other while the pelvis drops.
+                    if (roll && side!=hand)
+                    {
+                        var support=limbs[1-i].shoe.position;
+                        var outward=side*root.right;
+                        float spacing=Vector3.Dot(markGoal-support,outward);
+                        if (spacing<.204f)
+                            markGoal=support+.204f*outward;
+                    }
                     float amount = gap>.004f ? 1 : Ramp(duration,.12f,.30f);
                     mark=Vector3.Lerp(location,markGoal,amount);
                     down=Mathf.Clamp(stepTime-.017f*Ramp(gap,.023f,.067f),.051f,.157f);
@@ -198,6 +210,41 @@ namespace ProjectVolley
             var held=root.InverseTransformPoint(floorPalm[place])-heel;
             held.y=wrist.y;
             return Vector3.Lerp(held,wrist,Ramp(time,end,end+.119f));
+        }
+
+        // As the chest passes over the posted palm, the forearm turns
+        // towards the exit. Allow the fingers to swing with it. Near a
+        // vertical forearm, the anatomical wrist limit tips them down.
+        // Lift the heel of the hand as needed, flexing the elbow so that
+        // the distal pads stay above the floor at the same bone lengths.
+        private void RollHandSupport(float time,int hand)
+        {
+            float load=Ramp(time,.459f,.552f)*Ramp(time,.992f,.887f);
+            if (load<=0) return;
+            var limb=limbs[hand>0 ? 1 : 0];
+            var wrist=limb.hand.localPosition;
+            var rotation=limb.hand.localRotation;
+            var shoulder=limb.upper.localPosition;
+            var elbow=limb.fore.localPosition;
+            var forward=Vector3.ProjectOnPlane(wrist-elbow,Vector3.up);
+            float align=Ramp(forward.magnitude,.016f,.067f);
+            if (align>0)
+            {
+                var open=Quaternion.LookRotation(forward,Vector3.up)*Quaternion.Euler(1,0,0);
+                rotation=Quaternion.Slerp(rotation,open,.67f*align*load);
+                limb.hand.localRotation=rotation;
+            }
+            var pole=elbow-.5f*(shoulder+wrist);
+            for (int k=0;k<2;k++)
+            {
+                var final=WristEnvelope((wrist-elbow).normalized,rotation);
+                float gap=.019f-wrist.y-.183f*(final*Vector3.forward).y;
+                if (gap<=0) break;
+                wrist.y+=load*gap;
+                elbow=SaveJoint(shoulder,wrist,pole,.314f,.061f);
+                PlaceArm(limb,shoulder,elbow,wrist);
+                limb.hand.localPosition=wrist;
+            }
         }
 
         // Two finite forces: first let the centre descend over the
@@ -310,6 +357,7 @@ namespace ProjectVolley
             if (side && time>=.131f)
             {
                 ShoulderCarry(time,hand);
+                RollHandSupport(time,hand);
                 return;
             }
             float late=Ramp(meetTime,.26f,.418f);

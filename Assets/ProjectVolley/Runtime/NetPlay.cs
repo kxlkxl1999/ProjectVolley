@@ -283,7 +283,7 @@ namespace ProjectVolley
             }
             float armAge=release*PlantTicks*Dt+air;
             Body.PrepareHit(armAge, air, load, strikingLeft, swingAge, foldAge, drawDistance, AttackLead,
-                stretch || isRightAction,drawStanding,PlantETA+armAge);
+                stretch || isRightAction,drawStanding,PlantETA+armAge,attackAim.x);
         }
 
         private void NetInput(ref MotionInput input)
@@ -382,6 +382,7 @@ namespace ProjectVolley
 
         private void NetPose()
         {
+            Body.ResetStrikeSocket();
             if (planAttack) PlanAttack();
             if (netRole == NetRole.Setter) SettingPose();
             else AttackOrBlockPose();
@@ -1069,6 +1070,9 @@ namespace ProjectVolley
             palmOffset[i] = root.TransformDirection(offset);
         }
 
+        private Vector3 strikeSocketOffset;
+        internal void ResetStrikeSocket() => strikeSocketOffset=Vector3.zero;
+
         internal void AttackReach(bool left,float weight,Vector3 aim,bool tip,float pulse,Vector3 planned,
             float drop)
         {
@@ -1079,7 +1083,11 @@ namespace ProjectVolley
             int side = left ? -1 : 1;
             Vector3 draw = arm.upper.localPosition;
             Vector3 hinge = arm.fore.localPosition;
-            if (!tip) aim.x += side*Mathf.Lerp(.020f,.009f,Mathf.Clamp01(drop/.080f));
+            if (!tip)
+            {
+                aim.x += side*Mathf.Lerp(.020f,.009f,Mathf.Clamp01(drop/.080f));
+                aim -= strikeSocketOffset;
+            }
             RaiseArms(left ? weight : 0,left ? 0 : weight,aim.z,aim.x,aim.y,
                 tip ? HandShape.Tip : HandShape.Spike,pulse);
             // An outstretched tap approaches the ball from below. On a wide
@@ -1226,7 +1234,7 @@ namespace ProjectVolley
         }
 
         internal void PrepareHit(float armAge, float air, float load, bool left, float swingAge, float foldAge,
-            float distance, float attackLead, bool tip, float standing,float eta)
+            float distance, float attackLead, bool tip, float standing,float eta,float lateral)
         {
             // At the plant keep the actual starting angle and its tangent.
             // The ball guides the backswing, then only the time since the
@@ -1262,8 +1270,19 @@ namespace ProjectVolley
             float balance = Mathf.SmoothStep(1,0,(foldAge-.085f)/.25f);
             float shoulderDrive = load*Mathf.SmoothStep(0,1,(swingAge-.07f)/.10f) *
                 Mathf.SmoothStep(1,0,foldAge/.13f);
+            int handSide=left ? -1 : 1;
             trunk.localRotation *= Quaternion.Euler(-25*coil + 17*fold,
-                (left ? -1 : 1)*(24*coil-12*fold), (left ? -1 : 1)*8*shoulderDrive);
+                handSide*(24*coil-12*fold), handSide*8*shoulderDrive);
+            // Tilt away from the hitting arm, more when the set crosses
+            // the midline. Keep that load past contact as the arm unwinds.
+            // The chosen target stays in court space, not on the collar.
+            float across=Ramp(-handSide*lateral,.04f,.38f);
+            float lean=tip ? 0 : handSide*(1.8f+5.0f*across)*load*
+                Ramp(swingAge,0,attackLead-.01f)*Ramp(foldAge,.215f,.028f);
+            var socket=new Vector3(handSide*.201f,.483f,0);
+            var before=trunk.localRotation*socket;
+            trunk.localRotation*=Quaternion.Euler(0,0,lean);
+            strikeSocketOffset=trunk.localRotation*socket-before;
             SetCollar();
             if (air > 0) AttackLegs(air,swingAge,load,left);
             for (int i = 0; i < 2; i++)

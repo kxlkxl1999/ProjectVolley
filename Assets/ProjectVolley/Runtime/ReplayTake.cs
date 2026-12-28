@@ -8,7 +8,7 @@ namespace ProjectVolley
     {
         internal const int Rate = 120;
         private const int Capacity = Rate * 12;
-        private const int Preparation = Rate * 2;
+        internal const int Preparation = Rate * 2;
         private const int Recovery = Rate * 3 / 2;
 
         [System.Serializable]

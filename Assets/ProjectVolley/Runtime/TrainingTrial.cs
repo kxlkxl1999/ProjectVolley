@@ -433,7 +433,8 @@ namespace ProjectVolley
                 freeJump: !IsNet && !IsServe && !IsDive,
                 coast: !ReviewOldGait && footworkMotion.CoastOnRelease &&
                     (!LockView && !DedicatedSteps && !ReachPass || IsSet && r.contacted),
-                plantSteps: IsSet || IsServe || Drill==Drill.Block || Drill==Drill.MoveBlock ? ExtensionTicks : 0);
+                plantSteps: IsSet || IsServe || Drill==Drill.Block || Drill==Drill.MoveBlock ? ExtensionTicks : 0,
+                servingJump: ServeJump && !WaitingServe && r.jumps==0);
             // Small free-look turns start at the neck. Align shoulders when
             // the feet move or a play begins. Keep the control axes unchanged.
             bool align = LockView || Diving || Player.Speed > .25f || Player.Charging || Player.Pushing || Player.Active;
@@ -526,7 +527,10 @@ namespace ProjectVolley
             {
                 r.action=passType;
                 hitsAtReceive=Ball.NetHits;
-                Record(p,contact,passType=="双臂垫球" ? "前臂" : passType);
+                // The intent is a single-arm dig even when the forearm,
+                // rather than the hand, made the first physical contact.
+                bool forearm=contact.probe>HandSurface.Wrist && (passType=="左手" || passType=="右手");
+                Record(p,contact,forearm ? contact.Region() : passType=="双臂垫球" ? "前臂" : passType);
                 Receive(p,now);
                 Ball.ContinueStrike(tail);
             }
