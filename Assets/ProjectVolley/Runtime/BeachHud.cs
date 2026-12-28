@@ -84,7 +84,7 @@ namespace ProjectVolley
             }
             Text(new Rect(84,401,420,32),"WASD 移动  ·  Shift 加速  ·  空格松开起跳",17,Paper);
             Text(new Rect(84,435,420,32),"左键接、传、扣  ·  右键轻拍  ·  按住左键拦网",17,Paper);
-            Text(new Rect(84,469,420,32),start?"发球先左键抛球，再点左键挥臂。":"",16,Gold);
+            Text(new Rect(84,469,420,32),start?"左键抛球，再点左键挥臂    /    L  沙排反馈":"",16,Gold);
             Button(Begin,start?"开始比赛      Enter":"继续比赛      Enter",true,true);
             Button(Home,start?"返回训练场      Esc":"退出本场并返回训练      M");
         }
@@ -106,8 +106,15 @@ namespace ProjectVolley
             Box(new Rect(960,28,286,40),Night);
             Center(new Rect(960,28,286,40),$"{Cams[cam]}   Tab    ·   {(slow<1?"慢速":"常速")} F   ·   Esc",15,Paper);
         }
+        private void NoteHint(Rect rect)
+        {
+            Box(rect,Night);
+            string notice=lab.Dialog.Notice;
+            Center(rect,string.IsNullOrEmpty(notice) ? "B   语音 / 文字反馈      ·      L   沙排反馈记录" : notice,16,Aqua);
+        }
         private void Result()
         {
+            NoteHint(new Rect(298,425,689,40));
             Box(new Rect(298,470,689,206),Night);
             var c=score.Winner==0 ? Aqua : Coral;
             Box(new Rect(298,470,689,5),c);
@@ -164,11 +171,12 @@ namespace ProjectVolley
         private void DrawReview()
         {
             Box(new Rect(22,18,1236,67),Night);
-            Button(Prior,"[");Button(Later,"]");
-            Center(new Rect(101,29,202,45),$"第 {reviewIndex+1} 球  /  {tape.history.Count}",19,Paper,true);
+            if(!InArchive){Button(Prior,"[");Button(Later,"]");}
+            Center(new Rect(101,29,202,45),InArchive ? $"反馈  ·  第 {point.number} 球" : $"第 {point.number} 球  /  {tape.history.Count}",19,Paper,true);
             Center(new Rect(377,29,460,45),$"第 {point.set} 局    {point.us} — {point.them}    ·    {point.reason}",18,point.winner==0?Aqua:Coral);
             Button(ToggleClip,clip?"H     看整球":"H     精彩片段");
-            Button(Back,"V     返回判分",true);
+            Button(Back,InArchive ? "V     返回反馈" : "V     返回判分",true);
+            NoteHint(new Rect(800,100,445,37));
             Box(new Rect(22,537,1236,166),Night);
             Text(new Rect(47,544,400,35),$"{(clip?"精彩时刻":"整球回放")}     {cursor:0.00} / {point.End:0.00} s    ·   帧 {sample.tick}",17,Gold);
             string who=sample.last<0?"准备":Names[sample.last]+"   第 "+sample.hits+" 次触球";

@@ -14,6 +14,8 @@ namespace ProjectVolley
             internal Runner(int id) { this.id=id; }
             internal Vector3 feet, velocity, target, takeoff;
             internal float yaw, squat, jumpAt, jumpHeight, landAt, recover, meet;
+            // WASD stays in the original player frame during a receiving pivot.
+            internal float controlYaw, setYaw, yawSpeed, setHold, setLook;
             internal int turn;
             internal BeachAction action;
             internal bool takenOff;
@@ -23,7 +25,8 @@ namespace ProjectVolley
                 feet=target=takeoff=start;
                 velocity=Vector3.zero;
                 action=BeachAction.Ready;
-                yaw=facing; squat=0;
+                yaw=controlYaw=setYaw=facing; squat=0;
+                yawSpeed=setLook=0; setHold=-10;
                 jumpAt=landAt=recover=-1; takenOff=false;
                 meet=-10; turn=-1;
             }
@@ -167,6 +170,7 @@ namespace ProjectVolley
             int a=team*2;
             Receiver=Rules.LastTeam==team && !Rules.LastBlock ? Rules.LastPlayer^1 :
                 Cost(a,Spot)<=Cost(a+1,Spot) ? a : a+1;
+            if(Need==BeachAction.Set) SetStance();
             float behind=Cost(Receiver,Spot)-Mathf.Max(0,eta-.19f)*4.55f;
             if ((behind>.62f || eta<.18f) && Need!=BeachAction.Pass)
             {
@@ -198,6 +202,46 @@ namespace ProjectVolley
             }
         }
 
+        // Keep a full shoulder turn separate from the camera blend. Both the
+        // local player's camera and recorded views read this at simulation rate.
+        internal float SetLook(int id) => Players[id].setLook;
+
+        private void SetStance()
+        {
+            var p=Players[Receiver];
+            // Project the partner's attack position, including their ability
+            // to approach. Previewing consumes no shot noise or random numbers.
+            var end=PartnerTarget(p.id,true,false,Bot(p.id) ? 0 : Trim,out _);
+            var line=Flat(end-Goal);
+            float f=Forward(p.id/2);
+            // A nearly vertical set has no reliable left/right bearing.
+            if(line.sqrMagnitude<.04f) line=Vector3.forward*f;
+            p.setYaw=Mathf.Atan2(line.x,line.z)*Mathf.Rad2Deg;
+            Spot=Flat(Goal)-Face(p.setYaw)*Offset(BeachAction.Set).z;
+            Spot.z=-f*Mathf.Max(.38f,-Spot.z*f);
+        }
+
+        private void FacePlay(Runner p)
+        {
+            bool approach=p.id==Receiver && Need==BeachAction.Set && Until<.96f && Until>-.11f;
+            bool hold=Clock<p.setHold;
+            bool present=approach || hold;
+            // Keep the ball in sight while moving under it. Finish squaring
+            // the view before the hand action and linger through the release.
+            float look=hold ? 1 : approach ? Mathf.InverseLerp(.62f,.20f,Until) : 0;
+            p.setLook=Mathf.MoveTowards(p.setLook,Mathf.SmoothStep(0,1,look),Dt*3.9f);
+            if(present || p.setLook>0 || Mathf.Abs(p.yawSpeed)>.2f)
+            {
+                float aim=present ? p.setYaw : p.controlYaw;
+                p.yaw=Mathf.SmoothDampAngle(p.yaw,aim,ref p.yawSpeed,present ? .135f : .175f,355f,Dt);
+            }
+            else
+            {
+                p.yawSpeed=0;
+                p.yaw=Bot(p.id) ? Mathf.MoveTowardsAngle(p.yaw,p.controlYaw,Dt*310) : p.controlYaw;
+            }
+        }
+
         internal void Step(MotionInput input)
         {
             if(Rules.RallyOver) return;
@@ -217,10 +261,12 @@ namespace ProjectVolley
                     Wind(p,BeachAction.Serve,time,Ball.Position+VolleyBall.FeedTravel(Ball.Velocity,Mathf.Max(0,time-Clock),true));
                 }
             }
+            if(Need==BeachAction.Set) SetStance();
             for (int i=0;i<4;i++)
             {
                 var p=Players[i];
                 if (Bot(i)) Think(p); else Human(p,input);
+                FacePlay(p);
                 Move(p);
             }
             Separate(0,1); Separate(2,3);
@@ -412,13 +458,13 @@ namespace ProjectVolley
                 goal=new Vector3(Lane(id)*1.9f,0,-depth*s);
             }
             float speed=take || block ? 5.25f : 3.8f;
-            if (Clock<hitAt+.09f && !block) goal=p.feet;
+            if ((Clock<hitAt+.09f || Clock<p.setHold) && !block) goal=p.feet;
             Vector3 desired=Approach(p,goal,speed);
             if(p.recover>Clock && p.meet<Clock) desired=Vector3.zero;
             Drive(p,desired);
             float turn=take || block || p.action!=BeachAction.Ready ? 0 :
                 Mathf.Clamp(Mathf.Atan2((Ball.Position.x-p.feet.x)*s,Mathf.Max(1,Mathf.Abs(Ball.Position.z-p.feet.z)))*Mathf.Rad2Deg,-46,46);
-            p.yaw=Mathf.MoveTowardsAngle(p.yaw,(s>0 ? 0 : 180)+turn,Dt*310);
+            p.controlYaw=(s>0 ? 0 : 180)+turn;
         }
         internal bool Tracking => Tossed && (Serving || Rules.Live);
         private float holdingRelease;
@@ -427,7 +473,7 @@ namespace ProjectVolley
             float s=Forward(0);
             if(!Tracking && (Rules.Server!=0 || !Tossed))
             {
-                p.yaw=Mathf.Clamp(Mathf.DeltaAngle(s>0 ? 0 : 180,p.yaw)+.105f*input.Mouse.x,-65,65)+(s>0 ? 0 : 180);
+                p.controlYaw=Mathf.Clamp(Mathf.DeltaAngle(s>0 ? 0 : 180,p.controlYaw)+.105f*input.Mouse.x,-65,65)+(s>0 ? 0 : 180);
                 Pitch=Mathf.Clamp(Pitch-input.Mouse.y*.092f,-57,70);
             }
             else if(!Easy && (Serving ? UntilServe<.39f : Until<.44f && GoalTeam==0 || Blocker==0))
@@ -450,7 +496,7 @@ namespace ProjectVolley
                     charging=false;
                 }
             }
-            var intent=(Face(p.yaw)*input.Move.y+Right(p.yaw)*input.Move.x).normalized*(input.Sprint ? 5.65f : 3.72f);
+            var intent=(Face(p.controlYaw)*input.Move.y+Right(p.controlYaw)*input.Move.x).normalized*(input.Sprint ? 5.65f : 3.72f);
             if(Tracking && Easy && Receiver==0 && Until<.65f && Until>.035f && !p.Air)
             {
                 var small=Flat(Spot-p.feet);
@@ -674,6 +720,16 @@ namespace ProjectVolley
                 dest=PartnerTarget(id,set,dig,steer,out time);
                 float jitter=dig ? .47f : .115f;
                 dest+=new Vector3(Range(-jitter,jitter),0,Range(-jitter,jitter));
+                if(set && p.action==BeachAction.Set)
+                {
+                    // A small wrist correction remains possible. A late change
+                    // of target cannot send a ball sideways through the shoulders.
+                    var line=Flat(dest-b);
+                    float heading=Mathf.Atan2(line.x,line.z)*Mathf.Rad2Deg;
+                    var course=Face(Mathf.MoveTowardsAngle(p.yaw,heading,9));
+                    dest+=line.magnitude*course-line;
+                    p.setHold=Clock+.21f;
+                }
                 description=dig ? "扑救" : set ? "二传" : "一传";
                 impact=dig ? 1.22f : set ? .64f : .54f;
             }

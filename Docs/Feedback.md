@@ -1,6 +1,28 @@
 # 给刚才这一球留反馈
 
-**0.10.0 · 按发行包隔离，按球记录，按轮复查**
+**0.10.1 · 按发行包隔离，按球记录，按轮复查**
+
+## 沙排 2v2
+
+在判分或回放时按 B。点「开始录音」，说完点「停止录音」，可点「再录一条」。也可以直接输入文字。Ctrl + Enter 保存，Esc 取消。每条语音独立附带同一整球，文字附在第一条。要标记另一个瞬间，先保存，再移到新位置按 B。每条最长 60 秒。
+
+沙排赛前、判分或回放按 L 可只看本版沙排反馈。训练的 L 列表同时列出两种记录。Enter 重开原来的机位和时间点，空格继续，V 回到列表。在已存回放中再按 B 可补充意见。T 重发来球只适用于训练。
+
+### 从文件分析一次沙排反馈
+
+```powershell
+$notes = @(& .\Tools\ReadFeedback.ps1 -Drill BCH-2V2 -NewestFirst -AsObject)
+if ($notes.Count) {
+    python Tools/beach_feedback.py $notes[0].JsonPath
+}
+```
+
+- 每场生成独立编号，结合全场球序组成 trialId。round 表示局号。用 -Round 指定局号，不指定时默认读取沙排全部局。保留 JSON、同名 .jsonl.gz 及录音 .wav。只在本机保存。
+- telemetry.beachView 记录按键时刻、相邻物理步、插值比例、回放区间、暂停和倍速、机位、焦点、相机世界坐标和四元数、垂直视场角和宽高比。另记按键 UTC 和保存 UTC。窗口比例改变时两侧取景可能稍有变化。
+- 轨迹首行是 projectvolley.beach.v1 头，含构建、比赛、触球索引和骨架层次。以后每行一帧，state 包含四人位置、速度、动作与目标、朝向和视线，以及球位、速度、自旋、网形变、触球和比分相关状态。inputs 从上一帧之后排到当前步，含两次采样之间的短按。默认每秒 60 帧，事件及判分另存物理帧。按存好的骨架和球轨迹还原画面。
+- pose 用 Base64 保存小端 float32，每个骨骼依次为父级空间位置 xyz、旋转 xyzw、缩放 xyz。球员索引 0、1、2、3 依次为你、搭档、对手 1、对手 2。工具加 `--csv 新文件名.csv` 可导出整球各关节的局部数据，文件可能较大。
+
+## 室内训练
 
 启动游戏会显示「技术清单」，训练中也能按 **M** 打开。左栏选技术分组，中栏选项目，右栏显示来球、操作和观察重点。左右键换组，上下键或滚轮选项目，PgUp / PgDn 翻页。按 Enter 或点「开始试打」「继续试打」进入已开放的项目。只想浏览时，按 M 或 Esc 返回训练。
 
@@ -73,7 +95,7 @@ python .\Tools\trajectory.py $record.JsonPath
 在反馈面板点「查看本地目录」，或将下方路径粘贴到 Windows 文件资源管理器地址栏。
 
 ```text
-%USERPROFILE%\AppData\LocalLow\ProjectVolley\ProjectVolley\Releases\v0.10.0\<构建编号>\Feedback
+%USERPROFILE%\AppData\LocalLow\ProjectVolley\ProjectVolley\Releases\v0.10.1\<构建编号>\Feedback
 ```
 
 每次保存都会新建一个 UTF-8 JSON 文件和同名 .jsonl.gz 轨迹文件，有语音时会多一份同名的 WAV 文件。旧版记录留在原目录。缺少轮次的记录归入历史，按轮筛选时不会混入第 1 轮。
@@ -95,7 +117,7 @@ python .\Tools\trajectory.py $record.JsonPath
 
 轨迹报告用 contactSurface 标记最早相交的部位，另存接触面位置、法线、速度、出球目标、触球及释放旋转、续触和落地后反弹。比较 contactTime 与 releaseTime 时，要区分瞬时接触和分段推送。首触部位不能代表全程受力面积。
 
-复查 0.10.0 的二传时，先看 `telemetry.setTarget`、`action` 和 `bodyPart`。4 号位传球要看球下降至约 2.95 米时的位置，攻手未扣时的最终落点可能越过边线。后排 1、6 号位则用 `landingCenter.z` 的绝对值评估落地距网距离。
+复查 0.10.1 的二传时，先看 `telemetry.setTarget`、`action` 和 `bodyPart`。4 号位传球要看球下降至约 2.95 米时的位置，攻手未扣时的最终落点可能越过边线。后排 1、6 号位则用 `landingCenter.z` 的绝对值评估落地距网距离。
 
 快照中的距离用米、时间用秒。判断一传到位时，先看 `measuredAtSetter` 是否为真，再看 `setterCrossing`。它记录球下降到 2.20 米高度时的位置。还没到这个高度时，不能拿默认坐标判断球路。
 
@@ -105,7 +127,7 @@ python .\Tools\trajectory.py $record.JsonPath
 
 ## 用 PowerShell 复查
 
-在源码仓库根目录运行 [Tools/ReadFeedback.ps1](../Tools/ReadFeedback.ps1)。默认读取启动脚本时的当前轮，按保存时间从早到晚列出记录。显示时间为本机时间，包含训练编号、文字、录音路径、按键与触球时机、结果和原始 JSON 路径。尚未发生的事件显示为「—」。脚本只读，不播放或上传录音。
+在源码仓库根目录运行 [Tools/ReadFeedback.ps1](../Tools/ReadFeedback.ps1)。默认读取训练当前轮和沙排各局，按保存时间从早到晚列出记录。显示时间为本机时间，包含训练编号、文字、录音路径、按键与触球时机、结果和原始 JSON 路径。尚未发生的事件显示为「—」。脚本只读，不播放或上传录音。
 
 ```powershell
 # 当前轮全部记录
@@ -124,7 +146,7 @@ $notes | ForEach-Object {
 }
 ```
 
-`-Round` 和 `-All` 二选一，两者都省略时按当前轮筛选。首次运行尚无进度文件时，当前轮默认为 1。若要复查一份备份，可加 `-DataRoot 'D:\VolleyReview'`。传入的目录应包含 `TrainingRounds.json` 和 `Feedback` 子目录。使用 `-AsObject` 获取原始时间 `SavedUtc`、录音路径 `AudioPath`、记录路径 `JsonPath` 和完整的 `Telemetry` 快照。
+`-Round` 和 `-All` 二选一，两者都省略时仅训练按当前轮筛选。首次运行尚无进度文件时，当前轮默认为 1。若要复查一份备份，可加 `-DataRoot 'D:\VolleyReview'`。传入的目录应包含 `TrainingRounds.json` 和 `Feedback` 子目录。使用 `-AsObject` 获取原始时间 `SavedUtc`、录音路径 `AudioPath`、记录路径 `JsonPath` 和完整的 `Telemetry` 快照。
 
 ### 镜头和身体朝向
 

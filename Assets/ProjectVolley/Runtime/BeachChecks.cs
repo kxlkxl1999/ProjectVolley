@@ -33,12 +33,51 @@ namespace ProjectVolley
             }
         }
 
+        private void VerifySetTurn()
+        {
+            for(int side=0;side<2;side++)
+            for(int wing=-1;wing<=1;wing+=2)
+            {
+                Begin(true,wing>0);
+                float f=Forward(side);
+                Receiver=side*2;
+                Need=BeachAction.Set;
+                arrival=1;
+                Goal=new Vector3(0,2.08f,-1.8f*f);
+                var p=Players[Receiver];
+                Players[Receiver^1].feet=new Vector3(wing*2.8f,0,-2.72f*f);
+                SetStance();
+                p.feet=Spot;
+                p.action=BeachAction.Ready;
+                Vector3 line=Flat(PartnerTarget(p.id,true,false,0,out _)-Goal);
+                for(Tick=0;Tick<=120;Tick++)
+                {
+                    float previous=p.yaw;
+                    FacePlay(p);
+                    if(Mathf.Abs(Mathf.DeltaAngle(previous,p.yaw))>3.1f)
+                        throw new InvalidOperationException("Setter snapped toward the target");
+                }
+                if(Vector3.Angle(Face(p.yaw),line)>1 || SetLook(p.id)<.99f ||
+                    Vector3.Angle(Flat(Goal-p.feet),line)>1)
+                    throw new InvalidOperationException("Set stance not square to the attack");
+                if(side==0)
+                {
+                    Human(p,new MotionInput {Move=Vector2.up});
+                    if(Vector3.Dot(p.velocity.normalized,Vector3.forward)<.999f)
+                        throw new InvalidOperationException("Set pivot changed keyboard direction");
+                }
+            }
+        }
+
         internal static void Verify()
         {
             BeachRules.Verify();
+            new BeachMatch().VerifySetTurn();
             var game=new BeachMatch {Auto=true};
             game.VerifyTargets();
             int rallies=0, hits=0, longest=0, serves=0, swaps=0;
+            int sets=0;
+            float maxYawError=0;
             var counts=new System.Collections.Generic.Dictionary<string,int>();
             for (int j=0;j<4;j++)
             {
@@ -53,6 +92,16 @@ namespace ProjectVolley
                         {
                             counts.TryGetValue(game.Event,out int n);
                             counts[game.Event]=n+1;
+                            if(game.Event=="二传" && game.Players[game.LastActor].action==BeachAction.Set)
+                            {
+                                var p=game.Players[game.LastActor];
+                                var line=Flat(game.Ball.Velocity);
+                                if(line.sqrMagnitude>.01f)
+                                {
+                                    maxYawError=Mathf.Max(maxYawError,Vector3.Angle(Face(p.yaw),line));
+                                    sets++;
+                                }
+                            }
                         }
                         if(!float.IsFinite(game.Ball.Position.y)) throw new InvalidOperationException("Invalid flight");
                     }
@@ -65,6 +114,8 @@ namespace ProjectVolley
                 }
             }
             Debug.Log($"Beach check simulated points={rallies} serves={serves} hits={hits} longest={longest} swaps={swaps} events={string.Join(", ",counts)}");
+            Debug.Log($"Beach check overhead sets={sets} max release yaw error={maxYawError:F2} degrees");
+            if(sets==0 || maxYawError>9.1f) throw new InvalidOperationException("Beach setter release direction");
             if(serves!=rallies || longest<5 || swaps<2 || !counts.ContainsKey("扣球"))
                 throw new InvalidOperationException("No beach attack sequence");
         }

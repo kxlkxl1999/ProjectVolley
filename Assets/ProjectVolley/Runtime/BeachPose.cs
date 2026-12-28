@@ -24,7 +24,7 @@ namespace ProjectVolley
         private float stride, moving, flight, landing, load, held, airTime;
         private bool airborne;
         private BeachAction last;
-        private float previousAge;
+        private float previousAge,previousYaw,pivot;
         private Vector3 diveLine;
         private AthleteView.PowerStroke stroke;
 
@@ -50,6 +50,7 @@ namespace ProjectVolley
             airborne=false;
             last=BeachAction.Ready;
             previousAge=-1;
+            previousYaw=yaw; pivot=0;
             stroke=default;
             Body.Pose(feet,yaw,Vector3.zero,true,.27f,0,0,false,receiveReady:true);
             Body.FinishArticulation(step);
@@ -103,6 +104,7 @@ namespace ProjectVolley
             float offset=Fade(Mathf.Abs(local.x),.095f,.356f);
             if (pass>0)
                 depth=Mathf.Lerp(depth,Mathf.Clamp(.438f+.132f*offset+1.15f*(.90f-local.y),.08f,.94f),pass);
+            if(setting) depth+=.094f*Fade(age,-.22f,-.112f);
             depth=Mathf.Lerp(depth,0,net*Fade(age,-.145f,-.014f));
             depth=Mathf.Lerp(depth,.65f,saving);
             depth=Mathf.Max(depth,Mathf.Max(Mathf.Clamp01(crouch),.63f*impactLoad));
@@ -120,7 +122,13 @@ namespace ProjectVolley
             gait.Tick(motor,yaw,Dt,turnInPlace:grounded && !dig,allowRedirect:true);
             float playing=Mathf.Max(Mathf.Max(net,pass),Mathf.Max(held,saving));
             float arms=moving*(1-playing)*(1-flight)*(1-impactLoad);
-            float legs=moving*(1-saving)*(1-flight)*(1-impactLoad);
+            // A stationary pivot still needs a support foot. Let the gait
+            // solver finish shifting weight even as horizontal speed falls.
+            float rate=Mathf.Abs(Mathf.DeltaAngle(previousYaw,yaw))/Dt;
+            previousYaw=yaw;
+            float turn=grounded && !dig && !hit && !block && pass<=0 ? Fade(rate,9,60) : 0;
+            pivot=Mathf.MoveTowards(pivot,turn,Dt*(turn>pivot ? 11 : 3.8f));
+            float legs=Mathf.Max(moving,pivot*(1-playing))*(1-saving)*(1-flight)*(1-impactLoad);
             if(dig && start)
             {
                 diveLine=Vector3.ProjectOnPlane(target-feet,Vector3.up).normalized;
@@ -170,6 +178,15 @@ namespace ProjectVolley
 
             if (airborne || landing<.069f) Body.BlendBeachTransition(airborne,airborne ? airTime : landing);
             Body.MakeRoomForArm();
+            if(setting)
+            {
+                // Keep tracking elevation. Near the forehead the incoming
+                // ball can cross the eye line, so lead the gaze into the set.
+                var rel=ball-Head;
+                var ahead=BeachMatch.Face(yaw)*Mathf.Max(.22f,BeachMatch.Flat(rel).magnitude);
+                ball=Vector3.Lerp(ball,Head+ahead+Vector3.up*rel.y,
+                    Fade(age,-.196f,-.044f)*Fade(age,.33f,.16f));
+            }
             Body.LookAtBall(ball,saving>.48f);
             Body.FinishArticulation(++step);
             if (!dig) Body.TrackChase(step);
@@ -268,8 +285,9 @@ namespace ProjectVolley
                 // under its load, then extend the elbows through the set.
                 float give=Ramp(age,-.029f,.032f)*Ramp(age,.106f,.034f);
                 float h=Mathf.Lerp(.314f,height-.128f,up)+.113f*push-.041f*give;
-                RaiseArms(weight,weight,forward-.061f-.019f*give,side,h,HandShape.Set,push,true);
-                OpenSetHands(weight,push,0,0,Ramp(age,-.152f,-.01f));
+                float send=Ramp(age,.004f,.124f);
+                RaiseArms(weight,weight,forward-.061f-.019f*give+.078f*send,side,h,HandShape.Set,push,true);
+                OpenSetHands(weight,push,0,0,Ramp(age,-.152f,-.01f),Vector3.right*(17*send));
             }
             OverheadExtension(age>0);
         }

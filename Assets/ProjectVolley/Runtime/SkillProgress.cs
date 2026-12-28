@@ -58,7 +58,7 @@ namespace ProjectVolley
                     try
                     {
                         var r = JsonUtility.FromJson<Note>(File.ReadAllText(path))?.telemetry;
-                        if (string.IsNullOrEmpty(r?.drill)) continue;
+                        if (string.IsNullOrEmpty(r?.drill) || r.drill==BeachReport.Drill) continue;
                         var target = r.round == Round ? notes : past;
                         target[r.drill] = target.TryGetValue(r.drill, out int n) ? n+1 : 1;
                     }

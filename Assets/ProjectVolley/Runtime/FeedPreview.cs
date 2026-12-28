@@ -214,13 +214,21 @@ namespace ProjectVolley
         internal void CloseArchive()
         {
             Archive.Close();
+            if(sand?.Visible==true) return;
             resumeFromModal = true;
             pending = default;
             Capture(!browsing);
         }
 
+        internal void RestoreIndoor() => Present(0,true);
         internal void PlaySaved(ArchiveMenu.Note note)
         {
+            if(note.Beach)
+            {
+                sand ??= new BeachCourt(this,font,ball,sounds);
+                sand.OpenSaved(note);
+                return;
+            }
             var take = Replay.Read(note.path,note.trialId);
             Replay.OpenArchive(take);
             if (note.view != null && note.view.frameIndex == take.Bookmark)
@@ -293,6 +301,7 @@ namespace ProjectVolley
             if (!Application.isFocused) return;
             if(sand?.Visible==true)
             {
+                if(Archive.Visible && !sand.InArchive){Archive.Tick(this);return;}
                 if(sand.Update())
                 {
                     sand.Close();
@@ -625,7 +634,12 @@ namespace ProjectVolley
             if (Trial == null) return;
             if (sand?.Visible==true)
             {
-                if (Event.current.type==EventType.Repaint) sand.Draw();
+                if(Dialog.IsOpen) Dialog.Draw(font);
+                else if(Event.current.type==EventType.Repaint)
+                {
+                    if(Archive.Visible && !sand.InArchive) Archive.Draw(font);
+                    else sand.Draw();
+                }
                 return;
             }
             if (showcase?.Visible == true)

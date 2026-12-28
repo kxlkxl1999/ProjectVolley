@@ -495,6 +495,7 @@ namespace ProjectVolley
                 int retries = 0, reviewed = 0;
                 foreach (var item in lab.Archive.Records)
                 {
+                    if(item.Beach)continue;
                     var source = item.telemetry;
                     if (item.Playable)
                     {

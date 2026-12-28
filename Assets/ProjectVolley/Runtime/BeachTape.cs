@@ -8,12 +8,22 @@ namespace ProjectVolley
     // 60 Hz poses plus every contact, recorded after the 120 Hz physical step.
     // Only the current rally keeps its bones in memory. Finished rallies use
     // one temporary, delete-on-close match stream and two seek buffers.
-    internal sealed class BeachTape : IDisposable
+    internal sealed partial class BeachTape : IDisposable
     {
-        internal struct Frame
+        [Serializable] internal struct Actor
         {
-            public int tick,hits,last,touches;
-            public Vector3 ball,velocity;
+            public Vector3 feet,velocity,target;
+            public float yaw,squat,age,setLook;
+            public Quaternion gaze;
+            public string action;
+        }
+        [Serializable] internal struct Frame
+        {
+            public int tick,hits,last,touches,actor;
+            public Vector3 ball,velocity,angular;
+            public Actor[] actors;
+            public int receiver,blocker;
+            public Vector3 goal;
             public Quaternion spin;
             public NetState net;
             public string action;
@@ -24,10 +34,14 @@ namespace ProjectVolley
             internal readonly List<Frame> frames=new List<Frame>();
             internal readonly List<int> marks=new List<int>();
             internal readonly List<byte[]> poses=new List<byte[]>();
-            internal int highlight,server,set,us,them,winner;
+            internal readonly List<MotionInput> inputs=new List<MotionInput>();
+            internal int highlight,server,set,us,them,winner,number,seed;
+            internal bool swapped,quick,easy,auto;
+            internal string id;
             internal float quality;
             internal string reason;
             internal long file=-1;
+            internal bool imported;
             internal float End => frames.Count==0 ? 0 : frames[frames.Count-1].Time;
             internal int At(float t)
             {
@@ -43,7 +57,10 @@ namespace ProjectVolley
         internal readonly List<Point> history=new List<Point>();
         internal Point Current => history[history.Count-1];
         private readonly Transform[] nodes;
+        private readonly int[] roots=new int[4];
+        private string matchId;
         private readonly Stream file;
+        private Stream saved;
         private readonly float[] input,a,b;
         private readonly byte[] buffer;
         private readonly Stack<byte[]> pool=new Stack<byte[]>();
@@ -51,25 +68,34 @@ namespace ProjectVolley
         internal BeachTape(BeachPose[] actors)
         {
             var parts=new List<Transform>();
-            foreach(var p in actors) parts.AddRange(p.Body.Root.GetComponentsInChildren<Transform>(true));
+            for(int i=0;i<4;i++)
+            {
+                roots[i]=parts.Count;
+                parts.AddRange(actors[i].Body.Root.GetComponentsInChildren<Transform>(true));
+            }
             nodes=parts.ToArray();
             input=new float[nodes.Length*10]; a=new float[input.Length]; b=new float[input.Length];
             buffer=new byte[bytes=input.Length*4];
+            file=Cache();
+        }
+        private static Stream Cache()
+        {
             try
             {
                 var path=Path.Combine(Application.temporaryCachePath,"pv-sand-"+Guid.NewGuid().ToString("N")+".tmp");
-                file=new FileStream(path,FileMode.CreateNew,FileAccess.ReadWrite,FileShare.None,65536,FileOptions.DeleteOnClose);
+                return new FileStream(path,FileMode.CreateNew,FileAccess.ReadWrite,FileShare.None,65536,FileOptions.DeleteOnClose);
             }
             catch (Exception e) when(e is IOException || e is UnauthorizedAccessException)
-            { file=new MemoryStream(); }
+            { return new MemoryStream(); }
         }
         internal void Reset()
         {
+            matchId=Guid.NewGuid().ToString("N");
             history.Clear();
             file.SetLength(0);
             file.Seek(0,SeekOrigin.Begin);
         }
-        internal void Start(BeachMatch g)
+        internal void Start(BeachMatch g,int seed,Quaternion[] gaze)
         {
             if(history.Count>0)
             {
@@ -84,16 +110,26 @@ namespace ProjectVolley
                 }
                 catch(IOException) {q.file=-1;}
             }
-            history.Add(new Point{server=g.Rules.Server,set=g.Rules.SetNumber});
-            Capture(g);
+            history.Add(new Point{server=g.Rules.Server,set=g.Rules.SetNumber,number=g.PointNumber,
+                quick=g.Rules.Quick,easy=g.Easy,auto=g.Auto,seed=seed,swapped=g.Rules.Swapped,
+                id="beach-"+matchId+"-"+g.PointNumber});
+            Capture(g,gaze,default);
         }
-        internal void Capture(BeachMatch g)
+        internal void Capture(BeachMatch g,Quaternion[] gaze,MotionInput controls)
         {
             var q=Current;
+            if(g.Tick>0) q.inputs.Add(controls);
             if(g.Tick%2!=0 && g.Event==null && !g.Rules.RallyOver) return;
             var frame=new Frame{tick=g.Tick,ball=g.Ball.Position,velocity=g.Ball.Velocity,
-                spin=g.Ball.Rotation,net=g.Ball.Net,action=g.Event,last=g.Rules.LastPlayer,
-                hits=g.Hits,touches=g.Rules.Touches};
+                spin=g.Ball.Rotation,net=g.Ball.Net,action=g.Event,last=g.Rules.LastPlayer,actor=g.LastActor,
+                hits=g.Hits,touches=g.Rules.Touches,angular=g.Ball.Spin,actors=new Actor[4],
+                receiver=g.Receiver,blocker=g.Blocker,goal=g.Goal};
+            for(int i=0;i<4;i++)
+            {
+                var p=g.Players[i];
+                frame.actors[i]=new Actor{feet=p.feet,velocity=p.velocity,target=p.target,yaw=p.yaw,
+                    squat=p.squat,age=g.Clock-p.meet,action=p.action.ToString(),setLook=g.SetLook(i),gaze=gaze[i]};
+            }
             if(g.Event!=null && g.LastActor>=0)
             {
                 q.marks.Add(q.frames.Count);
@@ -126,10 +162,11 @@ namespace ProjectVolley
             else
             {
                 long at=p.file+(long)i*bytes;
-                if(file.Position!=at)file.Position=at;
+                var stream=p.imported ? saved : file;
+                if(stream.Position!=at)stream.Position=at;
                 for(int pos=0;pos<bytes;)
                 {
-                    int n=file.Read(buffer,pos,bytes-pos);
+                    int n=stream.Read(buffer,pos,bytes-pos);
                     if(n==0) throw new EndOfStreamException();
                     pos+=n;
                 }
@@ -149,11 +186,14 @@ namespace ProjectVolley
                     Quaternion.Slerp(Rot(a,j+3),Rot(b,j+3),f));
                 nodes[n].localScale=Vector3.Lerp(Vec(a,j+7),Vec(b,j+7),f);
             }
+            v.net=NetState.Lerp(v.net,w.net,f);
+            v.velocity=Vector3.Lerp(v.velocity,w.velocity,f);
             v.ball=Vector3.Lerp(v.ball,w.ball,f); v.spin=Quaternion.Slerp(v.spin,w.spin,f);
             return v;
         }
         private static Vector3 Vec(float[] x,int j) => new Vector3(x[j],x[j+1],x[j+2]);
         private static Quaternion Rot(float[] x,int j) => new Quaternion(x[j],x[j+1],x[j+2],x[j+3]);
-        public void Dispose() {file.Dispose();pool.Clear();history.Clear();}
+        internal void Unload() {saved?.Dispose();saved=null;}
+        public void Dispose() {Unload();file.Dispose();pool.Clear();history.Clear();}
     }
 }

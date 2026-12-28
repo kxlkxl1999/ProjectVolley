@@ -53,9 +53,15 @@ namespace ProjectVolley
                         contacts++;
                         if(g.Event=="发球")serves++;
                         if(g.Event=="扣球")spikes++;
-                        if(g.Event=="二传")sets++;
+                        if(g.Event=="二传")
+                        {
+                            sets++;
+                            if(g.Players[0].action==BeachAction.Set &&
+                                Vector3.Angle(BeachMatch.Flat(c.eyes[0]*Vector3.forward),BeachMatch.Flat(g.Ball.Velocity))>10)
+                                throw new InvalidOperationException("Player set view");
+                        }
                         if(g.Event=="一传")receives++;
-                        if(contacts<=8){c.PresentLive(0,true);yield return null;save("manual"+contacts);}
+                        if(contacts<=8){c.PresentLive();yield return null;save("manual"+contacts);}
                     }
                     if(i%360==0)yield return null;
                 }
@@ -138,6 +144,122 @@ namespace ProjectVolley
             Debug.Log("Beach controls PASS: F2, Pro, server, score, V, H, G, focus, C, Enter, Esc, mouse serve.");
         }
 
+        // Isolated player test. Inject sample buffers after the microphone
+        // boundary so CI never requests or records a real audio device.
+        private static IEnumerator Notes(FeedPreview lab,BeachCourt c,string folder)
+        {
+            var d=lab.Dialog;
+            var list=lab.Archive;
+            var keyboard=InputSystem.AddDevice<Keyboard>();
+            keyboard.MakeCurrent();
+            void Pump()
+            {
+                if(d.IsOpen)d.Tick();
+                else if(list.Visible && !c.InArchive)list.Tick(lab);
+                else c.Update();
+            }
+            IEnumerator Press(Key key)
+            {
+                InputSystem.QueueStateEvent(keyboard,d.IsOpen && key==Key.Enter ?
+                    new KeyboardState(Key.LeftCtrl,Key.Enter) : new KeyboardState(key));
+                yield return null;
+                Pump();
+                InputSystem.QueueStateEvent(keyboard,new KeyboardState());
+                yield return null;
+                Pump();
+            }
+            void Check(bool ok,string key)
+            {
+                if(!ok)throw new InvalidOperationException("Beach notes: "+key);
+            }
+            void Voice()
+            {
+                var tone=new float[1600];
+                tone[0]=.25f;
+                d.AddVoice(new FeedbackStore.Voice(tone,1,16000));
+            }
+            c.Start(true,348);
+            while(c.Playing && c.game.Tick<9000)c.Step(default);
+            c.cam=0;c.PresentLive();
+            var one=c.tape.Current;
+            var eye=c.view.transform.rotation;
+            yield return Press(Key.B);
+            Check(d.IsOpen && d.TargetId==one.id,"B at result");
+            Voice();Voice();
+            yield return Press(Key.Enter);
+            Check(!d.IsOpen && Directory.GetFiles(d.folder,"*.wav").Length==2,"two recordings");
+            yield return Press(Key.L);
+            yield return Press(Key.Enter);
+            Check(c.InArchive && c.paused && c.lens==4 && c.cursor==one.End &&
+                Quaternion.Angle(eye,c.view.transform.rotation)<.1f,"result camera");
+            yield return Press(Key.V);
+            yield return Press(Key.L);
+            yield return Press(Key.Enter);
+            while(c.Playing && c.game.Tick<9000)c.Step(default);
+            c.PresentLive();
+            var two=c.tape.Current;
+            Check(two.id!=one.id && one.file>=0,"earlier rally in temporary stream");
+            yield return Press(Key.H);
+            yield return Press(Key.LeftBracket);
+            yield return Press(Key.G);
+            c.cursor=Mathf.Min(c.to-.01f,c.from+.5161f);
+            c.freePos=new Vector3(-4.2f,2.4f,-4.1f); c.freePitch=8;c.freeYaw=37;
+            c.RenderReview();
+            var v=c.Observation(one);
+            Check(v.clip && v.fraction>0 && v.fraction<1 && !v.paused,"subframe");
+            var hands=new Vector3[4];
+            for(int i=0;i<4;i++)hands[i]=c.rigs[i].RightHand;
+            yield return Press(Key.B);
+            Check(c.paused && d.TargetId==one.id && c.cursor==v.time,"freeze on B");
+            Voice();yield return Press(Key.Enter);
+            yield return Press(Key.Digit2);
+            yield return Press(Key.L);
+            var note=list.Selected;
+            Check(note.trialId==one.id && note.voiceCount==3 && note.voiceNumber==3,"voice index");
+            yield return Press(Key.Enter);
+            Check(c.InArchive && c.paused && c.cursor==v.time && c.lens==1 && c.clip &&
+                Vector3.Distance(c.view.transform.position,v.position)<.0001f &&
+                Quaternion.Angle(c.view.transform.rotation,v.rotation)<.1f && c.view.fieldOfView==v.fov &&
+                Vector3.Distance(c.ball.position,v.ball)<.0001f,"restore prior camera and ball");
+            for(int i=0;i<4;i++) Check(Vector3.Distance(c.rigs[i].RightHand,hands[i])<.0002f,"player "+i);
+            Check(one.poses.Count==0,"point still in memory");
+            Check(c.point.inputs.Count==one.inputs.Count && c.point.frames.Count==one.frames.Count,"whole point");
+            yield return Press(Key.C);
+            yield return Press(Key.B);
+            Voice();yield return Press(Key.Enter);
+            yield return Press(Key.V);
+            yield return Press(Key.L);
+            Check(c.Watching && !c.InArchive && c.focus==1 && c.cursor==v.time && c.point==one,"return to match review");
+            yield return Press(Key.V);
+            Check(c.tape.Current==two && c.page==Page.Result,"latest result intact");
+            c.Close();
+            list.Open(d.folder);
+            Check(list.Selected.voiceCount==4 && Directory.GetFiles(d.folder,"*.jsonl.gz").Length==4,"append from saved");
+            yield return Press(Key.Enter);
+            Check(c.InArchive && c.Visible && c.point.id==one.id,"reload after teardown");
+            yield return Press(Key.V);
+            Check(!c.Visible && list.Visible,"return to indoor");
+            lab.CloseArchive();
+            c.Open();
+            c.first=0;
+            c.Start(false,827);
+            while(c.Playing && c.game.Tick<1000)c.Step(default);
+            c.cam=1;c.PresentLive();
+            yield return Press(Key.B);
+            InputSystem.QueueTextEvent(keyboard,'x');
+            yield return null;
+            yield return Press(Key.Enter);
+            yield return Press(Key.L);
+            yield return Press(Key.Enter);
+            Check(c.InArchive && c.point.marks.Count==0 && c.point.id!=one.id &&
+                list.Selected.text=="x" && c.cursor==c.point.End,"zero-touch timeout and text");
+            yield return Press(Key.V);
+            yield return Press(Key.L);
+            Debug.Log("Beach feedback PASS: result, 4 WAV, historic highlight, subframe, 4 actors, free lens, saved replay, teardown, timeout text. "+d.folder);
+            File.WriteAllText(Path.Combine(folder,"notes-path.txt"),d.folder);
+            InputSystem.RemoveDevice(keyboard);
+        }
+
         internal static IEnumerator Check(FeedPreview lab)
         {
             var args=Environment.GetCommandLineArgs();
@@ -164,17 +286,29 @@ namespace ProjectVolley
                 // Test-player export uses the real recording and camera controls.
                 // Give the renderer a frame to skin the pose before reading pixels.
                 court.Watch(nr,false);
-                court.focus=0;
-                court.lens=nr==0 ? 0 : 4;
-                court.InitLens();
-                for(int t=0;t<=court.point.End*120;t+=4)
+                var hit=court.point.frames.Find(v=>v.action=="二传" && v.last==0);
+                if(hit.tick==0)throw new InvalidOperationException("Missing setter");
+                court.focus=hit.last;
+                foreach(int type in new[]{0,2,4})
                 {
-                    court.cursor=t*BeachMatch.Dt;
-                    court.RenderReview();
-                    yield return null;
-                    CaptureShot("frame"+(serial++).ToString("D4"));
+                    court.lens=type;
+                    court.InitLens();
+                    if(type==2)
+                    {
+                        court.freeYaw=19;court.freePitch=10;
+                        court.distance=3.4f;
+                    }
+                    int start=type==0 ? -183 : -131;
+                    int end=type==0 ? 189 : 109;
+                    for(int i=start;i<=end;i+=type==0?4:2)
+                    {
+                        court.cursor=(hit.tick+i)*BeachMatch.Dt;
+                        court.RenderReview();
+                        yield return null;
+                        CaptureShot("frame"+(serial++).ToString("D4"));
+                    }
+                    Debug.Log($"Beach film lens={type} count={serial}");
                 }
-                Debug.Log($"Beach film point={nr+1} count={serial}");
             }
             var c=lab.OpenBeach();
             var g=c.game;
@@ -196,10 +330,18 @@ namespace ProjectVolley
                         var p=g.Players[g.LastActor];
                         if(p.action==BeachAction.Spike) attacks++;
                         debug.AppendLine($"{point+1},{g.Tick},{g.Hits},{g.Event},{g.LastActor},{g.Gap(p):F3},{g.Ball.Position:F3},{p.feet:F3}");
+                        if(g.Event=="二传")
+                        {
+                            int id=g.LastActor;
+                            var rig=c.rigs[id];
+                            var line=BeachMatch.Flat(g.Ball.Velocity);
+                            float Error(Vector3 dir) => Vector3.Angle(BeachMatch.Flat(dir),line);
+                            debug.AppendLine(FormattableString.Invariant($"set,{point+1},{g.Tick},{p.action},{id},{p.yaw:F2},{Error(BeachMatch.Face(p.yaw)):F2},{Error(rig.Body.Root.forward):F2},{Error(c.eyes[id]*Vector3.forward):F2},{g.SetLook(id):F2},{rig.Head:F3},{rig.LeftHand:F3},{rig.RightHand:F3},{g.Ball.Velocity:F3}"));
+                        }
                         if(hits<18 || r.Swapped && hits<21)
                         {
-                            c.cam=2;c.PresentLive(0,true);yield return null;CaptureShot("hit"+hits);
-                            c.cam=0;c.PresentLive(0,true);yield return null;CaptureShot("eye"+hits);
+                            c.cam=2;c.PresentLive();yield return null;CaptureShot("hit"+hits);
+                            c.cam=0;c.PresentLive();yield return null;CaptureShot("eye"+hits);
                         }
                         hits++;
                     }
@@ -215,13 +357,13 @@ namespace ProjectVolley
                 debug.AppendLine($"point={point+1} {r.Reason} {r.Points(0)}-{r.Points(1)}");
                 File.WriteAllText(Path.Combine(folder,"events.txt"),debug.ToString());
                 longest=Math.Max(longest,g.Hits);
-                c.PresentLive(0,true);
+                c.PresentLive();
                 Vector3 end=c.rigs[1].LeftHand;
                 previous=r.Points(0)+r.Points(1);
                 c.Watch(point,true);
                 c.SeekMark(1);c.RenderReview();
                 if(point==0 || point==3){yield return null;CaptureShot("clip"+point);}
-                if(film && point<2)yield return RenderRun(c,point);
+                if(film && point==1)yield return RenderRun(c,point);
                 c.Watch(0,false);
                 c.SeekMark(1);c.RenderReview();
                 if(c.point.marks.Count>0 && c.sample.tick!=c.point.frames[c.point.marks[0]].tick)
@@ -235,6 +377,7 @@ namespace ProjectVolley
             bool ok=r.MatchOver && attacks>0 && longest>=4 && serves==g.PointNumber;
             Debug.Log($"Beach player check points={g.PointNumber} serves={serves} hits={hits} longest={longest} attacks={attacks} replay=true result={ok}");
             yield return Manual(c,CaptureShot);
+            yield return Notes(lab,c,folder);
             yield return Keys(lab,c);
             c.Close();
             lab.OpenMenu(0);

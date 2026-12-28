@@ -25,7 +25,10 @@ namespace ProjectVolley
         private int cam, lens, focus, reviewIndex, seed, first;
         private float accumulator, slow=1, freeYaw, freePitch, distance;
         private Vector3 freePos;
-        private Quaternion eye;
+        private readonly FeedPreview lab;
+        private readonly Quaternion[] eyes=new Quaternion[4];
+        private int matchSeed;
+        private float behindYaw,behindSpeed;
         private bool quick=true,easy=true,hide,ignore;
         private MotionInput pending;
         internal bool Playing => page==Page.Live;
@@ -35,13 +38,14 @@ namespace ProjectVolley
         private float cursor, from, to, rate;
         private bool clip,paused;
         private BeachTape.Frame sample;
-        private BeachTape.Point point => tape.history[reviewIndex];
+        private BeachTape.Point point => archived ?? tape.history[reviewIndex];
         private static readonly string[] Names={"你","队友","对手 1","对手 2"};
         private static readonly string[] Cams={"第一人称","背后跟随","全场侧视"};
         private static readonly string[] ReviewCams={"全场环绕","自由飞行","跟随球员","跟随排球","球员视角"};
 
         internal BeachCourt(FeedPreview lab,Font text,Transform original,TrainingAudio audio)
         {
+            this.lab=lab;
             testing=lab.Testing;
             font=text; view=lab.view; far=view.farClipPlane; this.audio=audio;
             foreach(Transform child in lab.transform)
@@ -95,12 +99,13 @@ namespace ProjectVolley
             ReadyRigs();
             Capture(false);
             ShowBall(game.Ball.Position,game.Ball.Rotation,game.Ball.Net);
-            LiveView(0,true);
+            LiveView();
         }
         private void Start(bool auto=false,int? sequence=null)
         {
             game.Auto=auto;
-            game.Begin(quick,easy,first,sequence ?? unchecked(Environment.TickCount+(++seed)*31));
+            matchSeed=sequence ?? unchecked(Environment.TickCount+(++seed)*31);
+            game.Begin(quick,easy,first,matchSeed);
             tape.Reset();
             cam=auto ? 2 : 0; slow=1;
             Next();
@@ -111,9 +116,10 @@ namespace ProjectVolley
             page=Page.Live;
             accumulator=0;
             ReadyRigs();
-            tape.Start(game);
+            UpdateEyes(true);
+            tape.Start(game,matchSeed,eyes);
             Capture(true);
-            PresentLive(0,true);
+            PresentLive();
         }
         private void ReadyRigs()
         {
@@ -133,7 +139,8 @@ namespace ProjectVolley
         {
             int nets=game.Ball.NetHits;
             game.Step(input);
-            tape.Capture(game);
+            UpdateEyes(false);
+            tape.Capture(game,eyes,input);
             if(game.LastActor>=0) audio.Pass();
             else if(game.Ball.NetHits>nets) audio.Net(game.Ball.Velocity.magnitude);
             if(score.RallyOver)
@@ -147,17 +154,51 @@ namespace ProjectVolley
             ball.SetPositionAndRotation(pos,q);
             sea.Present(net);
         }
-        private void PresentLive(float dt,bool snap=false)
+        private void PresentLive()
         {
             ShowBall(game.Ball.Position,game.Ball.Rotation,game.Ball.Net);
-            LiveView(dt,snap);
+            LiveView();
         }
         private void Look(Vector3 pos,Vector3 at,float fov)
         {
             view.fieldOfView=fov;
             view.transform.SetPositionAndRotation(pos,Quaternion.LookRotation(at-pos,Vector3.up));
         }
-        private void LiveView(float dt,bool snap)
+        private Vector3 EyePoint(int id,float yaw) =>
+            rigs[id].Head+BeachMatch.Face(yaw)*.085f+Vector3.up*.065f;
+
+        // Smooth on the physics clock for all four players. A seek to contact
+        // has the same heading as a continuous run, even from another lens.
+        private void UpdateEyes(bool snap)
+        {
+            float face=game.Forward(0)>0 ? 0 : 180;
+            if(snap) {behindYaw=face;behindSpeed=0;}
+            float orbit=game.SetLook(0)>0 ? game.Players[0].yaw : face;
+            behindYaw=Mathf.SmoothDampAngle(behindYaw,orbit,ref behindSpeed,.145f,248,BeachMatch.Dt);
+            for(int i=0;i<4;i++)
+            {
+                var p=game.Players[i];
+                float pitch=i==0 ? game.Pitch : 0, heading=p.yaw;
+                float weight=1;
+                if(game.Tracking || score.RallyOver || i!=0)
+                {
+                    var rel=game.Ball.Position-EyePoint(i,p.yaw);
+                    float flat=BeachMatch.Flat(rel).magnitude;
+                    float yaw=Mathf.Atan2(rel.x,rel.z)*Mathf.Rad2Deg;
+                    float follow=(1-game.SetLook(i))*Mathf.SmoothStep(0,1,Mathf.InverseLerp(.04f,.24f,flat));
+                    heading+=Mathf.Clamp(Mathf.DeltaAngle(p.yaw,yaw),-94,94)*follow;
+                    pitch=Mathf.Clamp(Mathf.Atan2(-rel.y,Mathf.Max(.046f,flat))*Mathf.Rad2Deg*.91f,-80,70);
+                    weight=Mathf.InverseLerp(.04f,.25f,rel.magnitude);
+                }
+                // Preserve a level horizon under the ball. Lead into the
+                // set with the torso, keeping elevation tracking independent.
+                var old=eyes[i].eulerAngles;
+                float blend=snap ? 1 : 1-Mathf.Exp(-BeachMatch.Dt*19*weight);
+                float turn=Mathf.Lerp(blend,1,game.SetLook(i));
+                eyes[i]=Quaternion.Euler(Mathf.LerpAngle(old.x,pitch,blend),Mathf.LerpAngle(old.y,heading,turn),0);
+            }
+        }
+        private void LiveView()
         {
             for(int i=0;i<4;i++) rigs[i].SetFirstPerson(cam==0 && i==0);
             var p=game.Players[0]; float s=game.Forward(0);
@@ -169,38 +210,29 @@ namespace ProjectVolley
             }
             if(cam==0)
             {
-                Vector3 pos=rigs[0].Head+BeachMatch.Face(p.yaw)*.085f+Vector3.up*.065f;
-                var target=Quaternion.Euler(game.Pitch,p.yaw,0);
-                if(game.Tracking || score.RallyOver)
-                {
-                    var rel=b-pos;
-                    float weight=Mathf.InverseLerp(.04f,.25f,rel.magnitude);
-                    float yaw=Mathf.Atan2(rel.x,rel.z)*Mathf.Rad2Deg;
-                    float pitch=Mathf.Atan2(-rel.y,Mathf.Max(.046f,BeachMatch.Flat(rel).magnitude))*Mathf.Rad2Deg;
-                    float heading=p.yaw+Mathf.Clamp(Mathf.DeltaAngle(p.yaw,yaw),-94,94);
-                    target=Quaternion.Euler(Mathf.Clamp(pitch*.91f,-80,70),heading,0);
-                    if(!snap) dt*=weight;
-                }
-                // Ease the two axes independently. Interpolating orientations can
-                // roll the horizon on a fast turn under a high pass.
-                float blend=snap ? 1 : 1-Mathf.Exp(-dt*19);
-                Vector3 a=eye.eulerAngles,t=target.eulerAngles;
-                eye=Quaternion.Euler(Mathf.LerpAngle(a.x,t.x,blend),Mathf.LerpAngle(a.y,t.y,blend),0);
                 view.fieldOfView=79;
-                view.transform.SetPositionAndRotation(pos,eye);
+                view.transform.SetPositionAndRotation(EyePoint(0,p.yaw),eyes[0]);
             }
             else if(cam==1)
             {
-                var pos=BeachMatch.Flat(p.feet)+new Vector3(0,3.35f,-4.45f*s);
-                Look(pos,new Vector3(p.feet.x*.58f+b.x*.42f,1.37f+.24f*b.y,p.feet.z+4*s),65);
+                var foot=BeachMatch.Flat(p.feet);
+                float weight=game.SetLook(0);
+                // Orbit on a constant radius. A straight position blend would
+                // fly through the player on a wide turn.
+                var forward=BeachMatch.Face(behindYaw);
+                var pos=foot+3.35f*Vector3.up-4.45f*forward;
+                var aim=foot+4*forward+(1.37f+.24f*b.y)*Vector3.up;
+                aim.x+=.42f*(1-weight)*(b.x-p.feet.x);
+                Look(pos,aim,65);
             }
             else Look(new Vector3(13,7.65f,-3.1f*s),Vector3.up*1.1f,Mathf.Max(54,Mathf.Atan(10.9f/(14*view.aspect))*Mathf.Rad2Deg*2));
         }
 
         private void Watch(int index,bool highlight)
         {
+            pinned=null;
             page=Page.Review;
-            reviewIndex=Mathf.Clamp(index,0,tape.history.Count-1);
+            if(archived==null) reviewIndex=Mathf.Clamp(index,0,tape.history.Count-1);
             clip=highlight;
             float at=point.frames[point.highlight].Time;
             from=clip ? Mathf.Max(0,at-1.65f) : 0;
@@ -233,14 +265,24 @@ namespace ProjectVolley
             sample=tape.Show(point,cursor);
             ShowBall(sample.ball,sample.spin,sample.net);
             for(int i=0;i<4;i++) rigs[i].SetFirstPerson(ReviewFirst && i==focus);
+            if(pinned!=null && pinned.Same(cursor,lens,focus,freeYaw,freePitch,freePos,distance))
+            {
+                SetCamera(pinned);
+                return;
+            }
+            pinned=null;
             var q=Quaternion.Euler(freePitch,freeYaw,0);
             var player=rigs[focus].Body.Root;
             if(lens==1) view.transform.SetPositionAndRotation(freePos,q);
             else if(lens==4)
             {
-                var pos=rigs[focus].Head+player.forward*.14f+Vector3.up*.035f;
-                var dir=sample.ball-pos;
-                Look(pos,pos+(dir.sqrMagnitude>.038f ? dir : player.forward),80);
+                int i=point.At(cursor);
+                var next=point.frames[Math.Min(i+1,point.frames.Count-1)];
+                float f=Mathf.InverseLerp(sample.Time,next.Time,cursor);
+                var a=sample.actors[focus]; var b=next.actors[focus];
+                view.fieldOfView=79;
+                view.transform.SetPositionAndRotation(EyePoint(focus,Mathf.LerpAngle(a.yaw,b.yaw,f)),
+                    Quaternion.Slerp(a.gaze,b.gaze,f));
             }
             else
             {
@@ -252,11 +294,13 @@ namespace ProjectVolley
         }
         private void ReviewExit()
         {
+            if(archived!=null){ReturnToArchive();return;}
+            pinned=null;
             var last=tape.Current;
             tape.Show(last,last.End);
             page=Page.Result;
             Capture(false);
-            PresentLive(0,true);
+            PresentLive();
         }
         private void Seek(float time)
         {
@@ -280,8 +324,8 @@ namespace ProjectVolley
             if(k.escapeKey.wasPressedThisFrame || k.vKey.wasPressedThisFrame || k.enterKey.wasPressedThisFrame || Hit(Back))
             { ReviewExit(); return; }
             if(k.hKey.wasPressedThisFrame || Hit(ToggleClip)){Watch(reviewIndex,!clip); return;}
-            if(k.leftBracketKey.wasPressedThisFrame || Hit(Prior)){Watch(Mathf.Max(0,reviewIndex-1),clip);return;}
-            if(k.rightBracketKey.wasPressedThisFrame || Hit(Later)){Watch(Mathf.Min(tape.history.Count-1,reviewIndex+1),clip);return;}
+            if(archived==null && (k.leftBracketKey.wasPressedThisFrame || Hit(Prior))){Watch(Mathf.Max(0,reviewIndex-1),clip);return;}
+            if(archived==null && (k.rightBracketKey.wasPressedThisFrame || Hit(Later))){Watch(Mathf.Min(tape.history.Count-1,reviewIndex+1),clip);return;}
             if(k.tabKey.wasPressedThisFrame || Hit(SwitchLens)){lens=(lens+1)%ReviewCams.Length;InitLens();}
             if(k.gKey.wasPressedThisFrame) {lens=1;InitLens();}
             if(k.spaceKey.wasPressedThisFrame || Hit(Play))
@@ -341,6 +385,22 @@ namespace ProjectVolley
             bool quiet=ignore; ignore=false;
             bool back=k.escapeKey.wasPressedThisFrame || k.mKey.wasPressedThisFrame;
             bool enter=k.enterKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame;
+            if((Watching || page==Page.Result) && k.bKey.wasPressedThisFrame)
+            {
+                Feedback();
+                return false;
+            }
+            if((Watching || page==Page.Result || page==Page.Lobby) && k.lKey.wasPressedThisFrame)
+            {
+                if(archived!=null) ReturnToArchive();
+                else
+                {
+                    if(Watching) paused=true;
+                    lab.Archive.Open(lab.Dialog.folder,true);
+                    Capture(false);
+                }
+                return false;
+            }
             if(Watching) {ReviewInput(k,m,dt);return false;}
             if(page==Page.Lobby)
             {
@@ -352,7 +412,7 @@ namespace ProjectVolley
                 {
                     first=first==0 ? 2 : 0;
                     game.Begin(quick,easy,first);
-                    ReadyRigs();PresentLive(0,true);
+                    ReadyRigs();PresentLive();
                 }
                 if(enter || Hit(Begin))Start();
                 return false;
@@ -373,10 +433,10 @@ namespace ProjectVolley
                 {
                     if(score.MatchOver)Lobby();else Next();
                 }
-                else if(k.tabKey.wasPressedThisFrame){cam=(cam+1)%3;LiveView(0,true);}
+                else if(k.tabKey.wasPressedThisFrame){cam=(cam+1)%3;LiveView();}
                 return false;
             }
-            if(k.tabKey.wasPressedThisFrame) {cam=(cam+1)%3;LiveView(0,true);}
+            if(k.tabKey.wasPressedThisFrame) {cam=(cam+1)%3;LiveView();}
             if(k.fKey.wasPressedThisFrame)slow=slow==1 ? .35f : 1;
             if(k.uKey.wasPressedThisFrame)hide=!hide;
             pending.Move=Axes(k);pending.Sprint=k.shiftKey.isPressed;
@@ -397,7 +457,7 @@ namespace ProjectVolley
                 pending.Mouse=Vector2.zero;
                 pending.JumpDown=pending.JumpUp=pending.Pass=pending.RightClick=false;
             }
-            PresentLive(dt);
+            PresentLive();
             return false;
         }
     }

@@ -236,12 +236,14 @@ namespace ProjectVolley
                 frames = Mathf.Min(frames, frequency * MaxSeconds);
                 if (frames <= 0) { error = "没有录到声音，请检查设备或填写文字。"; return; }
                 var data = new float[frames * channels];
-                if (clip.GetData(data, 0)) pending.Add(new FeedbackStore.Voice(data, channels, frequency));
+                if (clip.GetData(data, 0)) AddVoice(new FeedbackStore.Voice(data, channels, frequency));
                 else error = "录音读取失败，仍可保存文字。";
             }
             catch (Exception) { error = "录音中断，仍可保存文字。"; }
             finally { UnityEngine.Object.Destroy(clip); clip = null; }
         }
+
+        internal void AddVoice(FeedbackStore.Voice voice) => pending.Add(voice);
 
         void Save()
         {
@@ -327,7 +329,7 @@ namespace ProjectVolley
                 GUI.Label(new Rect(28, 16, 374, 38), "反馈  ·  "+selected.Title, Style(22, Color.white));
                 if (other.Id!=null && clip==null)
                     Button(TargetButton, "改为"+other.Title, surface, aqua);
-                else GUI.Label(new Rect(380, 23, 240, 30), "训练暂停    /    仅保存在本机", Style(14, aqua, TextAnchor.MiddleRight));
+                else GUI.Label(new Rect(380, 23, 240, 30), "画面暂停    /    仅保存在本机", Style(14, aqua, TextAnchor.MiddleRight));
                 var wrap = Style(15, soft); wrap.wordWrap = true;
                 GUI.Label(new Rect(28, 58, 592, 46), selected.Summary, wrap);
                 GUI.Label(new Rect(28, 110, 400, 25), "文字反馈", Style(16, Color.white));

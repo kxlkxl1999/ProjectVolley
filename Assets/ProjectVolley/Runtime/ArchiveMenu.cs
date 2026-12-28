@@ -58,6 +58,7 @@ namespace ProjectVolley
             [NonSerialized] internal string path, stamp;
             [NonSerialized] internal int voiceNumber, voiceCount;
             internal bool Playable => path != null;
+            internal bool Beach => telemetry?.drill==BeachReport.Drill;
             internal string Label => string.IsNullOrEmpty(text) ? "语音反馈" : text.Replace('\n',' ').Replace('\r',' ');
         }
 
@@ -72,8 +73,17 @@ namespace ProjectVolley
         internal Note Selected => notes.Count == 0 ? null : notes[index];
         internal void Close() => Visible = false;
 
-        internal void Open(string folder)
+        private bool beachOnly;
+        internal void Refresh(string folder)
         {
+            var old=Selected?.path;
+            Open(folder,beachOnly);
+            index=Mathf.Max(0,notes.FindIndex(v=>v.path==old));
+            top=Mathf.Max(0,index-Page+1);
+        }
+        internal void Open(string folder,bool onlySand=false)
+        {
+            beachOnly=onlySand;
             Visible = true;
             notes.Clear();
             message = "";
@@ -88,11 +98,11 @@ namespace ProjectVolley
                         if (new FileInfo(file).Length > 1024*1024) continue;
                         string raw = File.ReadAllText(file);
                         var note = JsonUtility.FromJson<Note>(raw);
-                        if (string.IsNullOrEmpty(note?.telemetry?.drill)) continue;
+                        if (string.IsNullOrEmpty(note?.telemetry?.drill) || (beachOnly && !note.Beach)) continue;
                         var path = Path.ChangeExtension(file,"jsonl.gz");
                         if (Path.GetFileName(path) == note.trajectoryFile && File.Exists(path))
                             note.path = path;
-                        if (note.Playable) note.view = JsonUtility.FromJson<ViewNote>(raw)?.telemetry?.replay;
+                        if (note.Playable && !note.Beach) note.view = JsonUtility.FromJson<ViewNote>(raw)?.telemetry?.replay;
                         note.stamp = DateTime.TryParse(note.savedUtc,out var date)
                             ? date.ToLocalTime().ToString("MM/dd  HH:mm:ss") : "旧版";
                         notes.Add(note);
@@ -154,13 +164,16 @@ namespace ProjectVolley
             if (!retry && k?.enterKey.wasPressedThisFrame != true && !(click && Play.Contains(pt))) return;
             try
             {
-                if (retry || !Selected.Playable)
+                if(Selected.Beach && (retry || !Selected.Playable))
+                    message=Selected.Playable ? "沙排按 Enter 回到反馈时刻" : "这条沙排反馈缺少整球轨迹，原记录已保留。";
+                else if (retry || !Selected.Playable)
                 {
                     if (!lab.Retry(Selected.telemetry)) message = "本版本无法重发这条来球";
                 }
                 else lab.PlaySaved(Selected);
             }
-            catch (Exception) { message = "无法载入这份轨迹，请按 T 重试来球。原记录未改动。"; }
+            catch (Exception) { message = Selected.Beach ? "沙排轨迹损坏或版本不符，原记录未改动。" :
+                "无法载入这份轨迹，请按 T 重试来球。原记录未改动。"; }
         }
 
         internal void Draw(Font font)
@@ -207,8 +220,8 @@ namespace ProjectVolley
                 if (selected) Fill(new Rect(row.x,row.y,4,row.height),mint);
                 float y = row.y+2;
                 Text(106,y,165,n.stamp,16,slate);
-                Text(288,y,150,$"{t.round} 轮  /  {t.number} 球",16,white);
-                Text(448,y,288,$"{t.drill}    {t.title}",17,white);
+                Text(288,y,150,$"{t.round} {(n.Beach?"局":"轮")}  /  {t.number} 球",16,white);
+                Text(448,y,288,n.Beach ? t.title : $"{t.drill}    {t.title}",17,white);
                 Text(750,y,232,t.result,16,slate);
                 string method = n.Playable ? "逐帧轨迹" : string.IsNullOrEmpty(n.trajectoryFile) ?
                     "旧版 · 仅参数" : "轨迹缺失";
@@ -219,11 +232,13 @@ namespace ProjectVolley
             {
                 Text(92,552,850,$"v{Selected.telemetry.build}    {Selected.telemetry.mode}    /    {Selected.Label}",17,white);
                 Fill(Play,mint);
-                Text(985,593,204,Selected.Playable ? "Enter    打开回放" : "Enter    重试来球",18,dark);
+                Text(985,593,204,Selected.Beach ? (Selected.Playable ? "Enter    回到反馈时刻" : "缺少轨迹") :
+                    Selected.Playable ? "Enter    打开回放" : "Enter    重试来球",18,dark);
             }
             else Text(430,324,540,"还没有反馈。在训练或回放里按 B 保存第一条。",19,white);
             Text(92,598,840,string.IsNullOrEmpty(message)
-                ? "↑ ↓ / 滚轮  选择     PgUp / PgDn  翻页     T  按记录的来球参数重新试打" : message,16,
+                ? (Selected?.Beach==true ? "↑ ↓ / 滚轮  选择     PgUp / PgDn  翻页     回放中可再按 B 记录新意见" :
+                   "↑ ↓ / 滚轮  选择     PgUp / PgDn  翻页     T  按记录的来球参数重新试打") : message,16,
                 string.IsNullOrEmpty(message) ? slate : gold);
             GUI.matrix = old;
             GUI.color = color;
