@@ -12,7 +12,8 @@ namespace ProjectVolley
         private readonly Transform root, trunk, hips, head, neckBone;
         internal Transform Root => root;
         internal Vector3 ViewCenter => trunk.TransformPoint(Vector3.up * .23f);
-        private readonly MeshRenderer headRenderer, neckRenderer;
+        private readonly SkinnedMeshRenderer headRenderer;
+        private readonly MeshRenderer neckRenderer;
         private readonly Limb[] limbs = { new Limb(), new Limb() };
         private readonly Shader shader;
         private readonly Dictionary<int, Material> colours = new Dictionary<int, Material>();
@@ -49,7 +50,7 @@ namespace ProjectVolley
                 BuildArm(leg, side);
             }
             Flush();
-            headRenderer = head.GetComponent<MeshRenderer>();
+            headRenderer = head.GetComponent<SkinnedMeshRenderer>();
             neckRenderer = neckBone.GetComponent<MeshRenderer>();
             Pose(Vector3.zero, 0, Vector3.zero, true, 0, 0, 0, false);
         }
@@ -81,21 +82,51 @@ namespace ProjectVolley
             lift = Mathf.Lerp(lift,high*1.7f,weight);
         }
 
+        internal Vector3 HeadPoint => head.position;
+
+        internal void SetFirstPerson(bool firstPerson)
+        {
+            headRenderer.shadowCastingMode = firstPerson ? ShadowCastingMode.ShadowsOnly : ShadowCastingMode.On;
+            neckRenderer.shadowCastingMode = headRenderer.shadowCastingMode;
+        }
+
+        private int shuffleStamp = -1;
+        private float shuffleLoad, shuffleDepth;
+
+        // Releasing a short side step reverses the acceleration immediately.
+        // Spread that change from the knees to the hips, once per physics
+        // step. The receiving platform still follows the live contact clock.
+        private float ShuffleDepth(float target, int step)
+        {
+            if (step<0) return target;
+            if (step==0 || (step!=shuffleStamp && step!=shuffleStamp+1))
+                shuffleDepth = shuffleLoad = target;
+            else if (step!=shuffleStamp)
+            {
+                float follow = 1-Mathf.Exp(-TrainingTrial.Dt/.036f);
+                shuffleLoad = Mathf.Lerp(shuffleLoad,target,follow);
+                shuffleDepth = Mathf.Lerp(shuffleDepth,shuffleLoad,follow);
+            }
+            shuffleStamp = step;
+            return shuffleDepth;
+        }
+
         public void Pose(Vector3 feet, float yawDegrees, Vector3 velocity, bool grounded,
             float crouch, float receive, float stridePhase, bool firstPerson,
             float lateralPlant = 0, float platformHeight = -1, float platformSide = 0, float extendedKnee = 0,
             float impact = 0, float cushion = 0, float sideReach = 0, float loadForward = 0,
             Vector3 drive = default, float stepRecovery = 0, float blockFlight = -1,
-            bool sidePass = false, float sideTravel = 0)
+            bool sidePass = false, float sideTravel = 0, int sideStep = -1,
+            bool receiveReady = false, float reachShift = 0)
         {
             root.SetPositionAndRotation(feet, Quaternion.Euler(0, yawDegrees, 0));
             palmOffset[0] = palmOffset[1] = Vector3.zero;
-            headRenderer.shadowCastingMode = firstPerson ? ShadowCastingMode.ShadowsOnly : ShadowCastingMode.On;
-            neckRenderer.shadowCastingMode = headRenderer.shadowCastingMode;
+            SetFirstPerson(firstPerson);
             Vector3 motion = root.InverseTransformDirection(new Vector3(velocity.x, 0, velocity.z));
             float run = Mathf.Clamp01(motion.magnitude / 4.5f);
             float c = Mathf.Clamp01(crouch), r = Mathf.Clamp01(receive);
-            float sway = grounded ? run * Mathf.Sin(stridePhase) : 0;
+            float phase = Mathf.Sin(stridePhase);
+            float sway = grounded ? run * phase : 0;
             float sprint = Mathf.SmoothStep(0,1,Mathf.InverseLerp(2.2f,6.2f,motion.magnitude));
             float free = grounded ? (1-r)*(1-loadForward) : 0;
             Vector3 transfer = root.InverseTransformDirection(drive)*free;
@@ -104,21 +135,44 @@ namespace ProjectVolley
             float settle = Mathf.SmoothStep(0,1,(stepRecovery-.46f)/.45f);
             float fall = grounded ? 0 : Mathf.Clamp01(.45f - velocity.y * .11f);
             float drop = .32f*c;
-            float jog = grounded ? Mathf.SmoothStep(0,1,run*1.3f)*(1-r)*(1-c)*(1-loadForward) : 0;
-            Vector3 centre = new Vector3(.024f*sway, .896f-drop-.035f*Mathf.Abs(sway), -.036f-.166f*c);
-            centre += new Vector3(.053f*sideReach+.052f*flank+.037f*transfer.x,
-                .038f*jog+.028f*sprint*jog*Mathf.Cos(2*stridePhase)-.029f*transfer.magnitude,
+            float running = grounded ? Mathf.SmoothStep(0,1,run*1.3f) : 0;
+            float jog = running*(1-r)*(1-c)*(1-loadForward);
+            // Round the top of the vertical stride as the hips change sides.
+            // Match both the height and the slope of |sin| at the join.
+            const float crest = .38f;
+            float dip = grounded && Mathf.Abs(phase)<crest ?
+                .5f*run*(phase*phase/crest+crest) : Mathf.Abs(sway);
+            Vector3 centre = new Vector3(.024f*sway, .896f-drop-.035f*dip, -.036f-.166f*c);
+            // A change from propulsion to braking must not kick the pelvis
+            // down at zero drive. Retain the full load above the blend.
+            float loading = transfer.magnitude;
+            float blend = Mathf.Max(0,1-loading/.75f);
+            loading *= 1-blend*blend;
+            centre += new Vector3(.053f*sideReach+.052f*flank+.037f*transfer.x+reachShift,
+                .038f*jog+.028f*sprint*jog*Mathf.Cos(2*stridePhase)-.029f*loading,
                 .158f*loadForward+.042f*transfer.z);
             centre.x += brace*(.063f*(1-settle)-.035f*Mathf.Sin(Mathf.PI*settle));
             if (sidePass)
             {
                 centre.x += .068f*flank;
-                // Sink progressively over the wide plant before pushing the
-                // trailing foot off. A constant hip height overextends its
-                // knee during the brief transition between support feet.
+                // Stay low across a fast lateral chase. The knees cannot
+                // straighten and bend a full squat on every short shuffle.
+                // Share the sink and recovery between two equal ramps.
+                float speed = Mathf.Abs(motion.x);
+                float strideLoad = Mathf.Clamp01(speed/2.78f);
+                float edge = Mathf.Min(strideLoad,1-strideLoad);
+                float sink = 2*edge*edge;
+                if (strideLoad>.5f) sink = 1-sink;
                 float opening = Mathf.Sin(Mathf.PI*sideTravel/ShuffleStride);
-                centre.y -= (.139f+.085f*opening*opening)*
-                    Mathf.SmoothStep(0,1,Mathf.Abs(motion.x)/1.9f)*(1-r);
+                // Fade the forward running bounce as the side step takes
+                // over. The receiving posture still owns the final reach.
+                float shuffle = Mathf.SmoothStep(0,1,(speed-1)/1.7f);
+                // The runner's lift changes with the same braking step as
+                // the sink. Carry their net height, preserving the transfer
+                // into the platform as the receiving weight takes over.
+                float rise = .038f*running;
+                float depth = ShuffleDepth((.161f+.011f*opening*opening)*sink-rise,grounded ? sideStep : -1);
+                centre.y -= (depth+rise-.028f*dip*shuffle)*(1-r);
                 // Transfer weight over the planted lead foot. The platform
                 // meets the pass in front of the body while the elbows stay
                 // open, without lengthening either arm or moving the root.
@@ -126,9 +180,14 @@ namespace ProjectVolley
             }
             hips.localPosition = trunk.localPosition = centre;
             hips.localRotation = Quaternion.Euler(4*jog, -sway*12+flank*13+brace*9*(1-settle), flank*7+2*sway);
+            // On a wide step the hips turn towards the braking foot, but
+            // the shoulders square up to the pass. Excess trunk rotation
+            // brings the inside shoulder so far forward its elbow buckles.
+            float square=sidePass ? Ramp(Mathf.Abs(platformSide),.07f,.21f)*Ramp(r,.12f,.76f) : 0;
+            float turn=flank*(sidePass ? Mathf.Lerp(27,7,square) : 12)+brace*6*(1-settle)*(1-square);
             trunk.localRotation = Quaternion.Euler(11+17*c+run*7+r*6+6*jog*sprint+19*loadForward+13*transfer.z,
-                sway*13*(1-r)+sideReach*8+flank*(sidePass ? 27 : 12)+brace*6*(1-settle),
-                -sway*3-17*sideReach+flank*(sidePass ? -10 : 10)-10*transfer.x);
+                sway*13*(1-r)+sideReach*8+turn,
+                -sway*3-17*sideReach+flank*(sidePass ? -10+6*square : 10)-10*transfer.x);
             Vector3 neck = centre + trunk.localRotation * new Vector3(0,.533f,0);
             head.localPosition = neck + new Vector3(0,.185f,.058f);
             head.localRotation = Quaternion.Euler(-9*fall+6*r,0,-sway*3);
@@ -217,7 +276,12 @@ namespace ProjectVolley
                 }
                 Vector3 ankle = foot + Vector3.up*.097f;
                 Vector3 axis = ankle-hip;
-                Vector3 bend = Vector3.ProjectOnPlane(new Vector3(.22f*side,0,1),axis).normalized;
+                // Use the same knee plane while opening the stance and
+                // collecting the outside shoe. A change of pole used to
+                // move the knee sideways even with a stationary foot.
+                var kneePole=sidePass ? hips.localRotation*new Vector3(.17f*side,0,1) :
+                    new Vector3(.22f*side,0,1);
+                Vector3 bend = Vector3.ProjectOnPlane(kneePole,axis).normalized;
                 Vector3 knee = (hip+ankle)*.5f + bend*Mathf.Sqrt(Mathf.Max(.001f,.427f*.427f-axis.sqrMagnitude*.25f));
                 Segment(limb.thigh,hip,knee);
                 Segment(limb.calf,knee,ankle);
@@ -228,6 +292,15 @@ namespace ProjectVolley
                 float swing = -stride*.22f;
                 Vector3 elbow = shoulder+new Vector3(side*.068f,-.317f,.025f+swing);
                 Vector3 wrist = elbow+new Vector3(-side*.078f,-.082f+swing*.59f,.282f+.037f*run);
+                if (receiveReady)
+                {
+                    // In the ready stance let the hands hang roughly
+                    // shoulder-width apart. A central ball can rebound
+                    // past the thumbs unless the player closes the grip.
+                    float space=(1-jog)*(1-reach);
+                    elbow.x+=side*.014f*space;
+                    wrist.x+=side*.045f*space;
+                }
                 if (jog>0)
                 {
                     // Opposite arm and leg advance together. Keep the elbow
@@ -270,16 +343,10 @@ namespace ProjectVolley
             }
         }
 
-        // The controller is ballistic in flight. A rotation around the hips
-        // alone translates the visible body when both heels fold or the
-        // hitting arm swings. Counter-translate the entire articulated rig
-        // about its estimated mass centre. This affects real contact points
-        // as well as the mesh and never moves the motor or a ball in flight.
-        internal void BalanceFlight(float elapsed,float duration)
+        // Segment mass estimate shared by the take-off, airborne and landing
+        // poses. See Tools/anatomy_review.py for the independent measurement.
+        internal Vector3 BodyCentre()
         {
-            float weight = Mathf.SmoothStep(0,1,elapsed/.148f)
-                * Mathf.SmoothStep(0,1,(duration-elapsed)/.125f);
-            if (weight <= 0) return;
             Vector3 centre = .25f*hips.localPosition + .08f*head.localPosition;
             foreach (var limb in limbs)
             {
@@ -288,10 +355,7 @@ namespace ProjectVolley
                     .014f*limb.hand.localPosition + .05f*limb.thigh.localPosition +
                     .0725f*limb.calf.localPosition + .03f*ankle + .0075f*limb.shoe.localPosition;
             }
-            var delta = new Vector3(0,1.01f,.046f)-centre;
-            // Keep the existing contact envelope near the net and during
-            // take-off/landing. The inference is approximate, not a force.
-            TranslatePose(Vector3.ClampMagnitude(delta,.155f)*weight,false);
+            return centre;
         }
 
         private void PlaceNeck()

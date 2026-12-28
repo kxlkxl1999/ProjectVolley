@@ -60,55 +60,12 @@ namespace ProjectVolley
                 Oval(Blush|0x1000000,s*.108f,-.024f,.008f,.011f,.014f,.01f,-s*12);
                 Oval(Skin|0x1000000,s*.107f,-.028f,.013f,.007f,.011f,.008f,-s*16);
 
-                // Draw both eyes on the facial surface with tapered lid contours.
-                // The iris is trimmed at each lid so it never floats on the skin.
-                float Top(float u) => -3 + 15*u + 5.5f*Mathf.Sin(Mathf.PI*u);
-                float Bottom(float u) => -4 + 14*u - 21*Mathf.Sin(Mathf.PI*u);
-                Vector3 Eye(float u,float y,float z) => Front(s*(14+59*u),y,z);
-                void Band(int colour,float x0,float x1,System.Func<float,float> y,
-                    System.Func<float,float> width,float depth)
-                {
-                    Surface(colour,20,2,(u,v)=> {
-                        float x = Mathf.Lerp(x0,x1,u);
-                        return Eye(x,y(x)+v*width(u),depth);
-                    },s<0);
-                }
-
-                Band(PortraitShade,.02f,1.05f,u=>Top(u)+1,u=>10*Mathf.Sin(Mathf.PI*u),1.1f);
-                Band(PortraitWhite,0,1,Bottom,u=>Top(u)-Bottom(u),1.65f);
-                Band(0x3000000 | 0xD7C4BB,0,1,u=>Top(u)-4*Mathf.Sin(u*Mathf.PI),
-                    u=>4*Mathf.Sin(u*Mathf.PI),2.1f);
-
-                void Iris(int colour,float center,float h,float rx,float ry,float z)
-                {
-                    Surface(colour,26,3,(u,v)=>{
-                        float a = (2*u-1)*.996f;
-                        float b = (center+a*rx-14)/59;
-                        float height = Mathf.Sqrt(1-a*a)*ry;
-                        float y = Mathf.Lerp(Mathf.Max(Bottom(b),h-height),Mathf.Min(Top(b),h+height),v);
-                        return Eye(b,y,z);
-                    },s<0);
-                }
-                Iris(PortraitInk,40,-1,15.8f,17,2.65f);
-                Iris(0x3000000 | 0x9E4023,40,-3,13.4f,13,3.1f);
-                Iris(0x3000000 | 0xF18722,40,-8,11.5f,7.5f,3.6f);
-                Iris(0x3000000 | 0xFFD65A,40,-11.6f,6.8f,2.8f,4.1f);
-                Iris(PortraitInk,40,0,7.6f,10,4.6f);
-                Iris(0x3000000 | 0xFFFFFF,40+7*s,3,3.9f,4.2f,5.2f);
-                Iris(PortraitWhite,40-8*s,-6,1.65f,1.65f,5.2f);
-
-                Band(PortraitInk,-.02f,1.12f,u=>Top(u)-1.9f,
-                    u=>.7f+5.2f*Mathf.Sin(u*Mathf.PI*.9f),5.9f);
-                Band(PortraitInk,.71f,1.05f,u=>Bottom(u)-1.1f,u=>.7f+3.2f*u,3.4f);
-                Band(0x3000000 | 0x96473F,.18f,.68f,u=>Bottom(u)-1,u=>1.8f*Mathf.Sin(Mathf.PI*u),2.3f);
-                Band(0x3000000 | 0xA85744,.18f,.77f,u=>Top(u)+8,u=>1.8f*Mathf.Sin(Mathf.PI*u),2.1f);
-                Band(PortraitInk,-.065f,1.09f,u=>14+22*u+5*Mathf.Sin(Mathf.PI*u)-1.4f*s,
-                    u=>1+8.5f*Mathf.Sin(Mathf.PI*Mathf.Pow(u,.66f)),2.3f);
                 for(int k=0;k<3;k++)
                     Surface(Blush|0x1000000,3,1,(u,v)=>
                         Front(s*(53+6*k+4*u),-31+5*u+2*k+2*v,1.45f),s<0);
             }
             BuildHaircut();
+            BakePortrait(Front);
         }
 
         private void BuildHaircut()

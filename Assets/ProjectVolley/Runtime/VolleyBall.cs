@@ -18,21 +18,63 @@ namespace ProjectVolley
         private bool floating;
         private double releaseTime;
         private Vector3 driftAxis;
+        private float wakeScale;
         private const float WakeInterval = .2f;
         private Vector2[] wakeKnots;
         public Vector3 Position { get; private set; }
         public Vector3 Velocity { get; private set; }
         public Vector3 Spin { get; private set; }
+        internal Quaternion Rotation { get; private set; } = Quaternion.Euler(13,44,-33);
         internal bool Air => air;
         public bool Landed { get; private set; }
         public Vector3 FirstLanding { get; private set; }
         public int NetHits { get; private set; }
         public float FlightTime => (float)elapsed;
         public float LandTime { get; private set; }
+        // A low dig and first floor contact can share a 120 Hz step.
+        // Keep the incoming segment so a later floor bounce never wins
+        // over an earlier fingertip, or supplies its upward velocity.
+        internal Vector3 SweepEnd => pendingFloor ? beforeBounceEnd : Position;
+        private bool pendingFloor,looseArc;
+        private Vector3 beforeBounceEnd, beforeBounceVelocity, beforeBounceSpin;
+        private float firstFloorAt;
+        private float freeSeconds;
+        private Vector3 freeSpeed, freeSlope, freeSpin;
+        internal Vector3 SpinAt(float fraction)
+        {
+            if (freeSeconds<=0) return Spin;
+            return air ? freeSpin*(float)Math.Exp(-.13*Mathf.Clamp01(fraction)*freeSeconds) : freeSpin;
+        }
+        // Same acceleration and exact drag integral as the step below.
+        // Net impulses within this step invalidate the free-flight sample.
+        internal Vector3 IncomingAt(float fraction)
+        {
+            if (freeSeconds<=0) return Velocity;
+            Weights(Mathf.Clamp01(fraction)*freeSeconds,air,out var b,out _);
+            return freeSpeed+freeSlope*b;
+        }
+        internal bool BeforeFloor(float fraction)
+        {
+            if (!pendingFloor) return true;
+            if (fraction>=firstFloorAt) return false;
+            pendingFloor=false;
+            Landed=false;
+            LandTime=0;
+            FirstLanding=Vector3.zero;
+            Position=beforeBounceEnd;
+            Velocity=beforeBounceVelocity;
+            // A passive shoe brush carries incoming spin. The discarded
+            // floor impact must not add frictional spin to that rebound.
+            Spin=beforeBounceSpin;
+            return true;
+        }
 
         public void Launch(Vector3 position, Vector3 velocity, Vector3 spin, bool air)
         {
             elapsed = 0;
+            Rotation=Quaternion.Euler(13,44,-33);
+            arcCount=0;
+            pendingFloor=looseArc=false;
             LandTime = 0;
             FirstLanding = Vector3.zero;
             net = default;
@@ -52,12 +94,22 @@ namespace ProjectVolley
             touchingNet = false;
         }
 
+        // Refeeding an old trial preserves the recorded incoming trajectory.
+        // A new touch ends that compatibility interval without resetting
+        // the clock, net waves or partial-tick sweep data.
+        internal void PlayStrike(Vector3 position, Vector3 velocity, Vector3 spin)
+        {
+            air = true;
+            Strike(position, velocity, spin);
+        }
+
         // Low-spin wake movement is a smooth force, never a displacement
         // applied to a rendered ball. Same seed and inputs give the same flight.
-        internal void FloatServe(Vector3 point, Vector3 velocity, int seed)
+        internal void FloatServe(Vector3 point, Vector3 velocity, int seed, float scale = 1f,float spinRate=.35f)
         {
             driftAxis = Vector3.Cross(Vector3.up,velocity).normalized;
-            Strike(point,velocity,driftAxis*.35f);
+            wakeScale = scale;
+            Strike(point,velocity,driftAxis*spinRate);
             var rng = new System.Random(seed);
             if (wakeKnots == null) wakeKnots = new Vector2[14];
             Vector2 previous = Vector2.zero;
@@ -73,6 +125,78 @@ namespace ProjectVolley
             floating = true;
         }
 
+        // A hand sweep localises the hit inside the last integrated tick.
+        // Replace its tail, including drag and spin, without counting time twice.
+        internal void ContinueStrike(float seconds)
+        {
+            if (seconds<=0) return;
+            // Discard only the replaced tail. Its spin may include a floor
+            // impulse that a fingertip actually intercepted on the way down.
+            float cut=lastStep-seconds;
+            for (int i=arcCount-1;i>=0;i--)
+            {
+                var arc=arcs[i];
+                if (cut<arc.start && i>0) continue;
+                Rotation=Turn(arc.pose,arc.omega,Mathf.Clamp(cut-arc.start,0,arc.span),arc.decay);
+                break;
+            }
+            elapsed-=seconds;
+            if (floating) releaseTime=elapsed;
+            Step(seconds);
+        }
+
+        // Angular velocity is in world radians/s. Integrate each interval
+        // of constant axis, including the same exponential decay as Spin.
+        internal static Quaternion Turn(Quaternion pose,Vector3 omega,float seconds,bool decay)
+        {
+            if (seconds<=0 || omega.sqrMagnitude<1e-12f) return pose;
+            float integral=decay ? (float)((1-Math.Exp(-.13*seconds))/.13) : seconds;
+            return (Quaternion.AngleAxis(omega.magnitude*integral*Mathf.Rad2Deg,omega)*pose).normalized;
+        }
+
+        private struct Arc
+        {
+            internal Quaternion pose;
+            internal Vector3 omega,origin,velocity;
+            internal float start,span;
+            internal bool decay;
+        }
+
+        // One slot per iteration of Advance, reused on every tick. A second
+        // brush in the same step only replays the most recent residual arc.
+        private readonly Arc[] arcs=new Arc[6];
+        private int arcCount;
+        private float lastStep;
+        private void RotateSegment(float remaining,float span,bool decay)
+        {
+            if (span<=0) return;
+            var omega=rolling ? Vector3.Cross(Vector3.up,Velocity)/Radius : Spin;
+            arcs[arcCount++]=new Arc { pose=Rotation,omega=omega,start=lastStep-remaining,
+                origin=Position,velocity=Velocity,span=span,decay=decay };
+            Rotation=Turn(Rotation,omega,span,decay);
+        }
+
+        // Once the score is final, the loose ball can still bounce against
+        // the athlete. Sweep only the free arc AFTER the latest floor or
+        // wall impact. Its velocity and spin cannot be borrowed from the
+        // previous, downward arc, even on the first bounce frame.
+        internal bool AfterLanding(out Vector3 from,out float progress)
+        {
+            from=default;
+            progress=1;
+            if (!Landed || !looseArc || arcCount==0) return false;
+            var arc=arcs[arcCount-1];
+            pendingFloor=false;
+            from=arc.origin;
+            progress=Mathf.Clamp01(1-arc.span/Tick);
+            freeSeconds=rolling ? 0 : arc.span;
+            freeSpeed=arc.velocity;
+            freeSpin=arc.omega;
+            freeSlope=Gravity;
+            if (arc.decay) freeSlope+=.004f*Vector3.Cross(arc.omega,arc.velocity)-(float)Drag*arc.velocity;
+            return progress<.99999f;
+        }
+
         private Vector3 Wake()
         {
             float t = (float)(elapsed-releaseTime);
@@ -81,7 +205,7 @@ namespace ProjectVolley
             int i = Mathf.FloorToInt(phase);
             var force = Vector2.Lerp(wakeKnots[i%wakeKnots.Length],wakeKnots[(i+1)%wakeKnots.Length],
                 Mathf.SmoothStep(0,1,phase-i));
-            return (driftAxis*(force.x*2.85f) + Vector3.up*(force.y*3.35f))*strength;
+            return (driftAxis*(force.x*2.85f) + Vector3.up*(force.y*3.35f))*(strength*wakeScale);
         }
 
         // For v' = acceleration - drag * v, displacement is b * v0 + c * acceleration.
@@ -102,6 +226,13 @@ namespace ProjectVolley
             return (target - from - Gravity * c) / b;
         }
 
+        // Unspun training feeds only. No contacts, wake or rolling.
+        internal static Vector3 FeedTravel(Vector3 velocity, float seconds, bool air)
+        {
+            Weights(seconds, air, out float b, out float c);
+            return velocity * b + Gravity * c;
+        }
+
         public void Step(float dt)
         {
             if (dt < 0 || float.IsNaN(dt) || float.IsInfinity(dt))
@@ -119,6 +250,10 @@ namespace ProjectVolley
 
         private void Advance(float h)
         {
+            freeSeconds=0;
+            lastStep=h;
+            arcCount=0;
+            pendingFloor=looseArc=false;
             // Count a sustained brush against the tape once, including small solver bounces.
             if (!ridingNet && touchingNet &&
                 (Mathf.Abs(Position.z - net.Offset(Position.x,Position.y).z) > Radius + 0.029f ||
@@ -127,7 +262,7 @@ namespace ProjectVolley
                 touchingNet = false;
             float remaining = h;
             // After a collision only integrate the unused fraction of the tick.
-            for (int i = 0; i < 6 && remaining > 0f; i++)
+            for (int i = 0; i < arcs.Length && remaining > 0f; i++)
             {
                 float now = (float)(elapsed + h - remaining);
                 if (ridingNet)
@@ -142,7 +277,23 @@ namespace ProjectVolley
                 Weights(remaining, aero, out float b, out float c);
                 Vector3 delta = Velocity * b + a * c;
                 Hit hit = Sweep(Position, delta, now, remaining);
+                if (i==0 && !rolling && (hit.Kind==Surface.None || hit.Kind==Surface.Floor))
+                {
+                    freeSpeed=Velocity;
+                    freeSpin=Spin;
+                    freeSlope=a-Velocity*(aero ? (float)Drag : 0);
+                    freeSeconds=h;
+                }
+                if (!Landed && hit.Kind==Surface.Floor)
+                {
+                    // A save drill has an unobstructed final incoming step.
+                    firstFloorAt=i==0 ? hit.Fraction : 0;
+                    beforeBounceEnd=Position+delta;
+                    pendingFloor=true;
+                }
+                looseArc=Landed && hit.Kind==Surface.None;
                 float used = remaining * hit.Fraction;
+                RotateSegment(remaining,used,aero);
                 Position += delta * hit.Fraction;
                 Weights(used, aero, out b, out _);
                 Velocity += (a - Velocity * (aero ? (float)Drag : 0f)) * b;
@@ -167,6 +318,7 @@ namespace ProjectVolley
         {
             ref var wave = ref net.recent;
             float step = Mathf.Clamp(wave.End-time,0,remaining);
+            RotateSegment(remaining,step,air);
             float age = time-wave.start;
             var n = wave.normal;
             Vector3 along = Vector3.ProjectOnPlane(Velocity,n);
@@ -287,6 +439,8 @@ namespace ProjectVolley
                 Position = new Vector3(Position.x, Radius, Position.z);
                 if (!Landed)
                 {
+                    beforeBounceVelocity=Velocity;
+                    beforeBounceSpin=Spin;
                     FirstLanding = Position;
                     LandTime = time;
                     Landed = true;
@@ -299,9 +453,9 @@ namespace ProjectVolley
                 hit.Kind == Surface.Tape ? 0.38f : 0.48f;
             Vector3 tangent = Velocity + n * (incoming-hit.NetRate);
             // Approximate rough-contact impulse for a thin spherical shell.
-            Vector3 slip = tangent - Radius * Vector3.Cross(Spin, n);
-            Vector3 correction = Vector3.ClampMagnitude(slip * 0.4f, incoming * (onNet ? 0.45f : 0.22f));
-            Spin += 1.5f / Radius * Vector3.Cross(n, correction);
+            var spin=Spin;
+            Vector3 correction = Friction(tangent,n,incoming*(onNet ? .45f : .22f),ref spin);
+            Spin=spin;
             var patch = Position-n*Radius;
             if (onNet && incoming > .4f && Mathf.Abs(patch.x)<4.775f)
             {
@@ -325,6 +479,29 @@ namespace ProjectVolley
             if (rolling) Velocity = new Vector3(Velocity.x, 0, Velocity.z);
         }
 
+        // At the contact patch the surface of a spinning hollow ball
+        // moves at v + omega x (-R n). For I = 2 m R^2/3 a unit impulse
+        // changes this slip by 2.5 units. Stop at rolling contact or the
+        // friction bound, whichever comes first.
+        private static Vector3 Friction(Vector3 tangent,Vector3 n,float limit,ref Vector3 spin)
+        {
+            var slip=tangent-Radius*Vector3.Cross(spin,n);
+            var correction=Vector3.ClampMagnitude(.4f*slip,limit);
+            spin+=1.5f/Radius*Vector3.Cross(n,correction);
+            return correction;
+        }
+
+        internal static Vector3 Rebound(Vector3 v,Vector3 surface,Vector3 n,
+            float restitution,float friction,ref Vector3 spin)
+        {
+            var relative=v-surface;
+            float closing=-Vector3.Dot(relative,n);
+            if (closing<=0) return v;
+            float impulse=(1+restitution)*closing;
+            var correction=Friction(relative+n*closing,n,friction*impulse,ref spin);
+            return v+impulse*n-correction;
+        }
+
         public static void Verify()
         {
             var ball = new VolleyBall();
@@ -334,17 +511,46 @@ namespace ProjectVolley
             }
 
             Vector3 from = new Vector3(0, 3, 1);
+            // Incoming, active strike and a glancing brush can be three
+            // different axes in a single tick. Compose them in world order.
+            ball.Launch(from,Vector3.zero,Vector3.up*19,false);
+            Quaternion initial=ball.Rotation;
+            ball.Step(Tick);
+            ball.Strike(from,Vector3.zero,Vector3.right*70);
+            ball.ContinueStrike(.3f*Tick);
+            ball.Strike(from,Vector3.zero,Vector3.back*42);
+            ball.ContinueStrike(.1f*Tick);
+            var expected=Quaternion.AngleAxis(42*.1f*Tick*Mathf.Rad2Deg,Vector3.back)*
+                Quaternion.AngleAxis(70*.2f*Tick*Mathf.Rad2Deg,Vector3.right)*
+                Quaternion.AngleAxis(19*.7f*Tick*Mathf.Rad2Deg,Vector3.up)*initial;
+            Check(Quaternion.Angle(ball.Rotation,expected)<.08f,"successive spin intervals");
+            ball.Launch(new Vector3(0,Radius+.021f,-2),new Vector3(5,-4,1),Vector3.zero,true);
+            ball.Step(Tick);
+            Check(ball.Landed && ball.Spin.magnitude>1 && ball.BeforeFloor(.25f),"floor spin before a save");
+            ball.Strike(from,Vector3.zero,Vector3.zero);
+            ball.ContinueStrike(.75f*Tick);
+            Check(Quaternion.Angle(ball.Rotation,initial)<.08f,"discarded floor rotation");
+            ball.Launch(from,Vector3.zero,Vector3.zero,true);
+            ball.Step(Tick);
+            ball.Strike(from,Vector3.zero,Vector3.right*70);
+            ball.ContinueStrike(.027f*Tick);
+            Check(Mathf.Abs(Quaternion.Angle(ball.Rotation,initial)-.9024f)<.03f,"late spin onset");
             Vector3 serve = new Vector3(0,3,-9), fast = new Vector3(0,4,18);
-            Vector3 Fly(float spin, int? seed = null)
+            Vector3 Fly(float spin, int? seed = null, float wake = 1f)
             {
                 ball.Launch(serve,fast,Vector3.right*spin,true);
-                if (seed.HasValue) ball.FloatServe(serve,fast,seed.Value);
+                if (seed.HasValue) ball.FloatServe(serve,fast,seed.Value,wake);
                 for (int i=0; i<54; i++) ball.Step(Tick);
                 return ball.Position;
             }
             var flat = Fly(0);
             Check(Fly(69).y < flat.y-.35f && Fly(40).y > Fly(69).y, "topspin drop");
             var floater = Fly(0,24);
+            var jumping = Fly(0,24,1.5f);
+            var noWake = Fly(0,24,0);
+            Check(Mathf.Abs((jumping.x-noWake.x)/(floater.x-noWake.x)-1.5f)<.01f &&
+                Mathf.Abs(jumping.y-noWake.y-1.5f*(floater.y-noWake.y))<.0001f,
+                "jump float wake amplitude before the net");
             Check(floater == Fly(0,24) && Mathf.Abs(floater.x) < .25f &&
                 Vector3.Distance(floater,Fly(0,938))>.01f, "repeatable low spin wake");
             float sideways = 0, vertical = 0;

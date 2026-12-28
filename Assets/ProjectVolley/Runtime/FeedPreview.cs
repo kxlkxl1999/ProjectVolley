@@ -29,13 +29,14 @@ namespace ProjectVolley
         private Material skin;
         private Texture2D panels;
         private bool automatic, slow, resumeFromModal, suppressMouse;
-        private float pendingTime, kick, previousStep, autoPause;
+        private float pendingTime, previousStep, autoPause;
         private MotionInput pending;
         private Quaternion look;
         private TrialReport viewTrial;
         private bool wasTracking;
         private Vector2 releaseBias;
         private Vector2 followRate;
+        private float eyeLean;
         private static readonly string[] Cameras = { "第一人称", "背后跟随", "侧面观察" };
         private readonly string session = DateTime.UtcNow.ToString("yyyyMMdd-HHmmss");
         internal float Speed => slow ? 0.25f : 1;
@@ -67,7 +68,7 @@ namespace ProjectVolley
             ball = obj.transform;
             ball.SetParent(transform, false);
             ball.localScale = Vector3.one * (2 * VolleyBall.Radius);
-            ball.rotation = Quaternion.Euler(13, 44, -33);
+            ball.rotation = Trial.Ball.Rotation;
             panels = MakePanels();
             skin = new Material(Resources.Load<Shader>("Volley/Ink"));
             skin.SetTexture("_BaseMap", panels);
@@ -96,7 +97,8 @@ namespace ProjectVolley
 
         private void Restart(Drill drill, bool easy, bool reset = true)
         {
-            pendingTime = kick = previousStep = 0;
+            Replay.FinishCurrent(Trial,Cameras[cameraIndex],slow);
+            pendingTime = previousStep = 0;
             pending = default;
             Trial.Begin(drill, easy, 1.55f, reset);
             Trial.Report.round = Progress.Round;
@@ -104,7 +106,7 @@ namespace ProjectVolley
             else refeed = null;
             attempted = false;
             replayHintUntil = 0;
-            ball.rotation = Quaternion.Euler(13, 44, -33);
+            ball.rotation = Trial.Ball.Rotation;
             Present(0, true);
         }
 
@@ -168,7 +170,9 @@ namespace ProjectVolley
         internal void SwitchCamera()
         {
             Trial.CameraIndex = (cameraIndex + 1) % Cameras.Length;
-            Trial.UpdateView();
+            // The current ball has already advanced past the pose sample.
+            // Switching lenses must not run head/hand tracking a second time.
+            Trial.Body.SetFirstPerson(Trial.CameraIndex == 0);
             Present(0, true);
         }
 
@@ -229,13 +233,30 @@ namespace ProjectVolley
             if (Dialog.IsOpen) return;
             bool reviewing = Replay.Active;
             var r = reviewing ? Replay.Report : Trial.Report;
-            var id = Replay.ArchivedId ?? $"{session}-R{r.round:D2}-{r.drill}-{r.number:D4}";
+            string Id(TrialReport sample) => $"{session}-R{sample.round:D2}-{sample.drill}-{sample.number:D4}";
+            var id = Replay.ArchivedId ?? Id(r);
             string data = reviewing ? Replay.Feedback() : Trial.Snapshot(Cameras[cameraIndex], slow);
             string viewName = reviewing ? $"回放 {Replay.Time:F3} s  ·  {Replay.Mode}" : Cameras[cameraIndex];
             var summary = $"第 {r.round} 轮  ·  {r.drill}  ·  第 {r.number} 球  ·  {r.title}  /  {r.mode}  /  {r.result}  ·  {viewName}";
             if (r.passed) summary += $"  ·  触球高度 {r.contactPoint.y:F2} m";
-            Dialog.Open(id, summary, data, r.prompt,
+            var title=reviewing ? $"回放第 {r.number} 球" : $"当前第 {r.number} 球";
+            if (!reviewing && Trial.WaitingServe) title+="（未抛球）";
+            // SaveTrack establishes the current recording even if feedback
+            // opened before the first physics step of a restarted serve.
+            var live=new FeedbackDialog.Target(id,title,summary,data,r.prompt,
                 Replay.SaveTrack(id,Trial,athlete,Cameras[cameraIndex],slow));
+            var prior=Replay.PreviousFor(r);
+            FeedbackDialog.Target last=default;
+            if (prior!=null)
+            {
+                string oldId=Id(prior);
+                var info=$"第 {prior.round} 轮  ·  {prior.drill}  ·  第 {prior.number} 球  ·  {prior.title}  /  {prior.mode}  /  {prior.result}  ·  {prior.view}";
+                if (prior.passed) info+=$"  ·  触球高度 {prior.contactPoint.y:F2} m";
+                last=new FeedbackDialog.Target(oldId,$"上一球（第 {prior.number} 球）",
+                    info,JsonUtility.ToJson(prior),prior.prompt,
+                    Replay.SaveTrack(oldId,Trial,athlete,Cameras[cameraIndex],slow,true));
+            }
+            Dialog.Open(live,last);
             resumeFromModal = true;
             pending = default;
             sounds.Silence();
@@ -378,6 +399,14 @@ namespace ProjectVolley
                 Restart(Trial.Drill, Trial.Easy);
         }
 
+        // The offline camera review runs the same per-tick visual feedback
+        // as a played ball. Do not inherit a kick or spin from the last cut.
+        internal void PrepareFilming()
+        {
+            ball.rotation=Trial.Ball.Rotation;
+            Present(0,true);
+        }
+
         internal void Step(MotionInput input)
         {
             Trial.Tick(input);
@@ -394,16 +423,12 @@ namespace ProjectVolley
                 else if (Trial.DidDeflect || Trial.DidBounce) sounds.Floor();
                 else if (Trial.DidNet) sounds.Net(Trial.Ball.Net.recent.speed);
                 if (p.LandedSpeed > 1) sounds.Land();
-                else if (p.Grounded && p.Speed > 0.5f && step * previousStep < 0) sounds.Footstep();
+                else if (Trial.GaitOwnsFeet ? Trial.GaitFootfall :
+                    p.Grounded && p.Speed > .5f && step * previousStep < 0) sounds.Footstep();
             }
             previousStep = step;
-            if (Trial.DidPass) kick = 0.036f;
             Trial.DidPass = Trial.DidBounce = Trial.DidDeflect = Trial.DidNet = false;
-            if (Trial.HasAppeared)
-            {
-                var omega = Trial.Ball.Spin;
-                ball.Rotate(omega, omega.magnitude * Mathf.Rad2Deg * TrainingTrial.Dt, Space.World);
-            }
+            ball.rotation=Trial.Ball.Rotation;
             Replay.Capture(Trial,Cameras[cameraIndex],slow,input);
         }
 
@@ -414,12 +439,21 @@ namespace ProjectVolley
             NetView.Present(b.Net);
             ball.position = b.Position;
             var pos = p.Feet;
-            kick = Mathf.MoveTowards(kick, 0, dt * 0.48f);
             if (cameraIndex == 0)
             {
-                float bob = p.Grounded ? Mathf.Sin(2 * p.Stride) * Mathf.Min(0.021f, p.Speed * 0.004f) : 0;
+                // Small, impulse-dependent camera response. The visual
+                // displacement is a function of simulation time so slow
+                // motion and very fast display rates preserve the arc.
+                var r=Trial.Report;
+                float age=Trial.Clock-r.contactTime+r.contactTailSeconds;
+                float impact=r.passed ? Mathf.InverseLerp(5,30,(r.outgoing-r.incoming).magnitude) : 0;
+                float kick=.013f*impact*Mathf.SmoothStep(0,1,age/.043f)*
+                    Mathf.SmoothStep(1,0,(age-.043f)/.104f);
+                // Trial.Eye follows the posed head during a stride. An extra
+                // sine wave drifted out of phase on backpedals and cuts, and
+                // changed amplitude when targeting switched on or off.
                 pos += p.Forward * (0.13f + p.Crouch * 0.04f - kick) +
-                    Vector3.up * (athlete.height - 0.21f - p.Crouch * 0.32f + bob);
+                    Vector3.up * (athlete.height - 0.21f - p.Crouch * 0.32f);
                 pos = Trial.Eye(pos);
                 if (viewTrial != Trial.Report)
                 {
@@ -427,11 +461,19 @@ namespace ProjectVolley
                     wasTracking = false;
                     releaseBias = Vector2.zero;
                     followRate = Vector2.zero;
+                    eyeLean = 0;
                 }
                 // Face the ball during the approach. Never force a turn behind the player.
                 Vector3 toBall = b.Position - pos;
                 bool inFront = Vector3.Dot(p.Forward, toBall) > 0.08f;
-                bool tracking = Trial.LockView && (inFront || Trial.IsNet || Trial.IsServe);
+                // In a tape drill the ball is fed from behind. Look up
+                // towards the tape before it enters the field of view,
+                // never spin around towards the feeder.
+                float lead=Trial.NetTest && b.NetHits==0 ?
+                    Mathf.InverseLerp(1.47f,.21f,Vector3.Dot(p.Forward,toBall)) : 0;
+                bool feedsOverhead=lead>0 && Vector3.Dot(b.Velocity,p.Forward)>1 &&
+                    Vector3.Dot(p.Forward,toBall+.192f*b.Velocity)>0;
+                bool tracking = Trial.SaveView || Trial.LockView && (inFront || feedsOverhead || Trial.IsNet || Trial.IsServe);
                 if (wasTracking && !tracking)
                 {
                     // Keep the rendered direction at unlock without rotating the
@@ -443,12 +485,27 @@ namespace ProjectVolley
                 var target = Quaternion.Euler(Mathf.Clamp(p.Pitch+releaseBias.x,-82,79),p.Yaw+releaseBias.y,0);
                 if (tracking)
                 {
+                    if (feedsOverhead) toBall+=lead*.163f*b.Velocity;
                     float horizontal = new Vector2(toBall.x, toBall.z).magnitude;
                     float angle = -Mathf.Atan2(toBall.y, horizontal) * Mathf.Rad2Deg;
                     float x = Mathf.Clamp(angle * .90f + p.Receive * 11f, -78, 61);
                     float y = Mathf.Clamp(Vector3.SignedAngle(p.Forward,
                         new Vector3(toBall.x, 0, toBall.z), Vector3.up), -65f, 65f);
                     if (Trial.IsSet) y = Trial.SetViewYaw(y);
+                    if (Trial.SaveView) Trial.FrameSave(ref x,ref y);
+                    else x=Trial.FrameTouch(x);
+                    // A platform pass reverses the ball's vertical motion
+                    // while the eyes are still following it down. Ease away
+                    // from the receive pose and lead the rising ball briefly.
+                    // Keep the existing unlock point, yaw and angular damping.
+                    if (r.passed && r.action=="双臂垫球")
+                    {
+                        float lift=Mathf.SmoothStep(1,0,(age-.125f)/.165f);
+                        var sight=toBall+VolleyBall.FeedTravel(b.Velocity,.080f*lift,true);
+                        float range=new Vector2(sight.x,sight.z).magnitude;
+                        float up=-Mathf.Atan2(sight.y,range)*Mathf.Rad2Deg*(.90f+.05f*lift);
+                        x=Mathf.Lerp(x,Mathf.Clamp(up,-78,61),Mathf.SmoothStep(0,1,age/.025f));
+                    }
                     // Looking up under the toss makes its projected azimuth
                     // ambiguous. Keep the service lane until the ball departs.
                     if (Trial.IsServe && !Trial.Report.contacted)
@@ -462,15 +519,35 @@ namespace ProjectVolley
                     // settle independently so looking up never rolls the horizon.
                     var from = look.eulerAngles;
                     var to = target.eulerAngles;
-                    float smooth = Trial.IsSet ? .104f : Trial.Report.passed ? .092f : .059f;
-                    float pitch = Mathf.SmoothDampAngle(from.x,to.x,ref followRate.x,smooth,520,dt);
-                    float yaw = Mathf.SmoothDampAngle(from.y,to.y,ref followRate.y,smooth,365,dt);
+                    float smooth = Trial.IsSet ? .104f : Trial.SaveView ? .052f : Trial.Report.passed ? .092f :
+                        feedsOverhead ? .096f : .059f;
+                    bool rising=Trial.IsAttack && !Trial.Report.contacted;
+                    float pitch = Mathf.SmoothDampAngle(from.x,to.x,ref followRate.x,smooth,feedsOverhead ? 286 : rising ? 431 : 520,dt);
+                    float yaw = Mathf.SmoothDampAngle(from.y,to.y,ref followRate.y,smooth,feedsOverhead ? 185 : rising ? 291 : 365,dt);
                     look = Quaternion.Euler(Mathf.Clamp(Mathf.DeltaAngle(0,pitch),-82,79),yaw,0);
                 }
                 else
                 {
                     followRate = Vector2.zero;
                     look = snap ? target : Quaternion.Slerp(look,target,1-Mathf.Exp(-dt*13));
+                }
+                // Lowering the gaze pivots the eyes forward over the chest.
+                // The normal stabilised position can end up behind the neck
+                // when the runner leans into a stride. Ease back to that
+                // position during a lock without changing the control axes.
+                float down = Mathf.DeltaAngle(0,look.eulerAngles.x);
+                // An automatic downward glance can persist at unlock. Wait
+                // for manual pitch as well before shifting the viewpoint.
+                float lean = tracking ? 0 : Mathf.Min(Mathf.InverseLerp(9,31,p.Pitch),
+                    Mathf.InverseLerp(9,58,down));
+                // On lock, return no faster than the gaze can clear the
+                // shoulders during a sprint from a fully downward glance.
+                eyeLean = snap ? lean : Mathf.MoveTowards(eyeLean,lean,(tracking ? 5 : 7)*dt);
+                if (eyeLean>0)
+                {
+                    var ahead = Vector3.ProjectOnPlane(look*Vector3.forward,Vector3.up).normalized;
+                    var eyes = Trial.Body.HeadPoint + ahead*.135f - Vector3.up*.06f;
+                    pos = Vector3.Lerp(pos,eyes,Mathf.SmoothStep(0,1,eyeLean));
                 }
                 view.fieldOfView = 76;
                 view.transform.SetPositionAndRotation(pos, look);

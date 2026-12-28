@@ -11,6 +11,7 @@ namespace ProjectVolley
     {
         private readonly Transform originalBall, replayBall;
         private readonly Transform[] original, ghost;
+        private readonly SkinnedMeshRenderer ghostHead;
         private readonly ReplayCamera rig;
         private readonly Camera camera;
         private readonly ReplayHud hud;
@@ -26,6 +27,18 @@ namespace ProjectVolley
         private ReplayTake Latest => recording.Available ? recording : previous.Available ? previous : null;
 
         internal bool Active => watching != null;
+        internal TrialReport PreviousFor(TrialReport current)
+        {
+            var r=previous.Report;
+            if (Active || !previous.Available || r==null || r.drill!=current.drill ||
+                r.round!=current.round || r.buildId!=current.buildId || r.number==current.number) return null;
+            return r;
+        }
+
+        internal void FinishCurrent(TrainingTrial trial,string view,bool slow)
+        {
+            if (!Active && !recording.Finished) recording.UpdateSummary(trial,view,slow);
+        }
         internal bool Available => Latest != null;
         internal bool IsCurrent(TrialReport r) => Latest?.Source == r;
         internal TrialReport Report => watching.Report;
@@ -35,7 +48,8 @@ namespace ProjectVolley
         public float Time => cursor * TrainingTrial.Dt;
         private static float Stamp(int tick) => tick < 0 ? -1 : tick * TrainingTrial.Dt;
         public float Launch => Stamp(watching.Launch);
-        public float Contact => Stamp(watching.Contact);
+        public float Contact => watching.Contact<0 ? -1 : watching.ContactCursor*TrainingTrial.Dt;
+        private int SampleIndex => cursor==watching.ContactCursor ? watching.Contact : Mathf.RoundToInt(cursor);
         public float Landing => Stamp(watching.Landing);
         public float FirstNet => Stamp(watching.FirstNet);
         public float Height => frame.ball.y;
@@ -44,7 +58,15 @@ namespace ProjectVolley
         public string Title => (ArchivedId == null ? "" : "存档 · ") + $"第 {Report.round} 轮  /  第 {Report.number} 球   ·   {Report.title}";
         public string Result => Report.result;
         internal Vector3 DisplayBall => replayBall.position;
+        internal Quaternion DisplayRotation => replayBall.rotation;
         internal Transform DisplayBody => ghost[0];
+
+        private void ShowFrame()
+        {
+            frame=watching.Display(cursor,ghost,replayBall);
+            AthleteView.SetBlink(ghostHead,frame.blink);
+            net.Present(frame.net);
+        }
 
         // Cache the same depth-first order on both rigs once. Hands have three
         // nested joints per finger, including nodes hidden by the current view.
@@ -59,6 +81,8 @@ namespace ProjectVolley
             previous = new ReplayTake(original.Length);
             var root = UnityEngine.Object.Instantiate(athlete.Root, athlete.Root.parent, false);
             ghost = Parts(root);
+            ghostHead=root.Find("Head").GetComponent<SkinnedMeshRenderer>();
+            ghostHead.shadowCastingMode=ShadowCastingMode.On;
             foreach (var r in root.GetComponentsInChildren<MeshRenderer>())
                 if (r.shadowCastingMode == ShadowCastingMode.ShadowsOnly) r.shadowCastingMode = ShadowCastingMode.On;
             replayBall = UnityEngine.Object.Instantiate(ball,ball.parent,false);
@@ -113,13 +137,14 @@ namespace ProjectVolley
         }
 
         internal Action<System.IO.Stream> SaveTrack(string id, TrainingTrial trial, AthleteProfile profile,
-            string view, bool slow)
+            string view, bool slow, bool prior=false)
         {
             if (!Active && (recording.Source != trial.Report || recording.Count == 0))
                 Capture(trial,view,slow,default);
-            var take = watching ?? recording;
-            var snapshot = Active ? Report : trial.SnapshotData(view,slow);
-            int mark = Active ? Mathf.RoundToInt(cursor) : -1;
+            if (prior && PreviousFor(trial.Report)==null) throw new InvalidOperationException("No previous trial");
+            var take = prior ? previous : watching ?? recording;
+            var snapshot = prior ? take.Report : Active ? Report : trial.SnapshotData(view,slow);
+            int mark = Active ? SampleIndex : -1;
             // The feedback modal pauses physics until saved or cancelled.
             return file => take.Write(file,id,snapshot,original,profile,mark);
         }
@@ -137,8 +162,7 @@ namespace ProjectVolley
             repeat = 0;
             clean = false;
             cursor = Mathf.Max(0,watching.Launch - 24);
-            frame = watching.Display(cursor,ghost,replayBall);
-            net.Present(frame.net);
+            ShowFrame();
             rig.Reset(frame.center,frame.ball,frame.yaw,watching);
             if (watching.FirstNet>=0 && Report.drill.StartsWith("NET-")) FrameNet();
             Playing = true;
@@ -163,8 +187,8 @@ namespace ProjectVolley
         {
             Playing = false;
             cursor = Mathf.Clamp(index,0,watching.Count-1);
-            frame = watching.Display(cursor,ghost,replayBall);
-            net.Present(frame.net);
+            if (index>=0 && index==watching.Contact) cursor=watching.ContactCursor;
+            ShowFrame();
             rig.Update(frame.center,frame.ball,0,false);
         }
 
@@ -212,15 +236,14 @@ namespace ProjectVolley
                 if (pressed || (left != right && (repeat -= dt) <= 0))
                 {
                     repeat = pressed ? .30f : .045f;
-                    SeekFrame(Mathf.RoundToInt(cursor) + (right || k.rightArrowKey.wasPressedThisFrame ? 1 : -1));
+                    SeekFrame(SampleIndex + (right || k.rightArrowKey.wasPressedThisFrame ? 1 : -1));
                 }
             }
             if (Playing)
             {
                 cursor = Mathf.Min(cursor + Mathf.Min(dt,.10f)*Speed*ReplayTake.Rate, watching.Count-1);
                 if (cursor >= watching.Count-1) Playing = false;
-                frame = watching.Display(cursor,ghost,replayBall);
-                net.Present(frame.net);
+                ShowFrame();
             }
             // SeekFrame already applied the pose. A paused camera can orbit the
             // same hand without rewriting every transform on every render.
@@ -253,10 +276,10 @@ namespace ProjectVolley
         // Keep the original telemetry and attach the exact sample being discussed.
         public string Feedback()
         {
-            SeekFrame(Mathf.RoundToInt(cursor));
+            SeekFrame(SampleIndex);
             var sample = new Observation {
                 camera = Mode, seconds = Time, fromFeed = frame.clock,
-                contactSeconds = Contact, speed = Speed, frameIndex = (int)cursor,
+                contactSeconds = Contact, speed = Speed, frameIndex = SampleIndex,
                 firstNetSeconds = FirstNet, netTravel = net.MaxTravel,
                 ball = frame.ball, ballVelocity = frame.velocity, playerCenter = frame.center,
                 leftElbow = frame.leftElbow, leftHand = frame.leftHand,

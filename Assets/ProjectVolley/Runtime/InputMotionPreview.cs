@@ -12,12 +12,26 @@ namespace ProjectVolley
         private static IEnumerator CaptureInputMotion(FeedPreview lab,string folder,string cuts)
         {
             var archive = Environment.GetEnvironmentVariable("VOLLEY_TEST_NOTES");
-            if (!Directory.Exists(archive)) throw new DirectoryNotFoundException(archive);
             Directory.CreateDirectory(folder);
             var trial = lab.Trial;
             var camera = lab.view;
-            lab.Archive.Open(archive);
+            if (Directory.Exists(archive)) lab.Archive.Open(archive);
             var flags = Environment.GetCommandLineArgs();
+            bool full = Array.IndexOf(flags,"-auditFull") >= 0;
+            bool pro = Array.IndexOf(flags,"-auditPro") >= 0;
+            bool intent = Array.IndexOf(flags,"-auditIntent") >= 0;
+            int bias = ReadAuditBias(flags);
+            bool oppositeSwipe = Array.IndexOf(flags,"-auditReverse") >= 0;
+            bool retime = Array.IndexOf(flags,"-auditRetimed") >= 0;
+            bool firstPerson = Array.IndexOf(flags,"-auditFirst") >= 0;
+            bool lookDown = firstPerson && Array.IndexOf(flags,"-auditLookDown") >= 0;
+            bool portrait = Array.IndexOf(flags,"-auditPortrait") >= 0;
+            using var lens = firstPerson ? new StreamWriter(Path.Combine(folder,"view.csv"),false) : null;
+            lens?.WriteLine("cut,tick,frame,x,y,z,pitch,yaw,roll,ball_u,ball_v,depth,tracking");
+            trial.ReviewOldGait = Array.IndexOf(flags,"-auditOriginalGait") >= 0;
+            var nodes = trial.Body.Root.GetComponentsInChildren<Transform>(true);
+            string tracks = Path.Combine(folder,"tracks");
+            if (full) Directory.CreateDirectory(tracks);
             bool metricsOnly = Array.IndexOf(flags,"-auditOnly") >= 0;
             bool alternate = Array.IndexOf(flags,"-auditAngles") >= 0;
             bool court = Array.IndexOf(flags,"-auditCourt") >= 0;
@@ -45,6 +59,10 @@ namespace ProjectVolley
                 int count=int.Parse(cut[3]), stride=int.Parse(cut[4]);
                 int index = Array.FindIndex(SkillCatalog.All,s=>s.Id==cut[0] && s.Playable);
                 var drill = cut[0];
+                bool run = number == 0 && drill.StartsWith("RUN-",StringComparison.Ordinal);
+                bool jumpRun = run && (drill=="RUN-08" || drill=="RUN-09" ||
+                                       drill=="RUN-14" || drill=="RUN-15");
+                if (run) index = Array.FindIndex(SkillCatalog.All,s=>s.Task==Drill.Front);
                 if (mirror)
                 {
                     switch (cut[0])
@@ -58,34 +76,76 @@ namespace ProjectVolley
                     index = Array.FindIndex(SkillCatalog.All,s=>s.Id==drill && s.Playable);
                 }
                 ReplayTake take = null;
+                if (number != 0)
                 foreach (var note in lab.Archive.Records)
                 {
                     if (!note.Playable || note.telemetry.number!=number || note.telemetry.drill!=cut[0]) continue;
                     take=lab.Replay.Read(note.path,note.trialId);
                     break;
                 }
-                if (index<0 || take==null || first<0 || stride<=0 || count<=0 || take.Count<=first+(count-1)*stride)
+                if (index<0 || first<0 || stride<=0 || count<=0 || number!=0 &&
+                    (take==null || take.Count<=first+(count-1)*stride))
                     throw new ArgumentException("Unavailable input motion: "+request);
 
-                trial.CameraIndex = 1;
-                trial.Begin(SkillCatalog.All[index].Task,take.Report.mode=="Easy",
-                    Mathf.Max(0,TrainingTrial.Dt-take.At(0).clock));
-                var key = $"{drill}-{number}" + (mirror ? "-mirror" : "");
+                trial.CameraIndex = firstPerson ? 0 : 1;
+                if (number != 0)
+                    trial.Begin(SkillCatalog.All[index].Task,take.Report.mode=="Easy",
+                        Mathf.Max(0,TrainingTrial.Dt-take.At(0).clock));
+                else
+                    StartExample(trial,SkillCatalog.All[index].Task,drill,!pro,run);
+                // Keep the source ball number in offline tracks. Synthetic
+                // examples have number zero and never enter the feedback UI.
+                trial.Report.number=number;
+                bool filming=firstPerson || !metricsOnly;
+                if (filming) lab.PrepareFilming();
+                var fresh = full ? new ReplayTake(nodes.Length) : null;
+                fresh?.Begin(trial.Report);
+                bool matchToss = retime && take!=null && trial.IsServe && trial.ServeJump;
+                bool stand = matchToss && take.Report.clickTime>=0 &&
+                    (take.Report.jumps==0 || take.Report.jumpTime>take.Report.clickTime);
+                var key = $"{drill}-{number}" + (mirror ? "-mirror" : "") + (matchToss ? "-retimed" : "");
+                if (take==null && bias!=0)
+                    key += bias<0 ? "-early"+(-bias*4) : "-late"+(bias*4);
+                if (run && lookDown) key+="-lookdown";
                 Debug.Log($"Input motion {request} from {serial} as {key}");
                 // These two cameras stay fixed on the court. Never track the
                 // hips when checking whether the floor contact itself slides.
                 float sign = drill.EndsWith("-R",StringComparison.Ordinal) ? 1 : -1;
                 Vector3 centre = trial.Player.Feet + Vector3.right * (trial.IsDive ? 1.83f : .92f)*sign;
-                for (int i=0;i<=first+(count-1)*stride;i++)
+                int filmEnd=first+(count-1)*stride;
+                int trackEnd=full && take!=null ? Mathf.Max(filmEnd,take.Count-1) : filmEnd;
+                // The taller toss can keep the ball in flight beyond the
+                // original archive. Simulate the tail with neutral inputs.
+                if (full && matchToss) trackEnd+=180;
+                for (int i=0;i<=trackEnd;i++)
                 {
-                    var controls = take.At(i).input;
+                    var controls = run ? RunExample(drill,i) : take == null ?
+                        SkillExample(trial,i) : i<take.Count ? take.At(i).input : default;
+                    if (take==null && bias!=0)
+                        VaryExample(trial,drill,i,run,bias,ref controls);
+                    if (run && lookDown) LookDownExample(i,ref controls);
+                    if (intent && !run && take==null)
+                        ShapeExample(trial,ref controls,oppositeSwipe);
                     if (mirror)
                     {
                         controls.Move.x = -controls.Move.x;
                         controls.Mouse.x = -controls.Mouse.x;
                     }
-                    trial.Tick(controls);
-                    if (i<first) continue;
+                    if (matchToss && !trial.WaitingServe)
+                        trial.RetimeServeExample(ref controls,stand);
+                    if (filming) lab.Step(controls);
+                    else trial.Tick(controls);
+                    fresh?.Capture(trial,nodes,trial.Ball.Rotation,"audit",false,controls,true);
+                    if (firstPerson)
+                    {
+                        lab.Present(TrainingTrial.Dt);
+                        fresh?.CaptureView(trial,camera);
+                        var pos3=camera.transform.position;
+                        var e=camera.transform.eulerAngles;
+                        var uv=camera.WorldToViewportPoint(trial.Ball.Position);
+                        lens.WriteLine(FormattableString.Invariant($"{key},{i},{serial},{pos3.x:F5},{pos3.y:F5},{pos3.z:F5},{e.x:F4},{e.y:F4},{e.z:F4},{uv.x:F4},{uv.y:F4},{uv.z:F4},{(trial.LockView?1:0)}"));
+                    }
+                    if (i<first || i>filmEnd) continue;
                     trace.Write($"{key},{i},{serial},{(trial.Report.contacted ? 1 : 0)},{(trial.Report.passed ? 1 : 0)}");
                     var v = trial.Ball.Velocity;
                     var u = trial.Player.Velocity;
@@ -94,27 +154,70 @@ namespace ProjectVolley
                     trial.Body.WriteReviewPose(trace,trial.Ball.Position);
                     if ((i-first)%stride!=0) continue;
                     if (metricsOnly) { serial++; continue; }
+                    if (firstPerson)
+                    {
+                        yield return new WaitForEndOfFrame();
+                        if (!SaveFrame(camera,(serial++).ToString("D4"),folder))
+                            throw new InvalidDataException("Empty first-person frame in "+request);
+                        continue;
+                    }
                     lab.Present(TrainingTrial.Dt*stride,true);
                     var player = trial.Body.Root;
                     bool side = trial.IsServe || trial.IsAttack;
-                    Vector3 pivot = player.position + Vector3.up*(trial.IsServe ? 1.44f :
-                        trial.IsDive ? .69f : side ? 1.12f : 1.04f);
+                    // Anchor the vertical axis to the floor. A following
+                    // camera masks the real rise, braking and landing.
+                    Vector3 pivot = player.position;
+                    pivot.y = trial.IsDive ? .79f : trial.IsAttack ? 1.60f : 1.13f;
+                    // Hold a fixed lens and target height throughout each
+                    // cut. Keep the shoes visible, plus the fingertips at apex.
+                    if (run) pivot.y = jumpRun ? 1.40f : .95f;
                     Vector3 eye = trial.IsDive ? new Vector3(3.6f,1.18f,1.72f) :
                         side ? new Vector3(3.85f,.17f,.64f) : new Vector3(.78f,.44f,3.5f);
                     if (trial.Drill == Drill.RollLeft || trial.Drill == Drill.RollRight)
                         eye = new Vector3(1.16f,1.38f,3.44f);
-                    if (trial.IsSet) eye=new Vector3(-2.67f,.44f,2.41f);
+                    if (trial.IsSet)
+                    {
+                        bool jump=trial.Drill==Drill.JumpSet || trial.Drill==Drill.Dump || trial.Drill==Drill.OneSet;
+                        eye=jump ? new Vector3(-4.29f,.42f,-1.53f) : new Vector3(-3.86f,.44f,-1.34f);
+                        pivot.y=jump ? 1.57f : 1.38f;
+                    }
+                    if (trial.IsServe)
+                    {
+                        pivot.y=trial.ServeJump ? 2.42f : trial.Drill==Drill.UnderServe ? 1.13f : 1.54f;
+                        eye=trial.Drill==Drill.UnderServe ? new Vector3(2.48f,.39f,2.06f) :
+                            new Vector3(trial.ServeJump ? 5.87f : 4.08f,.28f,.98f);
+                    }
                     bool blocker = trial.Drill==Drill.Block || trial.Drill==Drill.MoveBlock;
                     if (blocker)
                     {
-                        pivot += Vector3.up*.21f;
+                        pivot.y = 1.61f;
                         eye = new Vector3(4.16f,.68f,-.13f);
                     }
                     var pos = pivot + player.TransformDirection(eye);
+                    if (run)
+                    {
+                        // As the sprint approaches the tape, move around
+                        // the same radius instead of zooming into the feet.
+                        float z=Mathf.Min(3.04f,-.20f-pivot.z);
+                        float x=Mathf.Sqrt(1.88f*1.88f+3.04f*3.04f-z*z);
+                        pos=pivot+new Vector3(-x,.30f,z);
+                    }
+                    if (trial.IsAttack) pos=pivot+new Vector3(4.63f,.32f,.35f);
+                    if (trial.IsSet) pos=pivot+eye;
+                    if (trial.Drill==Drill.Short || trial.Drill==Drill.NetDrive || trial.Drill==Drill.TapeDrop)
+                        pos=pivot+new Vector3(3.53f,.33f,.91f);
                     pos.z=Mathf.Min(-.20f,pos.z);
                     camera.transform.position=pos;
                     camera.transform.LookAt(pivot);
-                    camera.fieldOfView=trial.IsServe ? 51 : trial.IsDive ? 36 : blocker ? 47 : 42;
+                    camera.fieldOfView=run ? (jumpRun ? 56 : 44) :
+                        trial.IsServe ? 51 : trial.IsDive ? 36 : blocker ? 47 : 42;
+                    if (portrait)
+                    {
+                        var face=player.Find("Head").position;
+                        camera.transform.position=face+player.TransformDirection(new Vector3(-.92f,.09f,.71f));
+                        camera.transform.LookAt(face-Vector3.up*.073f);
+                        camera.fieldOfView=29;
+                    }
                     yield return new WaitForEndOfFrame();
                     string id = (serial++).ToString("D4");
                     if (!SaveFrame(camera,id,folder))
@@ -123,7 +226,18 @@ namespace ProjectVolley
                     {
                         Vector3 reverse = trial.IsDive ? new Vector3(-3.38f,1.78f,-1.6f) :
                             side ? new Vector3(-1.62f,.83f,-3.35f) : new Vector3(3.6f,.12f,-1.37f);
+                        if (trial.IsServe && trial.ServeJump) pivot.y=1.55f;
+                        if (trial.IsAttack || blocker) reverse=new Vector3(-2.21f,.71f,-3.96f);
+                        if (trial.IsSet) reverse=trial.Drill==Drill.LowSet ? new Vector3(1.42f,1.01f,-3.62f) :
+                            new Vector3(2.76f,.46f,-3.64f);
+                        if (trial.Drill==Drill.UnderServe) reverse=new Vector3(-3.22f,.51f,-1.08f);
+                        if (trial.Drill==Drill.Short || trial.Drill==Drill.NetDrive || trial.Drill==Drill.TapeDrop)
+                            reverse=new Vector3(-1.57f,1.45f,-3.12f);
                         camera.transform.position = pivot + player.TransformDirection(reverse);
+                        if (trial.IsSet || trial.IsAttack) camera.transform.position=pivot+reverse;
+                        if (run) camera.transform.position = pivot + new Vector3(3.52f,.16f,-.89f);
+                        if (run && (drill=="RUN-03" || drill=="RUN-11"))
+                            camera.transform.position=pivot+new Vector3(.38f,.23f,Mathf.Min(3.59f,-.20f-pivot.z));
                         camera.transform.LookAt(pivot);
                         if (!SaveFrame(camera,id,other))
                             throw new InvalidDataException("Empty alternate in "+request);
@@ -139,8 +253,14 @@ namespace ProjectVolley
                         if (!SaveFrame(camera,id,overhead)) throw new InvalidDataException("Empty overhead view");
                     }
                 }
+                if (fresh != null)
+                {
+                    using var output = File.Create(Path.Combine(tracks,key+".jsonl.gz"));
+                    fresh.Write(output,key,trial.SnapshotData("audit",false),nodes,lab.athlete,-1);
+                }
                 Debug.Log($"Input outcome {key}: active={trial.Report.passed} {trial.Report.action} {trial.Report.result}");
             }
+            trial.ReviewOldGait = false;
         }
     }
 
@@ -148,8 +268,8 @@ namespace ProjectVolley
     {
         // Commanded phase, not an assertion that the visible surfaces touch.
         internal string ReviewPhase => Diving ?
-            (saveAge < PushTime ? "push" : saveAge < slideAt ? "reach" :
-             saveAge > saveEnd-.436f ? "rise" : save == SaveMotion.Roll ? "roll" : "slide")
+            (saveAge < pushTime ? "push" : saveAge < slideAt ? "reach" :
+             saveAge > saveEnd-.835f ? "rise" : save == SaveMotion.Roll ? "roll" : "slide")
             : !Player.Grounded ? "flight" : Report.jumpLanded && Clock-Report.jumpLandingTime < .22f ?
             "land" : "stance";
     }

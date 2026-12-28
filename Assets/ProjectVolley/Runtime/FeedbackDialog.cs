@@ -11,7 +11,20 @@ namespace ProjectVolley
     {
         public static string DirectoryPath => Path.Combine(ReleaseInfo.Root, "Feedback");
         internal readonly string folder;
-        private Action<Stream> saveTrajectory;
+        // The ID, note header and track must always move together. The
+        // editor text and uncommitted voice clips belong to the draft.
+        internal readonly struct Target
+        {
+            internal readonly string Id, Title, Summary, Telemetry, Prompt;
+            internal readonly Action<Stream> Write;
+
+            internal Target(string id,string title,string summary,string telemetry,string prompt,Action<Stream> write)
+            {
+                Id=id; Title=title; Summary=summary; Telemetry=telemetry; Prompt=prompt; Write=write;
+            }
+        }
+        private Target selected, other;
+        internal string TargetId => selected.Id;
         public FeedbackDialog() : this(DirectoryPath) { }
         internal FeedbackDialog(string saveFolder) => folder = saveFolder;
         public static void Verify(string tempDirectory) => FeedbackStore.Verify(tempDirectory);
@@ -19,8 +32,7 @@ namespace ProjectVolley
         public string Notice => Time.realtimeSinceStartup < noticeUntil ? notice : "";
 
         const int Limit = 1200, MaxSeconds = 60;
-        string trialId, summary, telemetry, text, composing, error;
-        string question, notice;
+        string text, composing, error, notice;
         int caret, lastCompositionFrame, channels, frequency, frames;
         bool selectAll, imeWasOn;
         float noticeUntil, startedAt;
@@ -29,6 +41,7 @@ namespace ProjectVolley
         readonly List<FeedbackStore.Voice> pending = new List<FeedbackStore.Voice>();
         int savedVoices;
         static readonly Rect VoiceButton = new Rect(28, 284, 125, 40);
+        static readonly Rect TargetButton = new Rect(408, 18, 212, 36);
         static readonly Rect RemoveVoiceButton = new Rect(502, 284, 118, 40);
         static readonly Rect FolderButton = new Rect(28, 400, 148, 44);
         static readonly Rect CancelButton = new Rect(326, 400, 128, 44);
@@ -51,16 +64,29 @@ namespace ProjectVolley
             soft = new Color32(181, 204, 219, 255);
 
         public void Open(string trialId, string summary, string telemetryJson, string prompt = "", Action<Stream> onSave = null)
+            => Open(new Target(trialId,"本球",summary,telemetryJson,prompt,onSave));
+
+        private void CountVoices()
+        {
+            try { savedVoices = FeedbackStore.VoiceCount(folder, selected.Id); }
+            catch (Exception) { savedVoices = -1; }
+        }
+
+        internal bool SwitchTarget()
+        {
+            if (!IsOpen || other.Id==null || clip!=null) return false;
+            (selected,other)=(other,selected);
+            CountVoices();
+            return true;
+        }
+
+        internal void Open(Target current, Target prior=default)
         {
             if (IsOpen) return;
-            this.trialId = trialId;
-            this.summary = summary;
-            telemetry = telemetryJson;
-            saveTrajectory = onSave;
-            question = prompt;
+            selected=current;
+            other=prior;
             text = composing = error = "";
-            try { savedVoices = FeedbackStore.VoiceCount(folder, trialId); }
-            catch (Exception) { savedVoices = -1; }
+            CountVoices();
             caret = 0;
             pressedAt = Vector2.negativeInfinity;
             selectAll = false;
@@ -132,6 +158,7 @@ namespace ProjectVolley
                     bool Click(Rect b) => b.Contains(pressedAt) && b.Contains(release);
                     if (Click(CancelButton)) { Dispose(); return; }
                     if (Click(SaveButton)) { Save(); return; }
+                    if (Click(TargetButton) && SwitchTarget()) return;
                     if (Click(VoiceButton))
                     {
                         if (clip != null) StopRecording(true);
@@ -228,14 +255,16 @@ namespace ProjectVolley
             if (string.IsNullOrWhiteSpace(text) && count == 0) { error = "请填写文字或添加一段录音。"; return; }
             try
             {
-                FeedbackStore.SavePending(folder, trialId, summary, telemetry, ref text, pending, saveTrajectory);
-                notice = count == 0 ? "已保存反馈与动作轨迹  ·  L 查看" : $"已保存 {count} 条语音与动作轨迹  ·  L 查看";
+                FeedbackStore.SavePending(folder, selected.Id, selected.Summary, selected.Telemetry,
+                    ref text, pending, selected.Write);
+                notice = selected.Title+(count == 0 ? "  ·  已存反馈与轨迹  ·  L 查看" : $"  ·  已存 {count} 条语音与轨迹  ·  L 查看");
                 noticeUntil = Time.realtimeSinceStartup + 3;
                 Dispose();
             }
             catch (Exception)
             {
                 int committed = count - pending.Count;
+                if (committed>0) other=default;
                 if (savedVoices >= 0) savedVoices += committed;
                 caret = Math.Min(caret, text.Length);
                 error = committed == 0 ? "保存失败，请检查本地目录权限和可用空间后重试。" :
@@ -247,7 +276,7 @@ namespace ProjectVolley
         {
             if (!IsOpen) return;
             IsOpen = false;
-            saveTrajectory = null;
+            selected=other=default;
             Application.focusChanged -= OnFocus;
             StopRecording(false);
             pending.Clear();
@@ -295,10 +324,12 @@ namespace ProjectVolley
             {
                 Box(new Rect(0, 0, 648, 470), panel);
                 Box(new Rect(0, 0, 648, 4), aqua);
-                GUI.Label(new Rect(28, 18, 410, 38), "本球反馈", Style(25, Color.white));
-                GUI.Label(new Rect(380, 23, 240, 30), "训练暂停    /    仅保存在本机", Style(14, aqua, TextAnchor.MiddleRight));
+                GUI.Label(new Rect(28, 16, 374, 38), "反馈  ·  "+selected.Title, Style(22, Color.white));
+                if (other.Id!=null && clip==null)
+                    Button(TargetButton, "改为"+other.Title, surface, aqua);
+                else GUI.Label(new Rect(380, 23, 240, 30), "训练暂停    /    仅保存在本机", Style(14, aqua, TextAnchor.MiddleRight));
                 var wrap = Style(15, soft); wrap.wordWrap = true;
-                GUI.Label(new Rect(28, 58, 592, 46), summary, wrap);
+                GUI.Label(new Rect(28, 58, 592, 46), selected.Summary, wrap);
                 GUI.Label(new Rect(28, 110, 400, 25), "文字反馈", Style(16, Color.white));
                 GUI.Label(new Rect(400, 110, 220, 25), $"{text.Length} / {Limit}", Style(14, soft, TextAnchor.MiddleRight));
 
@@ -322,7 +353,7 @@ namespace ProjectVolley
                 }
                 GUI.BeginGroup(field);
                 if (content.text.Length == 0)
-                    GUI.Label(doc, question + "\n\n可以写下实际做出的动作，以及你觉得更自然的做法。", Style(16, soft, TextAnchor.UpperLeft));
+                    GUI.Label(doc, selected.Prompt + "\n\n可以写下实际做出的动作，以及你觉得更自然的做法。", Style(16, soft, TextAnchor.UpperLeft));
                 else GUI.Label(doc, content, style);
                 if (Time.realtimeSinceStartup % 1 < .62f) Box(new Rect(cursor.x, cursor.y, 2, 21), aqua);
                 GUI.EndGroup();

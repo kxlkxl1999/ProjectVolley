@@ -1,4 +1,4 @@
-# 动作复核 · 0.9.5
+# 动作复核 · 0.9.6
 
 同一组按键和来球，在原版和候选版各跑一次。先看正常速度，再同步看两个机位的慢放。记录每个问题的球次、物理帧、镜头、身体部位、当时的支撑点和预期的下一步。实现和复核分开，复核时先看成片，再查数据和代码。
 
@@ -17,7 +17,7 @@
 先设置 `VOLLEY_TEST_NOTES` 指向本地已有的反馈目录。下面演示左侧翻滚第 21 球。另一份档案需要使用对应的编号和帧范围。输出到新的临时目录，原反馈不导入新版。
 
 ```powershell
-$player = Join-Path $PWD 'Builds/v0.9.5/ProjectVolley.exe'
+$player = Join-Path $PWD 'Builds/v0.9.6/ProjectVolley.exe'
 $out = Join-Path $env:TEMP ('volley-' + [guid]::NewGuid())
 New-Item -ItemType Directory -Path $out | Out-Null
 $cuts = 'DEF-002-L:21:264:126:2,DEF-002-L:21:264:126:2:mirror'
@@ -39,4 +39,27 @@ python Tools/motion_review.py --check-flight "$out/motion/joints.csv"
 
 侧垫和侧翻的成功样本可加 `--require-active`，检查每段至少有一次主动处理球。球碰到身体后自然弹起也会触发 contact，但不会通过此项检查。检查侧垫时将球心投影到腕肘轴，腕部为零，朝肘方向为正。检查侧滚时核对头髋的最小水平间距和掌部贴近地板时的移动距离。
 
-0.9.4 基准覆盖侧垫、扣球、鱼跃、侧扑、手背、二传、下手发球、跳飘和连续拦网。旧输入 SET-002 第 52 球在 0.9.3 和本轮都未追上新版来球，单独保留为未命中案例。
+0.9.4 基准覆盖侧垫、扣球、鱼跃、侧扑、手背、二传、下手发球、跳飘和连续拦网。旧输入 SET-002 第 52 球在 0.9.3 和0.9.5 都未追上新版来球，单独保留为未命中案例。
+
+## 0.9.6 全套脚本复测
+
+在项目根目录运行，使用已经构建的 Windows 版和带 NumPy 的 Python 3。0 号球为离线脚本。下面命令不需要个人录音或反馈。脚本描述操作，球、人体和动作通过训练时的同一条更新路径计算。
+
+```powershell
+$player = Join-Path $PWD 'Builds/v0.9.6/ProjectVolley.exe'
+$out = Join-Path $env:TEMP ('volley-check-' + [guid]::NewGuid())
+New-Item -ItemType Directory -Path $out | Out-Null
+$options = "-volleyCheck -rigPreview `"$out`" -auditSuite -auditGait -auditOnly -auditFull -auditPro -auditIntent -batchmode -force-d3d11 -logFile `"$out/player.log`""
+$p = Start-Process -FilePath $player -ArgumentList $options -PassThru -Wait -WindowStyle Hidden
+if ($p.ExitCode) { throw "检查失败，请看 $out/player.log" }
+$tracks = Join-Path $out 'motion/tracks'
+python -B Tools/continuity_review.py $tracks --strict --csv "$out/continuity.csv"
+python -B Tools/forcecross.py $tracks --csv "$out/forces.csv"
+python -B Tools/forcecross_sanity.py
+```
+
+- `-auditSuite` 遍历 43 项，`-auditGait` 加入 9 组无球动作。另用 `-auditMotion RUN-10:0:0:106:4,RUN-11:0:0:106:4` 等测试 RUN-10 至 RUN-17 的换向。用 `python Tools/turn_review.py --cuts` 列出这些片段。
+- `-auditFull` 写出完整的 120 Hz 压缩轨迹，渲染间隔不影响这些记录。保留 `-auditOnly` 可跳过画面。要看双机位，去掉 `-batchmode -auditOnly`，加 `-auditAngles -screen-width 1152 -screen-height 648 -screen-fullscreen 0`。用 `-auditFirst` 单独观察第一人称。
+- 去掉 `-auditPro -auditIntent` 复测 Easy。Pro 加微调后，用新输出目录分别加 `-auditBias -2` 和 `-auditBias 2`，将普通参考击球提前或推迟 8 步，专项起跳输入可错开 5 步。运行 `python Tools/bias_review.py 基准轨迹目录 提前轨迹目录 延后轨迹目录 --strict`。不要求不同输入都命中。
+- 旧档跳发可另存一份加 `-auditRetimed` 的重测，文件名有 retimed 后缀。它只供对照，不应冒充原按键时机或写入玩家提交。
+- 连续性脚本区分突变和复看提示。forcecross 另用鞋底顶点和分段质量估计重心，用杆件近似交叉检查角动量。air 提示离地段偏差，overshoot 和 reaccelerate 提示制动异常，rotate 与 shear 提醒复看。结果受鞋底接触阈值、跑步腾空间隙和质量分布影响。检查时结合画面和 grounded 字段，不能直接当作实测受力。

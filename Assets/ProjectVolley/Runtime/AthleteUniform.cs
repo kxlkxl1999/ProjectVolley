@@ -216,11 +216,9 @@ namespace ProjectVolley
             Form(Trim|Tape,R(.77f,.045f,.048f),R(.778f,.044f,.048f));
         }
 
-        private void BuildShoe(int side)
-        {
-            // Longitudinal sections in metres: distance from ankle, half width,
-            // footbed, upper edge. The toe curves inward and turns up at the tip.
-            var shoe = new[] {
+        // Longitudinal sections in metres: distance from ankle, half width,
+        // footbed, upper edge. The toe curves inward and turns up at the tip.
+        private static readonly Vector4[] ShoeSections = {
                 R(-.088f,.007f,.014f,.09f),R(-.084f,.031f,.005f,.106f),
                 R(-.064f,.054f,.001f,.123f),R(-.039f,.061f,0,.123f),
                 R(.006f,.062f,0,.119f),R(.046f,.059f,.008f,.117f),
@@ -228,7 +226,46 @@ namespace ProjectVolley
                 R(.135f,.068f,0,.074f),R(.161f,.06f,.004f,.066f),
                 R(.183f,.043f,.011f,.06f),R(.196f,.019f,.018f,.05f),
                 R(.198f,.001f,.024f,.04f)
-            };
+        };
+
+        private static Vector3 SolePoint(int side,float u,float height,float width)
+        {
+            float a=Mathf.PI*2*u;
+            float z=.055f+.144f*Mathf.Sin(a);
+            var p=Section(ShoeSections,z);
+            float x=Mathf.Max(0,z-.098f)*(-.15f*side);
+            float radius=Mathf.Min(p.y+.004f,.141f*Mathf.Abs(Mathf.Cos(a)));
+            return new Vector3(x+Mathf.Sign(Mathf.Cos(a))*radius*width,p.z+height,z);
+        }
+
+        // Cache both edges of the bevel. With lateral tilt the wider lip
+        // can touch the court before the flat underside.
+        private const int SoleSegments = 64;
+        private static readonly Vector3[][] SoleEdges = { SoleEdge(-1), SoleEdge(1) };
+        private static Vector3[] SoleEdge(int side)
+        {
+            var edge = new Vector3[SoleSegments*2];
+            for (int j=0;j<SoleSegments;j++)
+            {
+                float u = j/(float)SoleSegments;
+                edge[2*j] = SolePoint(side,u,0,.915f);
+                edge[2*j+1] = SolePoint(side,u,.009f,1);
+            }
+            return edge;
+        }
+
+        private static float SoleHeight(int i, Quaternion rotation)
+        {
+            var down = Quaternion.Inverse(rotation)*Vector3.down;
+            float height = float.NegativeInfinity;
+            foreach (var point in SoleEdges[i])
+                height = Mathf.Max(height,Vector3.Dot(down,point));
+            return height;
+        }
+
+        private void BuildShoe(int side)
+        {
+            var shoe = ShoeSections;
             Vector3 Last(float z,float angle,float extra)
             {
                 var p=Section(shoe,z);
@@ -240,25 +277,16 @@ namespace ProjectVolley
             }
             Surface(Arctic,32,40,(u,v)=>Last(Mathf.Lerp(-.088f,.198f,v),u*2*Mathf.PI,0));
             // Flatten the outsole without sinking below the floor.
-            Vector3 SolePoint(float u,float height,float width)
-            {
-                float a=Mathf.PI*2*u;
-                float z=.055f+.144f*Mathf.Sin(a);
-                var p=Section(shoe,z);
-                float x=Mathf.Max(0,z-.098f)*(-.15f*side);
-                float radius=Mathf.Min(p.y+.004f,.141f*Mathf.Abs(Mathf.Cos(a)));
-                return new Vector3(x+Mathf.Sign(Mathf.Cos(a))*radius*width,p.z+height,z);
-            }
             void Sole(int colour,float h0,float h1,float w0,float w1)
             {
-                Surface(colour,64,2,(u,v)=>SolePoint(u,Mathf.Lerp(h0,h1,v),Mathf.Lerp(w0,w1,v)),true);
+                Surface(colour,SoleSegments,2,(u,v)=>SolePoint(side,u,Mathf.Lerp(h0,h1,v),Mathf.Lerp(w0,w1,v)),true);
             }
             Sole(Ember,0,.009f,.915f,1);
             Sole(Midnight,.009f,.011f,1,1);
             Sole(Arctic,.011f,.029f,1,.99f);
             Sole(Midnight,.029f,.034f,.99f,.974f);
-            Surface(Midnight,64,1,(u,v)=>SolePoint(u,.034f,.75f+v*.224f));
-            Surface(Ember,32,2,(u,v)=>SolePoint(.5f*u-.25f,0,.915f*(2*v-1)),true);
+            Surface(Midnight,SoleSegments,1,(u,v)=>SolePoint(side,u,.034f,.75f+v*.224f));
+            Surface(Ember,SoleSegments/2,2,(u,v)=>SolePoint(side,.5f*u-.25f,0,.915f*(2*v-1)),true);
             Form(Midnight,R(.088f,.056f,.068f,-.006f),R(.12f,.058f,.069f,-.006f),
                 R(.127f,.054f,.061f,-.004f),R(.128f,.046f,.054f,-.003f));
             Oval(Ember,0,.084f,-.069f,.043f,.026f,.023f);

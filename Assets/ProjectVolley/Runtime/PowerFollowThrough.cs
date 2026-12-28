@@ -9,34 +9,46 @@ namespace ProjectVolley
         internal struct PowerStroke
         {
             internal int side;
-            internal float clearanceSide;
+            internal float clearanceSide, clearanceWeight;
             internal Vector3 shoulder, arm, bend;
             internal Quaternion hand;
-            internal float duration;
+            internal float duration,acrossRate,extensionRate;
+            internal bool serve;
             internal bool Active => side != 0;
         }
 
-        internal PowerStroke CapturePower(bool left, bool serve)
+        internal PowerStroke CapturePower(bool left, bool serve, float towardNet = 0)
         {
             var limb = limbs[left ? 0 : 1];
             Vector3 shoulder = limb.upper.localPosition;
             Vector3 arm = limb.hand.localPosition - shoulder;
+            var prior=lastFrame.spans[left ? 0 : 1];
+            var speed=(arm.normalized-prior.normalized)/TrainingTrial.Dt;
             // Choose the net-parallel path once. A wrist can cross the
             // shoulder line during recovery, when switching sides would
             // reverse the sweep in one frame.
             float path = (root.forward+root.right*(left ? .14f : -.14f)).x;
+            // Plan clearance once from the balanced shoulder at contact.
+            // Include horizontal flight through the longest reach, plus
+            // room for the turning chest. Per-frame shoulder depth before
+            // airborne mass balance can be more than 10 cm too far forward.
+            float room = -limb.upper.position.z - Mathf.Max(0,towardNet)*.15f;
             return new PowerStroke {
                 side = left ? -1 : 1,
                 clearanceSide = Mathf.Sign(path),
+                clearanceWeight = Mathf.SmoothStep(0,1,(.935f-room)/.09f),
                 shoulder = Quaternion.Inverse(trunk.localRotation)*(shoulder-trunk.localPosition),
                 arm = arm,
+                acrossRate = Mathf.Clamp(speed.x,-8,8),
+                extensionRate = Mathf.Clamp((arm.magnitude-prior.magnitude)/TrainingTrial.Dt,0,3.8f),
                 bend = Vector3.ProjectOnPlane(limb.fore.localPosition-shoulder,arm).normalized,
                 hand = limb.hand.localRotation,
+                serve = serve,
                 duration = serve ? .294f : .264f
             };
         }
 
-        internal void FinishPower(PowerStroke stroke, float age)
+        internal void FinishPower(PowerStroke stroke, float age, float? overhandSnap = null)
         {
             float phase = Mathf.Clamp01(age/stroke.duration);
             float relax = Mathf.SmoothStep(0,1,(age-stroke.duration)/.25f);
@@ -58,11 +70,25 @@ namespace ProjectVolley
             Vector3 initial = stroke.arm.normalized;
             float start = Mathf.Atan2(initial.z,initial.y);
             float sweep = 1-Mathf.Pow(1-phase,1.52f);
+            if (stroke.serve) sweep += .38f*phase*Mathf.Pow(1-phase,8);
             float angle = Mathf.Lerp(start,2.92f,sweep);
             float across = Mathf.Lerp(initial.x,-side*.23f,Mathf.SmoothStep(0,1,phase/.7f));
+            // A ball leaving straight ahead cannot stop the hand's
+            // lateral velocity. Carry the incoming tangent across the
+            // shoulder line before the long follow-through takes over.
+            if (stroke.serve)
+            {
+                float coast=Mathf.Clamp01(1-age/.098f);
+                across+=stroke.acrossRate*age*coast*coast;
+            }
             float radial = Mathf.Sqrt(Mathf.Max(0,1-across*across));
             Vector3 axis = new Vector3(across,radial*Mathf.Cos(angle),radial*Mathf.Sin(angle));
             float length = Mathf.Lerp(stroke.arm.magnitude,.627f,Mathf.SmoothStep(0,1,phase/.21f));
+            if (stroke.serve && stroke.extensionRate>0 && stroke.arm.magnitude<.627f)
+            {
+                float room=.627f-stroke.arm.magnitude;
+                length+= (.627f-length)*(1-Mathf.Exp(-stroke.extensionRate*age/room));
+            }
 
             // Keep the elbow open past shoulder level, then finish low on
             // the striking side, below the guide hand tucked at the stomach.
@@ -82,13 +108,13 @@ namespace ProjectVolley
             // Near the tape let the swing travel along the net. Turn the
             // entire arm and palm together to retain the open elbow.
             float depth = -root.TransformPoint(shoulder).z;
-            if (depth < 1.14f)
+            if (stroke.clearanceWeight > 0 && depth < 1.14f)
             {
                 var fore = root.TransformDirection(reach);
                 var tip = fore + root.TransformDirection(hand*Vector3.forward)*.18f;
                 float along = stroke.clearanceSide;
                 float shift = Mathf.Max(NetClearance(fore,depth-.05f,along),NetClearance(tip,depth-.046f,along));
-                var steer = Quaternion.AngleAxis(along*shift,Vector3.up);
+                var steer = Quaternion.AngleAxis(along*shift*stroke.clearanceWeight,Vector3.up);
                 reach = steer*reach;
                 hand = steer*hand;
             }
@@ -99,7 +125,10 @@ namespace ProjectVolley
             hand = Quaternion.Slerp(hand,arm.hand.localRotation,relax);
             arm.hand.SetLocalPositionAndRotation(wrist,hand);
             palmOffset[i] = root.TransformDirection(hand*Vector3.forward*(.065f*(1-relax)));
-            arm.grip.Pose(HandShape.Spike,1-relax,Mathf.SmoothStep(.08f,1,phase/.26f));
+            // A standing serve already has a finger curl in progress. Carry
+            // its original clock through contact, including early strikes.
+            arm.grip.Pose(overhandSnap.HasValue ? HandShape.OverServe : HandShape.Spike,1-relax,
+                overhandSnap ?? Mathf.SmoothStep(.08f,1,phase/.26f));
         }
 
         private static float NetClearance(Vector3 reach,float space,float along)

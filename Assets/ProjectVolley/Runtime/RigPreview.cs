@@ -31,9 +31,12 @@ namespace ProjectVolley
                 int serial = 0;
                 var camera = lab.view;
                 int sample = Array.IndexOf(args,"-auditMotion");
-                if (sample >= 0 && sample+1 < args.Length)
+                bool suite = Array.IndexOf(args,"-auditSuite") >= 0;
+                bool gait = Array.IndexOf(args,"-auditGait") >= 0;
+                if (suite || gait || sample >= 0 && sample+1 < args.Length)
                 {
-                    yield return CaptureInputMotion(lab,frames,args[sample+1]);
+                    string cuts = sample >= 0 && sample+1 < args.Length ? args[sample+1] : "";
+                    yield return CaptureInputMotion(lab,frames,MotionCuts(cuts,suite,gait));
                     replayVerified = priorChecks;
                     yield break;
                 }
@@ -150,13 +153,12 @@ namespace ProjectVolley
                     {
                         int n = due-i;
                         bool block = drill == Drill.Block;
-                        bool dive = trial.IsDive && i == 65;
                         lab.Step(trial.IsServe ? TrainingTrial.ServeExample(trial)
                             : trial.IsAttack ? TrainingTrial.AttackExample(n, drill == Drill.Tip, true)
+                            : trial.IsDive ? SkillExample(trial,i)
                             : new MotionInput {
-                                Move = dive ? Vector2.up : Vector2.zero, Sprint = dive,
-                                JumpDown = block && n == 84 || dive && drill == Drill.Dive, JumpUp = block && n == 39,
-                                Pass = trial.IsDive ? dive : drill == Drill.Front ? i == 124 : n == 20,
+                                JumpDown = block && n == 84, JumpUp = block && n == TrainingTrial.NetRelease,
+                                Pass = drill == Drill.Front ? i == 124 : n == 20,
                                 Held = block
                             });
                         lab.Present(TrainingTrial.Dt);

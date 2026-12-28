@@ -23,6 +23,7 @@ namespace ProjectVolley
             public Vector3 viewPosition;
             public Quaternion viewRotation;
             public float viewFov;
+            public float blink;
             public float yaw, pitch, clock, crouch, receive, stride, hold, rise;
             public float clickTime, actionPressTime, scheduledActionTime;
             public Vector3 feet, movement, spin;
@@ -62,6 +63,8 @@ namespace ProjectVolley
         internal int Count { get; private set; }
         internal int Launch { get; private set; }
         internal int Contact { get; private set; }
+        internal float ContactCursor => Contact<=0 || Report==null ? Contact :
+            Contact-Mathf.Clamp(Report.contactTailSeconds*Rate,0,.9999f);
         internal int Landing { get; private set; }
         internal int FirstNet { get; private set; }
         internal bool Available => Count > 1 && (Contact >= 0 || Landing >= 0);
@@ -83,13 +86,14 @@ namespace ProjectVolley
                 Report = t.SnapshotData(camera, slow);
         }
 
-        internal void Capture(TrainingTrial t, Transform[] nodes, Quaternion spin, string camera, bool slow, MotionInput input)
+        internal void Capture(TrainingTrial t, Transform[] nodes, Quaternion spin, string camera, bool slow, MotionInput input,
+            bool offline = false)
         {
-            if (Finished) return;
+            if (Count >= Capacity || (!offline && Finished)) return;
             if (Launch < 0)
             {
                 if (t.HasAppeared && !t.WaitingServe) Launch = Count;
-                else if (Count >= Preparation)
+                else if (!offline && Count >= Preparation)
                 {
                     start = (start+1) % Capacity;
                     Count--;
@@ -105,6 +109,7 @@ namespace ProjectVolley
             frames[index] = new Frame {
                 ball = t.Ball.Position, rotation = spin, velocity = t.Ball.Velocity,
                 center = t.Body.ViewCenter, yaw = t.Player.Yaw, pitch = t.Player.Pitch,
+                blink = t.Body.EyeClosure,
                 clock = t.Clock, feet = t.Player.Feet, movement = t.Player.Velocity, spin = t.Ball.Spin,
                 grounded = t.Player.Grounded, charging = t.Player.Charging, hold = t.Player.Hold,
                 crouch = t.Player.Crouch, receive = t.Player.Receive, stride = t.Player.Stride,
@@ -119,7 +124,7 @@ namespace ProjectVolley
             ref Frame captured = ref frames[index];
             t.Body.ArmPoints(out captured.leftElbow,out captured.leftHand,out captured.rightElbow,out captured.rightHand);
             foreach (var node in nodes) pose[cursor++].Capture(node);
-            if (touch || floor || Finished || (Count == 2 && Available))
+            if (touch || floor || (!offline && Finished) || (Count == 2 && Available))
                 UpdateSummary(t,camera,slow);
         }
 
@@ -133,6 +138,75 @@ namespace ProjectVolley
             f.viewSample = true;
         }
 
+        // Follow a single pre-impact interval. Its angular velocity belongs
+        // to the incoming ball even when the saved end pose has heavy spin.
+        private static bool UpTo(ref Frame x,ref float start,float weight,float end,Vector3 point,bool decay)
+        {
+            end=Mathf.Clamp(end,start,1);
+            x.rotation=VolleyBall.Turn(x.rotation,x.spin,(Mathf.Min(weight,end)-start)/Rate,decay);
+            x.ball=Vector3.Lerp(x.ball,point,(weight-start)/Mathf.Max(1e-7f,end-start));
+            start=end;
+            return weight<end;
+        }
+
+        // A second brush can occur inside this same 120 Hz tick. Use its
+        // true point, without cutting across the two limbs on slow replay.
+        private static bool ThroughBrushes(ref Frame x,in Frame y,ref float start,float weight,
+            ReboundEvent[] events,bool touch)
+        {
+            if (events==null) return false;
+            foreach (var hit in events)
+            {
+                if (hit.time<=x.clock || hit.time>y.clock) continue;
+                float end=1-(y.clock-hit.time)*Rate;
+                // The first passive impact was already handled by Contact.
+                if (touch && Mathf.Abs(end-start)<.0002f)
+                {
+                    x.spin=hit.spinAfter;
+                    x.velocity=hit.outgoing;
+                    continue;
+                }
+                if (start>0) x.spin=hit.spinBefore*Mathf.Exp(.13f*(end-start)/Rate);
+                if (UpTo(ref x,ref start,weight,end,hit.point,true)) return true;
+                x.velocity=hit.outgoing;
+                x.spin=hit.spinAfter;
+            }
+            return false;
+        }
+
+        private void SampleBall(ref Frame x,in Frame y,int first,float weight)
+        {
+            if (weight<=0) return;
+            float start=0;
+            bool touch=first+1==Contact && Report!=null && Report.contactTailSeconds>0;
+            if (touch)
+            {
+                if (UpTo(ref x,ref start,weight,ContactCursor-first,Report.contactPoint,Report.feedDrag)) return;
+                x.velocity=y.velocity;
+                x.spin=y.spin;
+            }
+            if (ThroughBrushes(ref x,in y,ref start,weight,Report?.rebounds,touch)) return;
+            if (first+1==Landing && Report!=null && Report.landingTime>x.net.time && Report.landingTime<=y.net.time)
+            {
+                float end=1-(y.net.time-Report.landingTime)*Rate;
+                if (UpTo(ref x,ref start,weight,end,Report.landingCenter,true)) return;
+                x.velocity=y.velocity;
+                x.spin=y.spin;
+            }
+            else if (y.netHits>x.netHits && y.net.recent.start>x.net.time && y.net.recent.start<=y.net.time)
+            {
+                float end=1-(y.net.time-y.net.recent.start)*Rate;
+                var point=Vector3.Lerp(x.ball,y.ball,Mathf.InverseLerp(start,1,end));
+                if (UpTo(ref x,ref start,weight,end,point,true)) return;
+                x.velocity=y.velocity;
+                x.spin=y.spin;
+            }
+            if (ThroughBrushes(ref x,in y,ref start,weight,Report?.afterLandingRebounds,false)) return;
+            float amount=Mathf.InverseLerp(start,1,weight);
+            x.ball=Vector3.Lerp(x.ball,y.ball,amount);
+            x.rotation=Quaternion.Slerp(x.rotation,y.rotation,amount);
+        }
+
         internal Frame Display(float tick, Transform[] nodes, Transform ball)
         {
             int first = Mathf.Clamp(Mathf.FloorToInt(tick), 0, Count-1);
@@ -142,9 +216,14 @@ namespace ProjectVolley
             for (int n=0; n<nodes.Length; n++)
                 pose[a*nodes.Length+n].Apply(nodes[n], in pose[b*nodes.Length+n], weight);
             Frame x = frames[a], y = frames[b];
-            x.ball = Vector3.Lerp(x.ball,y.ball,weight);
-            x.rotation = Quaternion.Slerp(x.rotation,y.rotation,weight);
+            SampleBall(ref x,in y,first,weight);
+            x.clock = Mathf.Lerp(x.clock,y.clock,weight);
+            x.leftElbow = Vector3.Lerp(x.leftElbow,y.leftElbow,weight);
+            x.leftHand = Vector3.Lerp(x.leftHand,y.leftHand,weight);
+            x.rightElbow = Vector3.Lerp(x.rightElbow,y.rightElbow,weight);
+            x.rightHand = Vector3.Lerp(x.rightHand,y.rightHand,weight);
             x.center = Vector3.Lerp(x.center,y.center,weight);
+            x.blink = Mathf.Lerp(x.blink,y.blink,weight);
             x.net = NetState.Lerp(x.net,y.net,weight);
             // Discrete impulses should never report a velocity halfway through a collision.
             ball.SetPositionAndRotation(x.ball,x.rotation);

@@ -3,18 +3,17 @@ using UnityEngine;
 
 namespace ProjectVolley
 {
-    internal enum HandShape { Ready, Platform, Set, Block, Spike, Tip, Reach, Floor, Toss, Windup, Dig, Float }
+    internal enum HandShape { Ready, Platform, Set, Block, Spike, Tip, Reach, Floor, Toss, Windup, Dig, Float, OverServe, Run }
 
     public sealed partial class AthleteView
     {
         // Right palm down in bind pose: +Z along the fingers, +Y towards the nails.
         // Keep bones unscaled and separate from the stretched forearm mesh.
-        private sealed class HandRig
+        private sealed partial class HandRig
         {
             private readonly int side;
             private readonly Transform[] bones = new Transform[16];
             internal Transform Palm => bones[0];
-            internal Vector3 FingerPad => bones[9].TransformPoint(Vector3.forward*.013f);
             private static readonly string[] Names = { "thumb", "index", "middle", "ring", "little" };
             private static readonly float[] Fan = { 0, -13, -3, 8, 22 };
 
@@ -57,13 +56,19 @@ namespace ProjectVolley
                 float open = 37, opposition = 51, press = 17, thumbTip = 12;
                 switch (shape)
                 {
+                    case HandShape.Run:
+                        // A loose curl through the swing. Leave the index
+                        // finger softer and the thumb clear of the palm.
+                        bend=26-4*pulse; curl=40-5*pulse; tip=20-3*pulse;
+                        bias=3; spread=.17f; open=26; opposition=54; press=20; thumbTip=17;
+                        break;
                     case HandShape.Dig:
                         bend = 60; curl = 89; tip = 58; bias = 1;
                         spread = .02f; open = 12; opposition = 73; press = 24; thumbTip = 29;
                         break;
                     case HandShape.Float:
                         bend = -2; curl = 3; tip = 2; bias = 0;
-                        spread = .35f; open = 31; opposition = 40; press = 3; thumbTip = 2;
+                        spread = .42f; open = 48; opposition = 27; press = 1; thumbTip = 2;
                         break;
                     case HandShape.Platform:
                         bool inside = side < 0;
@@ -82,9 +87,16 @@ namespace ProjectVolley
                         bend = -5+5*pulse; curl = 5; tip = 4; bias = 1;
                         spread = 1.21f; open = 56; opposition = 37; press = 5; thumbTip = 2;
                         break;
+                    case HandShape.OverServe:
                     case HandShape.Spike:
                         bend = -6+26*pulse; curl = 6+14*pulse; tip = 4+10*pulse;
-                        spread = .8f-.34f*pulse; bias = 1; open = 41-13*pulse; press = 10;
+                        // Strike with the broad palm. The thumb stays in its
+                        // plane until the wrist rolls over on follow-through.
+                        // On the standing serve keep the outer fingers level
+                        // with the index until the wrist starts to turn.
+                        bias = shape == HandShape.OverServe ? pulse : 1;
+                        spread = .8f-.34f*pulse; open = 47-13*pulse;
+                        opposition = 24+22*pulse; press = 2+8*pulse; thumbTip = 2+8*pulse;
                         break;
                     case HandShape.Tip:
                         bend = 1; curl = 6; tip = 5; spread = .37f;
@@ -98,7 +110,12 @@ namespace ProjectVolley
                         spread = .56f-.4f*pulse; open = 36; opposition = 30; press = 5; thumbTip = 1;
                         break;
                     case HandShape.Toss:
-                        bend = 9; curl = 15; tip = 10; bias = 2; spread = .8f; open = 46;
+                        // The palm rises and turns under the ball. Relax the
+                        // curled phalanges and let the thumb abduct so the ball
+                        // can roll off the pads without crossing a fingertip.
+                        bend = 9-22*pulse; curl = 15-8*pulse; tip = 10-7*pulse;
+                        bias = 2; spread = .8f+.15f*pulse; open = 46+8*pulse;
+                        opposition = 51-13*pulse; press = 17-11*pulse; thumbTip = 12-9*pulse;
                         break;
                     case HandShape.Windup:
                         bend = -8; curl = 12; tip = 8; bias = 2; spread = .72f; open = 41;
@@ -109,7 +126,9 @@ namespace ProjectVolley
                 }
                 // CMC abduction and opposition, then MCP and thumb IP flexion.
                 bool clasp = shape == HandShape.Platform;
-                float across = clasp ? 18 : 16;
+                float across = clasp ? 18 : shape == HandShape.Float ? -3 :
+                    shape == HandShape.Spike || shape == HandShape.OverServe ? -6+20*pulse :
+                    shape == HandShape.Toss ? 16-16*pulse : 16;
                 // Offset the thumbs against the stagger of the two cupped
                 // palms, so their pads meet side by side above the fist.
                 Vector3 cmc = new Vector3(-side*.028f,-.006f,.026f-(clasp ? side*.006f : 0));

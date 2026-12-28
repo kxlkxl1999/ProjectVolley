@@ -100,6 +100,7 @@ namespace ProjectVolley
         private void Pose(float time)
         {
             model.Pose(Point,0,Vector3.zero,true,.095f+.019f*Mathf.Sin(time*2.4f),0,0,false);
+            model.IdleBlink(time);
             var focus=Point+Vector3.up*1.61f+new Vector3(Mathf.Sin(time*.82f)*.72f,.08f*Mathf.Sin(time*2),5);
             model.LookAtBall(focus,false);
             float length=Mathf.Lerp(3.74f,.83f,zoom);

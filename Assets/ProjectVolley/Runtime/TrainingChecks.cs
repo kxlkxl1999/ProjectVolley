@@ -143,6 +143,7 @@ namespace ProjectVolley
                         replay.contactTime == right.contactTime, "repeat same feed", replay);
                 Feed(trial, Drill.Left, false, true);
                 Feed(trial, Drill.Right, false, true);
+                TrainingTrial.VerifyBody(trial);
                 TrainingTrial.VerifyPractice(trial);
             }
             finally
@@ -164,9 +165,14 @@ namespace ProjectVolley
         {
             t.Begin(Drill.Front,true,1.5f);
             var root = t.Body.Root;
+            var head = root.Find("Head");
+            var startHead = head.rotation;
             t.Tick(new MotionInput { Mouse = Vector2.right*160 });
-            if (Vector3.Angle(root.forward,Vector3.forward)>.1f ||
-                Vector3.Angle(root.Find("Head").forward,Vector3.forward)<14f)
+            float firstTurn = Quaternion.Angle(startHead,head.rotation);
+            if (firstTurn < .5f || firstTurn > 3.6f || Mathf.Abs(t.Player.Yaw-16.8f)>.1f)
+                throw new InvalidOperationException($"Free camera must respond before the neck settles: {firstTurn:F2}");
+            for (int i=0;i<11;i++) t.Tick(default);
+            if (Vector3.Angle(root.forward,Vector3.forward)>.1f || head.forward.x<.24f)
                 throw new InvalidOperationException("Small look should lead with the head");
             t.Tick(new MotionInput { Mouse = Vector2.right*280 });
             float yaw = Vector3.Angle(root.forward,Vector3.forward);
@@ -302,7 +308,7 @@ namespace ProjectVolley
             for (int i=0; i<135; i++) t.Tick(default);
             Check(p.Drive.magnitude<.01f && p.Speed<.001f,"braking recovery");
 
-            void Jump(int chargeTicks, bool sprint, float expected)
+            void Jump(int chargeTicks, bool sprint, float expected, int extension)
             {
                 t.Begin(Drill.Front, false, 10f);
                 var run = new MotionInput { Move = sprint ? Vector2.up : Vector2.zero, Sprint = sprint };
@@ -320,6 +326,15 @@ namespace ProjectVolley
                 run.JumpDown = false;
                 run.JumpUp = true;
                 t.Tick(run);
+                Check(p.Pushing && p.Grounded && p.Jumps==0 && p.Velocity.y==0, "extension from support");
+                run.JumpUp = false;
+                int supporting=0;
+                while (p.Pushing && supporting++<20)
+                {
+                    Check(p.Grounded && p.Feet.y==0,"no lift until toe-off");
+                    t.Tick(run);
+                }
+                Check(supporting==extension,$"takeoff duration {supporting}/{extension}");
                 Check(!p.Grounded && p.Jumps == 1 && p.Velocity.y > 0, "release");
                 float carry = p.Velocity.z, peak = p.Feet.y;
                 Check(!sprint || carry > 0, "approach carry");
@@ -332,9 +347,11 @@ namespace ProjectVolley
                 Check(p.Grounded && Mathf.Abs(peak - expected) < 0.005f,
                     $"jump height actual={peak:F4} expected={expected:F4}");
             }
-            Jump(5, false, profile.standingRise);
-            Jump(42, false, profile.standingRise);
-            Jump(42, true, profile.runningRise);
+            Jump(1, false, profile.standingRise,17);
+            Jump(5, false, profile.standingRise,17);
+            Jump(9, false, profile.standingRise,18);
+            Jump(42, false, profile.standingRise,19);
+            Jump(42, true, profile.runningRise,16);
 
             // A movement comment can arrive well after the ball replay ends.
             t.Begin(Drill.Front,false,0);
@@ -344,9 +361,12 @@ namespace ProjectVolley
             for(int i=0;i<240;i++) t.Tick(default);
             string snapshot=t.Snapshot("side",false);
             var recent=JsonUtility.FromJson<TrialReport>(snapshot).afterPlay;
+            int bytes = System.Text.Encoding.UTF8.GetByteCount(snapshot);
+            Debug.Log($"Late footwork window {recent.Length} samples, {bytes} bytes");
             Check(recent.Length==360 && recent[359].clock>recent[0].clock+5.9f &&
                 recent[359].velocity.magnitude<.001f &&
-                System.Text.Encoding.UTF8.GetByteCount(snapshot)<700000, "late footwork window");
+                recent[359].centreMm.y>700 && recent[359].leftFootQ.w!=0 &&
+                bytes<700000, "late footwork window");
             t.Begin(Drill.Front,false,0);
             Check(string.IsNullOrEmpty(t.SnapshotData("side",false).action) &&
                 !t.Snapshot("side",false).Contains("\"leftShoe\""), "late footwork reset");

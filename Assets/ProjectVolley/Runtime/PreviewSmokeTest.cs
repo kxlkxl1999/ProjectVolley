@@ -128,12 +128,11 @@ namespace ProjectVolley
                 for (int i=0; i<end; i++)
                 {
                     int n = due-i;
-                    lab.Step(drill == Drill.Spike ? TrainingTrial.AttackExample(n,false,true) : new MotionInput {
-                        Move = dive && i==66 ? (drill == Drill.Dive ? Vector2.up : Vector2.right) : Vector2.zero,
-                        Sprint = dive && i==66,
-                        JumpDown = drill == Drill.Dive && i==66 || !dive && !lab.Trial.IsSet && n==84,
-                        JumpUp = !dive && !lab.Trial.IsSet && n==39,
-                        Pass = dive ? i==66 : n==20,
+                    lab.Step(drill == Drill.Spike ? TrainingTrial.AttackExample(n,false,true)
+                        : dive ? SkillExample(lab.Trial,i-1) : new MotionInput {
+                        JumpDown = !lab.Trial.IsSet && n==84,
+                        JumpUp = !lab.Trial.IsSet && n==TrainingTrial.NetRelease,
+                        Pass = n==20,
                         Held = block && n<=20
                     });
                 }
@@ -183,9 +182,10 @@ namespace ProjectVolley
             var reference = frame.GetPixel(0, 0);
             for (int x = 0; x < frame.width && !visible; x += 50)
                 visible = frame.GetPixel(x, frame.height / 2) != reference;
-            string path = folder == null ? Path.Combine(Application.temporaryCachePath, "volley-" + name + ".png") :
+            // Parallel Easy / Pro checks need separate temporary images.
+            string path = folder == null ? Path.Combine(Scratch, "volley-" + name + ".png") :
                 Path.Combine(folder,name+".png");
-            Directory.CreateDirectory(Application.temporaryCachePath);
+            if (folder==null) Directory.CreateDirectory(Scratch);
             File.WriteAllBytes(path, frame.EncodeToPNG());
             UnityEngine.Object.Destroy(frame);
             Debug.Log("Saved frame " + path);

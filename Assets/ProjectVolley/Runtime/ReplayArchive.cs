@@ -77,18 +77,21 @@ namespace ProjectVolley
             using var compressed = new GZipStream(file,CompressionMode.Decompress,true);
             using var reader = new StreamReader(compressed,new UTF8Encoding(false,true));
             var buffer = new char[32768];
-            string Next()
+            string Next(int limit=32768)
             {
                 int n = 0, c;
                 while ((c=reader.Read()) >= 0 && c != '\n')
                 {
-                    if (n == buffer.Length) throw new InvalidDataException("Oversize replay record");
+                    if (n==limit) throw new InvalidDataException("Oversize replay record");
+                    if (n==buffer.Length) Array.Resize(ref buffer,limit);
                     buffer[n++] = (char)c;
                 }
                 if (c < 0) throw new EndOfStreamException();
                 return new string(buffer,0,n).TrimEnd('\r');
             }
-            var h = JsonUtility.FromJson<Header>(Next());
+            // A long series of contacts after landing can occupy more than
+            // a frame. Grow only for such a header, keeping the frame limit.
+            var h = JsonUtility.FromJson<Header>(Next(128*1024));
             if (h == null || h.format != Format || h.hz != Rate || h.count < 1 || h.count > Capacity ||
                 h.nodes?.Length != rig.Length || h.parents?.Length != rig.Length ||
                 h.report == null || h.trialId != id)

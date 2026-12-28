@@ -56,6 +56,7 @@ namespace ProjectVolley
                     trial.Tick(tick.input);
                     saved.Display(i,rig,ball.transform);
                     if ((tick.ball-trial.Ball.Position).sqrMagnitude > 1e-8f ||
+                        Quaternion.Angle(tick.rotation,trial.Ball.Rotation)>.10f ||
                         (tick.feet-trial.Player.Feet).sqrMagnitude > 1e-8f ||
                         Mathf.Abs(tick.clickTime-trial.Report.clickTime)>1e-5f ||
                         Mathf.Abs(tick.actionPressTime-trial.Report.actionPressTime)>1e-5f ||
@@ -238,7 +239,8 @@ namespace ProjectVolley
             InputSystem.QueueStateEvent(keys,new KeyboardState(Key.LeftArrow));
             yield return null;
             replay.Update(.02f);
-            Check(Mathf.Abs(replay.Contact-replay.Time-TrainingTrial.Dt)<.0001f, "single step back");
+            Check(Mathf.Abs(replay.Contact-replay.Time+replay.Report.contactTailSeconds-TrainingTrial.Dt)
+                <.0001f, "back to the sample preceding impact");
             InputSystem.QueueStateEvent(keys,new KeyboardState(Key.RightArrow,Key.Tab,Key.F));
             yield return null;
             replay.Update(.02f);
@@ -369,8 +371,16 @@ namespace ProjectVolley
                         f.viewPosition.y>0 && Mathf.Abs(Quaternion.Dot(f.viewRotation,f.viewRotation)-1)<.001f;
                 }
                 Check(cameraRecorded,"saved live camera sample");
+                // A fractional hit is followed by the unused part of this
+                // tick. The saved frame must still carry its true end state.
+                var tail = saved.Report.contactTailSeconds;
+                var flight = new VolleyBall();
+                flight.Launch(touch,saved.Report.outgoing,saved.At(saved.Contact).spin,true);
+                flight.Step(tail);
                 Check(press && saved.Contact == saved.Bookmark && saved.Landing > saved.Contact &&
-                    saved.At(saved.Contact).ball == touch, "saved input and event timestamps");
+                    saved.Report.contactPoint == touch && tail>0 && tail<=TrainingTrial.Dt &&
+                    (saved.At(saved.Contact).ball-flight.Position).sqrMagnitude < 1e-8f,
+                    "saved input, touch and end-of-tick timestamps");
                 InputSystem.QueueStateEvent(keys,new KeyboardState());
                 yield return null;
                 InputSystem.QueueStateEvent(keys,new KeyboardState(Key.Enter));
@@ -398,6 +408,7 @@ namespace ProjectVolley
 
             // Long pre-toss waits cannot push the serve out of the rolling buffer.
             lab.Trial.Begin(Drill.OverServe,true,0);
+            var unspun=lab.Trial.Ball.Rotation;
             for (int i=0; i<1700; i++) lab.Step(default);
             lab.Step(new MotionInput { Pass=true });
             for (int i=0; i<560; i++)
@@ -407,13 +418,54 @@ namespace ProjectVolley
             Check(replay.Report.drill=="SRV-002" && replay.Contact>replay.Launch &&
                 Mathf.Abs(replay.Launch-2)<.01f,"rolling preparation buffer");
             replay.ToEvent();
-            Check((replay.DisplayBall-replay.Report.contactPoint).sqrMagnitude<.0001f,"serve seek");
+            Check(replay.Report.contactTailSeconds>0 && replay.Time==replay.Contact &&
+                Quaternion.Angle(replay.DisplayRotation,unspun)<.10f &&
+                (replay.DisplayBall-replay.Report.contactPoint).sqrMagnitude<.000001f,"serve seek");
+            string noteAtTouch = replay.Feedback();
+            Check(replay.Time==replay.Contact && noteAtTouch.Contains("\"contactTailSeconds\"") &&
+                (replay.DisplayBall-replay.Report.contactPoint).sqrMagnitude<.000001f,"serve feedback mark");
             replay.ToggleHands();
             Check(Framed(Palm("Right")),"serve follows the striking hand");
             Check(SaveFrame(view,"replay-serve-hands"),"single hand render");
             replay.SeekFrame(Mathf.RoundToInt(replay.Launch/TrainingTrial.Dt));
             Check(Framed(Palm("Right")),"stable hand during toss");
             lab.StopReplay();
+            // A new serve can be waiting when the player decides to
+            // comment on the last one. Move the entire draft, report and
+            // recording together without adopting the new serve's ID.
+            var serve=lab.Trial.Report;
+            lab.Trial.Begin(Drill.OverServe,true,0);
+            for (int frame=0;frame<45;frame++) lab.Step(default);
+            InputSystem.QueueStateEvent(keys,new KeyboardState());
+            yield return null;
+            lab.OpenFeedback();
+            var currentId=lab.Dialog.TargetId;
+            foreach (char c in "上一发的随挥") InputSystem.QueueTextEvent(keys,c);
+            yield return null;
+            Check(lab.Dialog.SwitchTarget() && lab.Dialog.TargetId!=currentId &&
+                lab.Dialog.SwitchTarget() && lab.Dialog.TargetId==currentId &&
+                lab.Dialog.SwitchTarget(),"choose a previous serve and return without restarting");
+            string chosenServe=lab.Dialog.TargetId;
+            InputSystem.QueueStateEvent(keys,new KeyboardState(Key.LeftCtrl,Key.Enter));
+            yield return null;
+            lab.Dialog.Tick();
+            lab.Dialog.Dispose();
+            var stored=new ArchiveMenu();
+            stored.Open(folder);
+            var previousServe=stored.Selected;
+            bool attribution=previousServe!=null && previousServe.Playable && previousServe.trialId==chosenServe &&
+                previousServe.text=="上一发的随挥" && previousServe.telemetry.number==serve.number &&
+                previousServe.telemetry.contactPoint==serve.contactPoint;
+            if (attribution)
+            {
+                var priorTake=replay.Read(previousServe.path,chosenServe);
+                attribution=priorTake.Contact>priorTake.Launch && priorTake.Count>45 &&
+                    priorTake.Report.number==serve.number && priorTake.Report.contactPoint==serve.contactPoint;
+            }
+            Check(attribution && lab.Trial.WaitingServe && lab.Trial.Report.number!=serve.number &&
+                File.ReadAllText(before[0])==original,"previous serve note and replay match");
+            InputSystem.QueueStateEvent(keys,new KeyboardState());
+            yield return null;
             lab.Trial.Begin(Drill.Short,true,.5f);
             for(int i=0;i<600;i++) lab.Step(default);
             Check(lab.StartReplay(),"miss");

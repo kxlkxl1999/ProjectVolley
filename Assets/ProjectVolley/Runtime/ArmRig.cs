@@ -29,6 +29,15 @@ namespace ProjectVolley
             var rest = Vector3.ProjectOnPlane(initial-shoulder,axis).normalized;
             var target = Vector3.ProjectOnPlane(pole,axis).normalized;
             float flex = Mathf.Sqrt(Mathf.Max(.0002f,.315f*.315f-.25f*axis.sqrMagnitude));
+            // At full reach, a hard square-root cutoff folds a straight
+            // elbow by twenty degrees in one tick on the way back. Carry
+            // the tangent through the last few centimetres of extension.
+            if (axis.sqrMagnitude>.593f*.593f)
+            {
+                float t=Mathf.InverseLerp(.593f,.648f,axis.magnitude);
+                float start=Mathf.Sqrt(.315f*.315f-.25f*.593f*.593f);
+                flex=Mathf.SmoothStep(start,.01414f,t)-.055f*.593f/(4*start)*t*(1-t)*(1-t);
+            }
             var bend = Vector3.Slerp(rest,target,w)*flex;
             if (lockedBend.HasValue)
                 bend = Vector3.Lerp(bend,pole*lockedBend.Value,Mathf.SmoothStep(0,1,(w-.84f)/.16f)
@@ -107,8 +116,24 @@ namespace ProjectVolley
             return outer.normalized*fraction + front*Mathf.Sqrt(1-fraction*fraction);
         }
 
+        // As one arm reaches for a fast pass, the far arm trails the
+        // torso and opens out. Rotate each segment about its own joint.
+        internal void CounterReach(bool left,float open,float trail)
+        {
+            int side=left ? 1 : -1;
+            var arm=limbs[left ? 1 : 0];
+            var shoulder=arm.upper.localPosition;
+            var lower=arm.hand.localPosition-arm.fore.localPosition;
+            var upper=Quaternion.Euler(31*open,0,side*29*open);
+            var fore=Quaternion.Euler(16*trail,side*39*trail,side*12*trail);
+            var elbow=shoulder+upper*(arm.fore.localPosition-shoulder);
+            var wrist=elbow+fore*lower;
+            PlaceArm(arm,shoulder,elbow,wrist);
+            arm.hand.SetLocalPositionAndRotation(wrist,fore*arm.hand.localRotation);
+        }
+
         internal void RaiseArms(float left, float right, float forward, float lateral, float overhead,
-            HandShape shape, float pulse = 0, bool setter = false)
+            HandShape shape, float pulse = 0, bool setter = false,float lowMix=0)
         {
             bool both = Mathf.Min(left,right) > .01f;
             for (int i = 0; i < 2; ++i)
@@ -118,18 +143,20 @@ namespace ProjectVolley
                 var limb = limbs[i];
                 int side = i*2-1;
                 float high = Mathf.InverseLerp(-.2f,.7f,overhead);
-                bool platform = shape == HandShape.Platform;
-                float shrug = platform ? .043f : .012f+.043f*high;
+                float mix = shape == HandShape.Platform ? 1 : lowMix;
+                float shrug = Mathf.Lerp(.012f+.043f*high,.043f,mix);
                 float reach = Mathf.Clamp(forward*.118f,-.036f,.06f);
-                var shoulder = MoveShoulder(limb,side,shrug*w,reach*w,(platform ? .032f : .012f)*w);
+                var shoulder = MoveShoulder(limb,side,shrug*w,reach*w,Mathf.Lerp(.012f,.032f,mix)*w);
 
                 // Preserve the calibrated palm target. The wrist follows its own
                 // orientation and the elbow bends around the moving shoulder.
                 Vector3 origin = trunk.localPosition + trunk.localRotation * new Vector3(side*.201f,.483f,0);
                 Vector3 aim = new Vector3(lateral - (both ? side*.09f : 0), overhead, forward);
-                if (platform) aim += GripOffset(side,lateral) - Vector3.right*(side*.111f);
+                if (mix>0) aim += mix*(GripOffset(side,lateral) - Vector3.right*(side*.111f));
                 Vector3 centre = origin + Vector3.ClampMagnitude(aim,.79f);
                 var rotation = HandRotation(shape, side, lateral, pulse, centre-shoulder);
+                if (lowMix>0)
+                    rotation=Quaternion.Slerp(rotation,HandRotation(HandShape.Platform,side,lateral,pulse,centre-shoulder),lowMix);
                 limb.hand.localRotation = Quaternion.Slerp(limb.hand.localRotation,rotation,w);
                 var offset = limb.hand.localRotation * Vector3.forward * (.065f*w);
                 Vector3 palm = Vector3.Lerp(limb.hand.localPosition,centre,w);
@@ -140,11 +167,13 @@ namespace ProjectVolley
                 var pole = shape == HandShape.Set ? new Vector3(side,-.25f,.40f)
                     : new Vector3(side*.55f,-.7f,-.55f);
                 if (setter && both) pole = SettingPole(wrist-shoulder,side);
+                if (lowMix>0) pole=Vector3.Slerp(pole,new Vector3(side*.55f,-.7f,-.55f),lowMix);
                 var elbow = BendArm(shoulder,wrist,limb.fore.localPosition,
-                    pole,w,platform ? .012f : (float?)null);
+                    pole,w,mix>0 ? .012f : (float?)null);
                 PlaceArm(limb,shoulder,elbow,wrist);
                 limb.hand.localPosition = wrist;
-                limb.grip.Pose(shape,w,pulse);
+                if (lowMix<1) limb.grip.Pose(shape,w*(1-lowMix),pulse);
+                if (lowMix>0) limb.grip.Pose(HandShape.Platform,w*lowMix,pulse);
                 palmOffset[i] = root.TransformDirection(offset);
             }
         }
@@ -155,7 +184,7 @@ namespace ProjectVolley
             switch (shape)
             {
                 case HandShape.Platform: return GripRotation(side,lateral,pulse);
-                case HandShape.Block: return Quaternion.Euler(-77+9*pulse,lateral*80+side*5,-side*7);
+                case HandShape.Block: return Quaternion.Euler(-77+18*pulse,lateral*64+side*5,-side*7);
                 case HandShape.Set: return Quaternion.Euler(-106-21*pulse,lateral*40+side*19,-side*34);
                 case HandShape.Dig:
                     // Turn the radial edge up. Do not present an open palm to a hard serve.

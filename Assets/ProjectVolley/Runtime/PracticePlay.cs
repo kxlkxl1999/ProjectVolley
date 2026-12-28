@@ -14,7 +14,7 @@ namespace ProjectVolley
         private int cushionTicks;
         public bool WaitingServe { get; private set; }
         private float serveAge;
-        private bool ServeJump => Drill == Drill.JumpFloat || Drill == Drill.JumpPower;
+        internal bool ServeJump => Drill == Drill.JumpFloat || Drill == Drill.JumpPower;
         private bool Underhand => Drill == Drill.UnderServe;
 
         public string Guidance()
@@ -62,9 +62,12 @@ namespace ProjectVolley
             var v = Ball.Velocity;
             float closing = -Vector3.Dot(v, Player.Forward);
             if (closing < 1) return d;
-            float t = Mathf.Clamp((Vector3.Dot(d, Player.Forward) - reach) / closing, -.12f, .55f);
-            float drag = Drill == Drill.Short ? 0 : .11f;
-            return d + v * (t * (1 - drag * t)) - Vector3.up * (4.905f * t * t);
+            // Horizontal distance / initial speed is the travel coefficient,
+            // not elapsed time. Invert it before applying gravity.
+            float travel = (Vector3.Dot(d, Player.Forward) - reach) / closing;
+            float t = Ball.Air ? (float)(-Math.Log(Math.Max(.001, 1 - VolleyBall.Drag * travel)) / VolleyBall.Drag)
+                               : travel;
+            return d + VolleyBall.FeedTravel(v, Mathf.Clamp(t, -.12f, .55f), Ball.Air);
         }
 
         private float ContactPulse()
@@ -82,10 +85,16 @@ namespace ProjectVolley
             if (Report.presses == 0 || Player.Receive <= 0) return passReach = 0;
             float advance = NetTest ? 0 : (Player.Feet.z - stance.z) / Mathf.Max(1, -Ball.Velocity.z);
             float meet = Report.predictedTime - Mathf.Clamp(advance,-.25f,.25f);
+            if (NetTest && netPlatformTime>0) meet=netPlatformTime;
             if (Clock == Report.clickTime && passReach <= 0)
                 Report.Schedule(ActionTiming.Start(Report.clickTime, meet, .12f, Easy));
             float start = Report.scheduledActionTime;
             float phase = Mathf.InverseLerp(start, Mathf.Max(start + Dt, meet + Dt), Clock + Dt);
+            // Ease out of the read posture, then rejoin the same timing
+            // window for contact. The input limit matters on a late tap.
+            float lead=Mathf.Min(Player.Receive,phase);
+            float left=1-Mathf.Clamp01(lead/.48f);
+            phase=lead*(1-left*left);
             return passReach = Mathf.Min(Player.Receive, Mathf.Max(passReach, phase));
         }
 
@@ -105,7 +114,12 @@ namespace ProjectVolley
                 bool high = intercept.y > 1.52f && Mathf.Abs(handSide) < .39f;
                 bool single = Mathf.Abs(handSide) > .44f && Ball.Velocity.magnitude > 12;
                 if (high) passType = "双手上手";
-                else if (single) passType = handSide < 0 ? "左手" : "右手";
+                else if (single)
+                {
+                    passType = handSide < 0 ? "左手" : "右手";
+                    intercept=Intercept(.715f);
+                    handSide=Vector3.Dot(intercept,p.Right);
+                }
                 else
                 {
                     intercept = Intercept(sidePass ? .665f : .71f);
@@ -123,14 +137,20 @@ namespace ProjectVolley
                 float wide = Mathf.Clamp01(Mathf.Abs(Vector3.Dot(stance-Report.trialStart,p.Right)));
                 float prep = Ease(age,-.52f,-.085f) * Ease(age,.235f,.015f)
                     * near * (overhead ? .74f : platform ? .24f+.21f*wide : .39f);
+                // A fast, wide feed can start inside the preparation
+                // window. Read its direction over the first few ticks.
+                prep*=Ease(Clock,0,.068f);
                 w = prep + (1-prep)*w;
             }
             float load = Mathf.SmoothStep(0, 1, (age + .47f) / .39f) *
                          Mathf.SmoothStep(1, 0, (age + .04f) / .27f);
             float extend = Mathf.SmoothStep(0, 1, age / .16f);
             float step = Mathf.Clamp(Vector3.Dot(stance - Report.trialStart, p.Right), -1, 1);
-            passBend = passive || !p.Grounded || p.Charging ? 0 :
-                Mathf.Min(1 - p.Crouch, load * (overhead ? .13f : .34f + .11f * Mathf.Abs(step)));
+            // Load while the hands open, then rise through the catch.
+            // The legs start the overhead return before the wrists recoil.
+            float bend=overhead ? .305f*PlayerMotor.LoadShare(age+.531f,.39f)*
+                PlayerMotor.LoadShare(.155f-age,.296f) : load*(.34f+.11f*Mathf.Abs(step));
+            passBend = passive || !p.Grounded || p.Charging ? 0 : Mathf.Min(1-p.Crouch,bend);
             if (!Report.contacted) touchReach = w;
             else
             {
@@ -142,7 +162,37 @@ namespace ProjectVolley
             // A side pass is framed above the paired forearms, roughly
             // 10 cm proximal to the wrist, not at the end of the grip.
             float height = Mathf.Clamp(handHeight - (sidePass && platform ? .228f : .16f), .66f, 1.19f) + .17f * extend;
+            if (Drill==Drill.Short && platform)
+            {
+                // A short tip brings little momentum. Drive the forearms
+                // through it instead of producing a high pass from rest.
+                float lift=Ease(-Remaining,-.074f,.067f);
+                height+=.129f*(lift-.456f)*Ease(-Remaining,.34f,.15f);
+            }
+            // On a net rebound the ball can be dropping almost vertically.
+            // Following its current height pulls the arms DOWN at contact.
+            // Read the descending intercept, load below it and lift through it.
+            if (NetTest && platform && Ball.NetHits>0 && netPlatformTime>0)
+            {
+                float when=Clock-netPlatformTime;
+                float lift=Ease(when,-.066f,.066f);
+                float track=Ease(when,-.16f,-.075f);
+                float meet=netPlatformPoint.y-VolleyBall.Radius-ArmRadius-Player.Feet.y;
+                float lateralAim=Vector3.Dot(netPlatformPoint-Player.Feet,p.Right);
+                height=Mathf.Lerp(height,meet+.22f*(lift-.5f),track);
+                handSide=Mathf.Lerp(handSide,lateralAim,track);
+            }
             float cushion = 0;
+            if (platform && !Easy && Report.mouseAdjustment.y>0)
+            {
+                // Push a light pass with the legs and forearms together.
+                // Keep the phase on the feed clock through the touch so the
+                // commanded lift cannot restart or pause at the impact.
+                float lift=Report.mouseAdjustment.y*w*Ease(-Remaining,-.065f,.078f)
+                    *Ease(-Remaining,.37f,.18f);
+                height+=.121f*lift;
+                passBend=Mathf.Max(0,passBend-.13f*lift);
+            }
             if (platform && Report.passed)
             {
                 float pace = Mathf.Abs(Vector3.Dot(Report.incoming,p.Forward));
@@ -155,42 +205,62 @@ namespace ProjectVolley
                     Mathf.SmoothStep(0,1,age/.07f) * Mathf.SmoothStep(1,0,(age-.07f)/.155f);
             }
             float lean = platform || overhead ? 0 : Mathf.Sign(handSide)*w;
+            float wideReach=ReachPass && p.Grounded && !p.Charging && !p.Pushing && lean!=0 ?
+                Ease(age,-.285f,-.004f)*Ease(age,.342f,.04f) : 0;
+            float reachShift=.054f*Mathf.Sign(lean)*wideReach;
             float plant = step * Ease(age,-.47f,-.096f) * Ease(age,.45f,.39f);
             float recover = Mathf.InverseLerp(.006f,.38f,age);
             float travel = Vector3.Dot(p.Feet-Report.trialStart,p.Right);
             float lateral = sidePass && platform ? Mathf.Clamp(handSide*1.11f,-.41f,.41f) :
                 Mathf.Clamp(handSide,-.25f,.25f);
+            if (sidePass && platform)
+            {
+                // The outside shoulder comes forward during a side plant.
+                // Bring both forearms back under the intercept. The cupped
+                // left hand sits slightly behind the right in this grip.
+                float paired=Ease(Mathf.Abs(handSide),.37f,.15f);
+                lateral+=paired*(-.032f*plant+.018f*Mathf.Abs(plant));
+                lateral-=plant*.031f*Ease(Mathf.Abs(handSide),.09f,.20f)*Ease(Mathf.Abs(handSide),.40f,.275f);
+            }
             Body.Pose(p.Feet, bodyYaw, p.Velocity, p.Grounded, p.Crouch + passBend,
                 platform ? w : 0, p.Stride, CameraIndex == 0, plant,
                 height, lateral, impact: platform ? ContactPulse() : 0,
-                cushion: cushion, sideReach: lean, drive: p.Drive, stepRecovery: recover,
-                sidePass: sidePass && platform, sideTravel: travel);
+                cushion: cushion, sideReach: lean, drive: LateralPass ? p.PostureDrive : p.Drive, stepRecovery: recover,
+                // A changing single/double-arm prediction may change the
+                // grip, but never swap support feet under the pelvis.
+                sidePass: sidePass, sideTravel: travel, sideStep: poseStep, receiveReady:true,reachShift:reachShift);
             if (w < .01f || Clock < 0 || platform) return;
             float shoulder = 1.365f - .32f * (p.Crouch + passBend);
             if (overhead)
             {
-                float recoil = Mathf.SmoothStep(0,1,age/.026f) * Mathf.SmoothStep(1,0,(age-.026f)/.061f);
-                float push = Mathf.SmoothStep(0,1,(age-.032f)/.125f);
+                // Yield to the incoming ball, then send it away with the
+                // same wrist rhythm as a setter. A fixed extra load used
+                // to pull both hands down as the ball was rising.
+                float recoil=0;
+                float push=Report.passed ? FingerDrive(age,out recoil,true) : 0;
                 float high = Mathf.Clamp(handHeight - shoulder - .13f, .22f, .58f);
-                Body.RaiseArms(w, w, .39f - recoil*.044f + push*.046f, handSide*.72f,
-                    high - recoil*.055f + push*.12f, HandShape.Set,
+                // Leave some reach for the follow-through. An extra long
+                // push drove the shoulder into the arm's length stop on
+                // the very first frame of free flight.
+                Body.RaiseArms(w, w, .39f - recoil*.027f + push*.021f, handSide*.72f,
+                    high - recoil*.043f + push*.146f, HandShape.Set,
                     recoil-.56f*push*Mathf.SmoothStep(1,0,(age-.115f)/.1f));
             }
             else
             {
                 bool left = passType == "左手";
-                Body.RaiseArms(left ? w : 0, left ? 0 : w, .39f,
-                    Mathf.Clamp(handSide - Mathf.Sign(handSide)*.2f - .18f*lean, -.58f, .58f),
-                    Mathf.Clamp(handHeight - shoulder - .095f + .08f*w, -.47f, .44f) + .1f * extend, HandShape.Dig);
+                // Reach into the flight line with an open elbow. Yield
+                // slightly as the fast ball arrives, then lift the arm.
+                float give=ContactPulse();
+                Body.RaiseArms(left ? w : 0, left ? 0 : w, .669f+.035f*wideReach-.036f*give,
+                    Mathf.Clamp(handSide - Mathf.Sign(handSide)*.2f - .18f*lean-.45f*reachShift, -.58f, .58f),
+                    Mathf.Clamp(handHeight - shoulder - .095f + .08f*w, -.47f, .44f)
+                        +.116f*extend-.018f*give, HandShape.Dig);
+                if (wideReach>0)
+                    Body.CounterReach(left,wideReach,Ease(age,-.253f,.028f)*Ease(age,.39f,.084f));
             }
         }
 
-        private void ReleaseOverhead()
-        {
-            float u = 1 - (--cushionTicks / (float)CushionTime);
-            var velocity = Vector3.Lerp(Report.incoming * .22f, Report.outgoing, u * u);
-            Ball.Strike(Ball.Position, velocity, Ball.Spin);
-        }
 
         internal static void VerifyPractice(TrainingTrial t)
         {
@@ -222,6 +292,8 @@ namespace ProjectVolley
                 }
                 var r = t.Report;
                 if (!r.contacted || !r.landed || r.passed == passive ||
+                    (item.Task == Drill.Chest && (r.bodyPart!="躯干" || r.passiveTouches!=1)) ||
+                    (item.Task == Drill.Head && r.bodyPart!="头部") ||
                     (item.Task == Drill.High && r.action != "双手上手") ||
                     ((item.Task == Drill.StepLeft || item.Task == Drill.StepRight ||
                         item.Task == Drill.Left || item.Task == Drill.Right) && r.action != "双臂垫球") ||
