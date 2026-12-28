@@ -49,7 +49,13 @@ namespace ProjectVolley
                 if(Watching){DrawReview();return;}
                 if(page==Page.Lobby || page==Page.Paused){DrawLobby();return;}
                 if(!hide || page==Page.Result)Scoreboard();
-                if(page==Page.Result) Result();
+                if(Coasting)
+                {
+                    var stripe=new Rect(32,166,334,37);
+                    Box(stripe,Night);
+                    Center(stripe,(score.Winner==0?"我方":"对方")+"得分   ·   B  反馈     V  回放",16,score.Winner==0?Aqua:Coral);
+                }
+                else if(page==Page.Result) Result();
                 else if(!hide) Guidance();
             }
             finally{GUI.matrix=prev;GUI.color=color;}
@@ -184,6 +190,8 @@ namespace ProjectVolley
             Box(new Rect(47,603,1186,6),Tile);
             float x=1186*cursor/Mathf.Max(.001f,point.End);
             Box(new Rect(47,603,x,6),Aqua);
+            float decided=1186*point.decision*BeachMatch.Dt/point.End;
+            Box(new Rect(45+decided,591,4,30),Coral);
             foreach(int j in point.marks)Box(new Rect(45+1186*point.frames[j].Time/point.End,595,4,22),Gold);
             Box(new Rect(43+x,593,8,25),Paper);
             Button(Play,paused?(cursor>=to?"空格   重播":"空格   播放"):"空格   暂停",true);

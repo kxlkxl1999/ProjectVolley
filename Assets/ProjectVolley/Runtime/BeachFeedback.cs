@@ -32,8 +32,23 @@ namespace ProjectVolley
         }
         private void Feedback()
         {
+            sandSound.Reset();
+            audio.Silence();
             var p=Watching ? point : tape.Current;
             var v=Observation(p);
+            if(Coasting)
+            {
+                // B must refer to the frame the player saw, even when a
+                // rebound hasn't finished. Save the tail and park on that frame.
+                FinishTail();
+                reviewIndex=tape.history.Count-1;
+                v.to=p.End;
+                v.nextTick=p.frames[v.frameIndex+1].tick;
+                v.paused=false;
+                v.rate=1;
+                v.phase="判分后";
+                Restore(v);
+            }
             if(Watching) paused=true;
             Capture(false);
             var stamp=ReleaseInfo.Current;
@@ -41,7 +56,7 @@ namespace ProjectVolley
                 trialId=p.id,build=Application.version,buildId=stamp.buildId,modified=stamp.modified,
                 sourceCommit=stamp.sourceCommit,codeSha256=stamp.codeSha256,physicsHz=120,
                 randomSeed=p.seed,round=p.set,number=p.number,us=p.us,them=p.them,server=p.server,
-                winner=p.winner,reason=p.reason,swapped=p.swapped,highlight=p.highlight,quick=p.quick,
+                winner=p.winner,reason=p.reason,swapped=p.swapped,decisionTick=p.decision,highlight=p.highlight,quick=p.quick,
                 auto=p.auto,mode=p.easy ? "Easy" : "Pro",feedbackPhase=v.phase,view=v.camera,beachView=v,
                 title=$"沙排  {v.time:0.000} s  ·  {v.camera}",result=$"{p.us}–{p.them}  {p.reason}"};
             string who=v.lens==2 || v.lens==4 ? " · "+Names[v.focus] : "";

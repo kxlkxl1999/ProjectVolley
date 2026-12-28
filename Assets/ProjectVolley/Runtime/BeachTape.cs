@@ -35,7 +35,7 @@ namespace ProjectVolley
             internal readonly List<int> marks=new List<int>();
             internal readonly List<byte[]> poses=new List<byte[]>();
             internal readonly List<MotionInput> inputs=new List<MotionInput>();
-            internal int highlight,server,set,us,them,winner,number,seed;
+            internal int highlight,server,set,us,them,winner,number,seed,decision;
             internal bool swapped,quick,easy,auto;
             internal string id;
             internal float quality;
@@ -136,8 +136,9 @@ namespace ProjectVolley
                 float weight=g.Strength+(g.LastActor==0 ? .19f : 0)+.026f*g.Hits;
                 if(weight>=q.quality) {q.quality=weight; q.highlight=q.frames.Count;}
             }
-            if(g.Rules.RallyOver)
+            if(g.Rules.RallyOver && q.decision==0)
             {
+                q.decision=g.Tick;
                 q.winner=g.Rules.Winner; q.reason=g.Rules.Reason;
                 q.us=g.Rules.Points(0);q.them=g.Rules.Points(1);
                 if(q.marks.Count==0)q.highlight=q.frames.Count;

@@ -10,6 +10,7 @@ namespace ProjectVolley
     {
         internal AthleteView Body { get; }
         internal Vector3 Head => Body.HeadPoint;
+        internal bool Planted => gait.landed;
         internal Vector3 LeftHand => Body.BeachPalm(0);
         internal Vector3 RightHand => Body.BeachPalm(1);
         internal Vector3 LeftElbow => Body.BeachElbow(0);

@@ -180,6 +180,7 @@ namespace ProjectVolley
             }
             c.Start(true,348);
             while(c.Playing && c.game.Tick<9000)c.Step(default);
+            c.FinishTail();
             c.cam=0;c.PresentLive();
             var one=c.tape.Current;
             var eye=c.view.transform.rotation;
@@ -244,7 +245,9 @@ namespace ProjectVolley
             c.first=0;
             c.Start(false,827);
             while(c.Playing && c.game.Tick<1000)c.Step(default);
+            for(int j=0;j<51;j++)c.CoastStep(true);
             c.cam=1;c.PresentLive();
+            float beforeEnd=c.game.Clock;
             yield return Press(Key.B);
             InputSystem.QueueTextEvent(keyboard,'x');
             yield return null;
@@ -252,7 +255,7 @@ namespace ProjectVolley
             yield return Press(Key.L);
             yield return Press(Key.Enter);
             Check(c.InArchive && c.point.marks.Count==0 && c.point.id!=one.id &&
-                list.Selected.text=="x" && c.cursor==c.point.End,"zero-touch timeout and text");
+                list.Selected.text=="x" && c.cursor==beforeEnd && c.point.End>beforeEnd+1.5f,"zero-touch timeout and text");
             yield return Press(Key.V);
             yield return Press(Key.L);
             Debug.Log("Beach feedback PASS: result, 4 WAV, historic highlight, subframe, 4 actors, free lens, saved replay, teardown, timeout text. "+d.folder);
@@ -316,6 +319,15 @@ namespace ProjectVolley
             CaptureShot("lobby");
             c.Start(true,348);
             int hits=0,attacks=0,longest=0,serves=0;
+            int steps=0,landings=0,drops=0,rebounds=0;
+            var cues=new System.Text.StringBuilder("point,tick,actor,cue,gain,pan,pitch\n");
+            c.sandSound.Log=(tick,id,cue,gain,pan,pitch)=>
+            {
+                if(cue<4)steps++;
+                if(cue==6)landings++;
+                if(cue==7)drops++;
+                cues.AppendLine(FormattableString.Invariant($"{g.PointNumber},{tick},{id},{cue},{gain:F5},{pan:F5},{pitch:F5}"));
+            };
             var r=g.Rules;
             var debug=new System.Text.StringBuilder();
             int previous=0;
@@ -357,6 +369,19 @@ namespace ProjectVolley
                 debug.AppendLine($"point={point+1} {r.Reason} {r.Points(0)}-{r.Points(1)}");
                 File.WriteAllText(Path.Combine(folder,"events.txt"),debug.ToString());
                 longest=Math.Max(longest,g.Hits);
+                int decided=g.Tick,contacts=g.Hits;
+                int awarded=r.Points(0)+r.Points(1);
+                var where=g.Ball.Position;
+                float peak=where.y;
+                while(c.Coasting)
+                {
+                    c.CoastStep(true);
+                    peak=Mathf.Max(peak,g.Ball.Position.y);
+                }
+                if(peak>where.y+.015f && (g.Ball.Position-where).magnitude>.05f)rebounds++;
+                if(g.Tick!=decided+TailTicks || g.Hits!=contacts || r.Points(0)+r.Points(1)!=awarded ||
+                    c.tape.Current.decision!=decided || c.tape.Current.frames[c.tape.Current.frames.Count-1].tick!=g.Tick)
+                    throw new InvalidOperationException("Post-point motion changed the decision");
                 c.PresentLive();
                 Vector3 end=c.rigs[1].LeftHand;
                 previous=r.Points(0)+r.Points(1);
@@ -364,6 +389,20 @@ namespace ProjectVolley
                 c.SeekMark(1);c.RenderReview();
                 if(point==0 || point==3){yield return null;CaptureShot("clip"+point);}
                 if(film && point==1)yield return RenderRun(c,point);
+                if(film && point==0)
+                {
+                    c.Watch(0,false);
+                    for(int i=-192;i<=TailTicks;i+=4)
+                    {
+                        c.cursor=(decided+i)*BeachMatch.Dt;
+                        c.RenderReview();
+                        var aim=Vector3.Lerp(where,c.sample.ball,.42f)+Vector3.up*.83f;
+                        c.Look(where+new Vector3(4.8f,2.1f,-3.4f),aim,54);
+                        yield return null;
+                        CaptureShot("tail"+((i+192)/4).ToString("D4"));
+                    }
+                    Debug.Log($"Beach tail film point=1 decision={decided}");
+                }
                 c.Watch(0,false);
                 c.SeekMark(1);c.RenderReview();
                 if(c.point.marks.Count>0 && c.sample.tick!=c.point.frames[c.point.marks[0]].tick)
@@ -374,6 +413,10 @@ namespace ProjectVolley
                 if(r.MatchOver)break;
                 c.Next();
             }
+            c.sandSound.Log=null;
+            File.WriteAllText(Path.Combine(folder,"sand.csv"),cues.ToString());
+            Debug.Log($"Beach sand steps={steps} landings={landings} drops={drops} rebounds={rebounds} postTicks={TailTicks}");
+            if(steps==0 || landings==0 || drops==0 || rebounds==0)throw new InvalidOperationException("Sand or follow-through");
             bool ok=r.MatchOver && attacks>0 && longest>=4 && serves==g.PointNumber;
             Debug.Log($"Beach player check points={g.PointNumber} serves={serves} hits={hits} longest={longest} attacks={attacks} replay=true result={ok}");
             yield return Manual(c,CaptureShot);

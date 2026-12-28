@@ -333,6 +333,27 @@ namespace ProjectVolley
             if (!Rules.RallyOver && Clock-hitAt>.18f) BodyBounce();
         }
 
+        // The ball is dead for scoring only. Finish the existing trajectories
+        // without new input, plans, contacts, or extra points.
+        internal void FollowThrough()
+        {
+            Tick++;
+            LastActor=Receiver=Blocker=-1;
+            Event=null;
+            charging=false;
+            foreach(var p in Players)
+            {
+                if(p.jumpAt>Clock && !p.takenOff) p.jumpAt=p.landAt=-1;
+                Drive(p,Vector3.zero);
+                FacePlay(p);
+                Move(p);
+            }
+            Separate(0,1); Separate(2,3);
+            if(Tossed) Ball.Step(Dt);
+            else Hold(Players[Rules.Server]);
+            PoseStep?.Invoke();
+        }
+
         private void Toss(Runner server)
         {
             Tossed=true;

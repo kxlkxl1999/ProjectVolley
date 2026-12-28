@@ -308,7 +308,8 @@ namespace ProjectVolley
             if (rolling)
             {
                 float speed = Velocity.magnitude;
-                Velocity = speed <= 1.3f * h ? Vector3.zero : Velocity * (1 - 1.3f * h / speed);
+                float resistance = Beach ? 3.75f + .68f * speed : 1.3f;
+                Velocity = speed <= resistance * h ? Vector3.zero : Velocity * (1 - resistance * h / speed);
                 Spin = Vector3.Cross(Vector3.up, Velocity) / Radius;
             }
         }

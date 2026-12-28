@@ -15,6 +15,9 @@ namespace ProjectVolley
         private readonly BeachScenery sea;
         private readonly BeachTape tape;
         private readonly TrainingAudio audio;
+        private readonly BeachSound sandSound;
+        private const int TailTicks=240;
+        private bool Coasting => page==Page.Result && score.RallyOver && game.Tick<tape.Current.decision+TailTicks;
         private readonly GameObject root;
         private readonly Transform ball;
         private readonly Camera view;
@@ -53,6 +56,7 @@ namespace ProjectVolley
             root=new GameObject("Beach · doubles");
             root.transform.SetParent(lab.transform,false);
             sea=new BeachScenery(root.transform);
+            sandSound=new BeachSound(root,view,testing);
             for(int i=0;i<4;i++) rigs[i]=new BeachPose(root.transform,lab.courtShader,i);
             tape=new BeachTape(rigs);
             game.Rigs=rigs; game.PoseStep=Pose;
@@ -112,6 +116,8 @@ namespace ProjectVolley
         }
         private void Next()
         {
+            FinishTail();
+            sandSound.Reset();
             if(score.RallyOver)game.Reset();
             page=Page.Live;
             accumulator=0;
@@ -138,17 +144,34 @@ namespace ProjectVolley
         private void Step(MotionInput input)
         {
             int nets=game.Ball.NetHits;
+            var speed=game.Ball.Velocity;
+            bool landed=game.Ball.Landed;
             game.Step(input);
+            sandSound.Tick(game,speed,landed,cam);
             UpdateEyes(false);
             tape.Capture(game,eyes,input);
             if(game.LastActor>=0) audio.Pass();
             else if(game.Ball.NetHits>nets) audio.Net(game.Ball.Velocity.magnitude);
             if(score.RallyOver)
             {
-                audio.Floor();
+                accumulator=0;
                 page=Page.Result; Capture(false);
             }
         }
+        private void CoastStep(bool audible)
+        {
+            var speed=game.Ball.Velocity;
+            bool landed=game.Ball.Landed;
+            game.FollowThrough();
+            if(audible) sandSound.Tick(game,speed,landed,cam);
+            UpdateEyes(false);
+            tape.Capture(game,eyes,default);
+        }
+        private void FinishTail()
+        {
+            while(Coasting)CoastStep(false);
+        }
+
         private void ShowBall(Vector3 pos,Quaternion q,NetState net)
         {
             ball.SetPositionAndRotation(pos,q);
@@ -186,7 +209,12 @@ namespace ProjectVolley
                     float flat=BeachMatch.Flat(rel).magnitude;
                     float yaw=Mathf.Atan2(rel.x,rel.z)*Mathf.Rad2Deg;
                     float follow=(1-game.SetLook(i))*Mathf.SmoothStep(0,1,Mathf.InverseLerp(.04f,.24f,flat));
-                    heading+=Mathf.Clamp(Mathf.DeltaAngle(p.yaw,yaw),-94,94)*follow;
+                    if(score.RallyOver && game.Tossed)
+                    {
+                        float prev=eyes[i].eulerAngles.y;
+                        heading=Mathf.MoveTowardsAngle(prev,yaw,11f*follow);
+                    }
+                    else heading+=Mathf.Clamp(Mathf.DeltaAngle(p.yaw,yaw),-94,94)*follow;
                     pitch=Mathf.Clamp(Mathf.Atan2(-rel.y,Mathf.Max(.046f,flat))*Mathf.Rad2Deg*.91f,-80,70);
                     weight=Mathf.InverseLerp(.04f,.25f,rel.magnitude);
                 }
@@ -223,6 +251,15 @@ namespace ProjectVolley
                 var pos=foot+3.35f*Vector3.up-4.45f*forward;
                 var aim=foot+4*forward+(1.37f+.24f*b.y)*Vector3.up;
                 aim.x+=.42f*(1-weight)*(b.x-p.feet.x);
+                if(score.RallyOver && game.Tossed)
+                {
+                    float follow=Mathf.SmoothStep(0,1,(game.Tick-tape.Current.decision)*BeachMatch.Dt/.48f);
+                    // Keep a dead ball in shot even if it rolls past the
+                    // player on the camera side of the baseline.
+                    var drift=BeachMatch.Flat(b-foot);
+                    pos+=follow*.67f*drift;
+                    aim=Vector3.Lerp(aim,b+.35f*Vector3.up,.92f*follow);
+                }
                 Look(pos,aim,65);
             }
             else Look(new Vector3(13,7.65f,-3.1f*s),Vector3.up*1.1f,Mathf.Max(54,Mathf.Atan(10.9f/(14*view.aspect))*Mathf.Rad2Deg*2));
@@ -230,6 +267,7 @@ namespace ProjectVolley
 
         private void Watch(int index,bool highlight)
         {
+            FinishTail();
             pinned=null;
             page=Page.Review;
             if(archived==null) reviewIndex=Mathf.Clamp(index,0,tape.history.Count-1);
@@ -396,6 +434,7 @@ namespace ProjectVolley
                 else
                 {
                     if(Watching) paused=true;
+                    if(Coasting) {FinishTail();PresentLive();}
                     lab.Archive.Open(lab.Dialog.folder,true);
                     Capture(false);
                 }
@@ -427,13 +466,26 @@ namespace ProjectVolley
             if(back) {resume=page;page=Page.Paused;Capture(false);return false;}
             if(page==Page.Result)
             {
-                if(k.vKey.wasPressedThisFrame || Hit(Review))Watch(tape.history.Count-1,false);
-                else if(k.hKey.wasPressedThisFrame || Hit(Moment))Watch(tape.history.Count-1,true);
-                else if(enter || Hit(Continue))
+                if(k.vKey.wasPressedThisFrame || !Coasting && Hit(Review))Watch(tape.history.Count-1,false);
+                else if(k.hKey.wasPressedThisFrame || !Coasting && Hit(Moment))Watch(tape.history.Count-1,true);
+                else if(enter || !Coasting && Hit(Continue))
                 {
                     if(score.MatchOver)Lobby();else Next();
                 }
-                else if(k.tabKey.wasPressedThisFrame){cam=(cam+1)%3;LiveView();}
+                else
+                {
+                    if(k.tabKey.wasPressedThisFrame){cam=(cam+1)%3;LiveView();}
+                    if(Coasting)
+                    {
+                        accumulator+=dt;
+                        while(accumulator>=BeachMatch.Dt && Coasting)
+                        {
+                            accumulator-=BeachMatch.Dt;
+                            CoastStep(true);
+                        }
+                        PresentLive();
+                    }
+                }
                 return false;
             }
             if(k.tabKey.wasPressedThisFrame) {cam=(cam+1)%3;LiveView();}

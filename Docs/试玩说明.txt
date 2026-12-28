@@ -1,4 +1,4 @@
-ProjectVolley  /  技术试打与单球回放  /  Windows x64  0.10.1
+ProjectVolley  /  技术试打与单球回放  /  Windows x64  0.10.2
 
 请先完整解压，再双击 ProjectVolley.exe。保留旁边所有数据目录和运行库。
 
@@ -12,6 +12,9 @@ ProjectVolley  /  技术试打与单球回放  /  Windows x64  0.10.1
     一传尽量送到队友跑得到的网前组织区，二传根据攻手所在一侧留出上步空间。
     上手二传时会提前转身朝传球方向送球，第一人称和背后跟随自动转向。
     Tab 切镜头，F 慢速，U 开关提示，Esc 暂停。暂停后 M 返回室内。
+    赤脚踩沙、急停、跳跃落地和排球触沙有各自的音效。
+    判分后球会继续弹跳或滚动两秒，球员完成落地和减速。红色刻度标出判分时刻。
+    这两秒内按 B 会在当前画面暂停，保存后可用空格看完余下片段。
     每球结束按 Enter 继续、V 回放、H 精彩时刻。球落地后等待按键。
     回放用空格暂停，左右键逐帧，C 跳到下一触，Shift + C 上一触，F 切速度。
     [ 和 ] 切本场球次。1–4 选人，Tab 换机位，G 自由飞行，按住右键转向，
@@ -107,7 +110,7 @@ ProjectVolley  /  技术试打与单球回放  /  Windows x64  0.10.1
     只显示当前发行包的反馈。要复查旧版，请打开原来的游戏包。
 
 记录目录
-    %USERPROFILE%\AppData\LocalLow\ProjectVolley\ProjectVolley\Releases\v0.10.1\<构建编号>\Feedback
+    %USERPROFILE%\AppData\LocalLow\ProjectVolley\ProjectVolley\Releases\v0.10.2\<构建编号>\Feedback
     每条意见有 JSON、同名 .jsonl.gz 逐帧轨迹和可选 WAV。构建编号见 ProjectVolley.build.json。
     反馈框点「查看本地目录」可以找到这些文件。不要在未保存时按 Esc。
 

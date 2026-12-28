@@ -1,6 +1,6 @@
 # 给刚才这一球留反馈
 
-**0.10.1 · 按发行包隔离，按球记录，按轮复查**
+**0.10.2 · 按发行包隔离，按球记录，按轮复查**
 
 ## 沙排 2v2
 
@@ -18,7 +18,7 @@ if ($notes.Count) {
 ```
 
 - 每场生成独立编号，结合全场球序组成 trialId。round 表示局号。用 -Round 指定局号，不指定时默认读取沙排全部局。保留 JSON、同名 .jsonl.gz 及录音 .wav。只在本机保存。
-- telemetry.beachView 记录按键时刻、相邻物理步、插值比例、回放区间、暂停和倍速、机位、焦点、相机世界坐标和四元数、垂直视场角和宽高比。另记按键 UTC 和保存 UTC。窗口比例改变时两侧取景可能稍有变化。
+- telemetry.decisionTick 标识判分步。整球含判分后两秒，期间按 B 会将余下动作补齐，画面停在按键时刻。telemetry.beachView 记录按键时刻、相邻物理步、插值比例、回放区间、暂停和倍速、机位、焦点、相机世界坐标和四元数、垂直视场角和宽高比。另记按键 UTC 和保存 UTC。窗口比例改变时两侧取景可能稍有变化。
 - 轨迹首行是 projectvolley.beach.v1 头，含构建、比赛、触球索引和骨架层次。以后每行一帧，state 包含四人位置、速度、动作与目标、朝向和视线，以及球位、速度、自旋、网形变、触球和比分相关状态。inputs 从上一帧之后排到当前步，含两次采样之间的短按。默认每秒 60 帧，事件及判分另存物理帧。按存好的骨架和球轨迹还原画面。
 - pose 用 Base64 保存小端 float32，每个骨骼依次为父级空间位置 xyz、旋转 xyzw、缩放 xyz。球员索引 0、1、2、3 依次为你、搭档、对手 1、对手 2。工具加 `--csv 新文件名.csv` 可导出整球各关节的局部数据，文件可能较大。
 
@@ -95,7 +95,7 @@ python .\Tools\trajectory.py $record.JsonPath
 在反馈面板点「查看本地目录」，或将下方路径粘贴到 Windows 文件资源管理器地址栏。
 
 ```text
-%USERPROFILE%\AppData\LocalLow\ProjectVolley\ProjectVolley\Releases\v0.10.1\<构建编号>\Feedback
+%USERPROFILE%\AppData\LocalLow\ProjectVolley\ProjectVolley\Releases\v0.10.2\<构建编号>\Feedback
 ```
 
 每次保存都会新建一个 UTF-8 JSON 文件和同名 .jsonl.gz 轨迹文件，有语音时会多一份同名的 WAV 文件。旧版记录留在原目录。缺少轮次的记录归入历史，按轮筛选时不会混入第 1 轮。
@@ -117,7 +117,7 @@ python .\Tools\trajectory.py $record.JsonPath
 
 轨迹报告用 contactSurface 标记最早相交的部位，另存接触面位置、法线、速度、出球目标、触球及释放旋转、续触和落地后反弹。比较 contactTime 与 releaseTime 时，要区分瞬时接触和分段推送。首触部位不能代表全程受力面积。
 
-复查 0.10.1 的二传时，先看 `telemetry.setTarget`、`action` 和 `bodyPart`。4 号位传球要看球下降至约 2.95 米时的位置，攻手未扣时的最终落点可能越过边线。后排 1、6 号位则用 `landingCenter.z` 的绝对值评估落地距网距离。
+复查 0.10.2 的二传时，先看 `telemetry.setTarget`、`action` 和 `bodyPart`。4 号位传球要看球下降至约 2.95 米时的位置，攻手未扣时的最终落点可能越过边线。后排 1、6 号位则用 `landingCenter.z` 的绝对值评估落地距网距离。
 
 快照中的距离用米、时间用秒。判断一传到位时，先看 `measuredAtSetter` 是否为真，再看 `setterCrossing`。它记录球下降到 2.20 米高度时的位置。还没到这个高度时，不能拿默认坐标判断球路。
 

@@ -25,7 +25,7 @@ namespace ProjectVolley
         internal const string Drill="BCH-2V2";
         public string drill=Drill, title, build, buildId, sourceCommit, codeSha256;
         public string mode,view,result,feedbackPhase,reason,trialId;
-        public int round,number,randomSeed,physicsHz,server,us,them,winner,highlight;
+        public int round,number,randomSeed,physicsHz,server,us,them,winner,highlight,decisionTick;
         public bool quick,swapped,auto,modified;
         public BeachView beachView;
     }
@@ -107,7 +107,7 @@ namespace ProjectVolley
                 if(h.names[i]!=nodes[i].name || h.parents[i]!=Array.IndexOf(nodes,nodes[i].parent))
                     throw new InvalidDataException("Skeleton mismatch");
             var p=new Point{id=id,imported=true,file=0,seed=r.randomSeed,server=r.server,set=r.round,number=r.number,
-                us=r.us,them=r.them,winner=r.winner,reason=r.reason,swapped=r.swapped,highlight=r.highlight,
+                decision=r.decisionTick,us=r.us,them=r.them,winner=r.winner,reason=r.reason,swapped=r.swapped,highlight=r.highlight,
                 quick=r.quick,easy=r.mode=="Easy",auto=r.auto};
             foreach(int i in h.marks)
             {
@@ -132,6 +132,7 @@ namespace ProjectVolley
             if(reader.ReadLine()!=null || bookmark.focus<0 || bookmark.focus>3 || bookmark.lens<0 ||
                 bookmark.lens>4 || bookmark.frameIndex!=p.At(bookmark.time) ||
                 bookmark.tick!=p.frames[bookmark.frameIndex].tick ||
+                bookmark.nextTick!=p.frames[Math.Min(bookmark.frameIndex+1,h.frames-1)].tick ||
                 !(0<=bookmark.from && bookmark.from<=bookmark.time && bookmark.time<=bookmark.to &&
                 bookmark.to<=p.End+.0001f && bookmark.fov>0 && bookmark.fov<180))
                 throw new InvalidDataException("Invalid bookmark");
