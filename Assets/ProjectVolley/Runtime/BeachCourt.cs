@@ -1,0 +1,404 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace ProjectVolley
+{
+    internal sealed partial class BeachCourt : IDisposable
+    {
+        private enum Page { Lobby, Live, Result, Review, Paused }
+        private Page page, resume;
+        private readonly BeachMatch game=new BeachMatch();
+        private BeachRules score => game.Rules;
+        private readonly BeachPose[] rigs=new BeachPose[4];
+        private readonly BeachScenery sea;
+        private readonly BeachTape tape;
+        private readonly TrainingAudio audio;
+        private readonly GameObject root;
+        private readonly Transform ball;
+        private readonly Camera view;
+        private readonly Font font;
+        private readonly bool testing;
+        private readonly List<GameObject> indoor=new List<GameObject>();
+        private readonly float far;
+        private int cam, lens, focus, reviewIndex, seed, first;
+        private float accumulator, slow=1, freeYaw, freePitch, distance;
+        private Vector3 freePos;
+        private Quaternion eye;
+        private bool quick=true,easy=true,hide,ignore;
+        private MotionInput pending;
+        internal bool Playing => page==Page.Live;
+        internal bool Visible => root.activeSelf;
+        private bool Watching => page==Page.Review;
+        private bool ReviewFirst => Watching && lens==4;
+        private float cursor, from, to, rate;
+        private bool clip,paused;
+        private BeachTape.Frame sample;
+        private BeachTape.Point point => tape.history[reviewIndex];
+        private static readonly string[] Names={"你","队友","对手 1","对手 2"};
+        private static readonly string[] Cams={"第一人称","背后跟随","全场侧视"};
+        private static readonly string[] ReviewCams={"全场环绕","自由飞行","跟随球员","跟随排球","球员视角"};
+
+        internal BeachCourt(FeedPreview lab,Font text,Transform original,TrainingAudio audio)
+        {
+            testing=lab.Testing;
+            font=text; view=lab.view; far=view.farClipPlane; this.audio=audio;
+            foreach(Transform child in lab.transform)
+                if(child.gameObject.activeSelf && !view.transform.IsChildOf(child)) indoor.Add(child.gameObject);
+            root=new GameObject("Beach · doubles");
+            root.transform.SetParent(lab.transform,false);
+            sea=new BeachScenery(root.transform);
+            for(int i=0;i<4;i++) rigs[i]=new BeachPose(root.transform,lab.courtShader,i);
+            tape=new BeachTape(rigs);
+            game.Rigs=rigs; game.PoseStep=Pose;
+            ball=UnityEngine.Object.Instantiate(original,root.transform,false);
+            ball.gameObject.SetActive(true);
+            root.SetActive(false);
+        }
+        internal void Open()
+        {
+            foreach(var child in indoor) child.SetActive(false);
+            root.SetActive(true);
+            view.farClipPlane=Mathf.Max(far,450);
+            Lobby();
+        }
+        internal void Close()
+        {
+            root.SetActive(false);
+            foreach(var child in indoor) child.SetActive(true);
+            view.farClipPlane=far;
+            audio.Silence();
+            tape.Reset(); Capture(false);
+        }
+        public void Dispose() {tape.Dispose(); sea.Dispose();}
+        internal void Refocus(bool on)
+        {
+            if(!on && Playing && !testing){resume=page;page=Page.Paused;}
+            Capture(on && Playing);
+        }
+        private void Capture(bool on)
+        {
+            ignore=true;
+            pending=default;
+            if(testing) return;
+            Cursor.lockState=on ? CursorLockMode.Locked : CursorLockMode.None;
+            Cursor.visible=!on;
+        }
+        private void Lobby()
+        {
+            page=Page.Lobby;
+            game.Begin(quick,easy,first);
+            game.Auto=false;
+            hide=false; slow=1;
+            tape.Reset(); cam=1;
+            ReadyRigs();
+            Capture(false);
+            ShowBall(game.Ball.Position,game.Ball.Rotation,game.Ball.Net);
+            LiveView(0,true);
+        }
+        private void Start(bool auto=false,int? sequence=null)
+        {
+            game.Auto=auto;
+            game.Begin(quick,easy,first,sequence ?? unchecked(Environment.TickCount+(++seed)*31));
+            tape.Reset();
+            cam=auto ? 2 : 0; slow=1;
+            Next();
+        }
+        private void Next()
+        {
+            if(score.RallyOver)game.Reset();
+            page=Page.Live;
+            accumulator=0;
+            ReadyRigs();
+            tape.Start(game);
+            Capture(true);
+            PresentLive(0,true);
+        }
+        private void ReadyRigs()
+        {
+            for(int i=0;i<4;i++) rigs[i].Reset(game.Players[i].feet,game.Players[i].yaw);
+            Pose();
+        }
+        private void Pose()
+        {
+            for(int i=0;i<4;i++)
+            {
+                var p=game.Players[i];
+                rigs[i].Tick(p.feet,p.velocity,p.yaw,game.Ball.Position,p.action,game.Clock-p.meet,
+                    p.target,cam==0 && i==0,p.squat);
+            }
+        }
+        private void Step(MotionInput input)
+        {
+            int nets=game.Ball.NetHits;
+            game.Step(input);
+            tape.Capture(game);
+            if(game.LastActor>=0) audio.Pass();
+            else if(game.Ball.NetHits>nets) audio.Net(game.Ball.Velocity.magnitude);
+            if(score.RallyOver)
+            {
+                audio.Floor();
+                page=Page.Result; Capture(false);
+            }
+        }
+        private void ShowBall(Vector3 pos,Quaternion q,NetState net)
+        {
+            ball.SetPositionAndRotation(pos,q);
+            sea.Present(net);
+        }
+        private void PresentLive(float dt,bool snap=false)
+        {
+            ShowBall(game.Ball.Position,game.Ball.Rotation,game.Ball.Net);
+            LiveView(dt,snap);
+        }
+        private void Look(Vector3 pos,Vector3 at,float fov)
+        {
+            view.fieldOfView=fov;
+            view.transform.SetPositionAndRotation(pos,Quaternion.LookRotation(at-pos,Vector3.up));
+        }
+        private void LiveView(float dt,bool snap)
+        {
+            for(int i=0;i<4;i++) rigs[i].SetFirstPerson(cam==0 && i==0);
+            var p=game.Players[0]; float s=game.Forward(0);
+            var b=game.Ball.Position;
+            if(page==Page.Lobby)
+            {
+                Look(new Vector3(6.45f,3.63f,-11.67f),new Vector3(-.2f,1,-1.45f),58);
+                return;
+            }
+            if(cam==0)
+            {
+                Vector3 pos=rigs[0].Head+BeachMatch.Face(p.yaw)*.085f+Vector3.up*.065f;
+                var target=Quaternion.Euler(game.Pitch,p.yaw,0);
+                if(game.Tracking || score.RallyOver)
+                {
+                    var rel=b-pos;
+                    float weight=Mathf.InverseLerp(.04f,.25f,rel.magnitude);
+                    float yaw=Mathf.Atan2(rel.x,rel.z)*Mathf.Rad2Deg;
+                    float pitch=Mathf.Atan2(-rel.y,Mathf.Max(.046f,BeachMatch.Flat(rel).magnitude))*Mathf.Rad2Deg;
+                    float heading=p.yaw+Mathf.Clamp(Mathf.DeltaAngle(p.yaw,yaw),-94,94);
+                    target=Quaternion.Euler(Mathf.Clamp(pitch*.91f,-80,70),heading,0);
+                    if(!snap) dt*=weight;
+                }
+                // Ease the two axes independently. Interpolating orientations can
+                // roll the horizon on a fast turn under a high pass.
+                float blend=snap ? 1 : 1-Mathf.Exp(-dt*19);
+                Vector3 a=eye.eulerAngles,t=target.eulerAngles;
+                eye=Quaternion.Euler(Mathf.LerpAngle(a.x,t.x,blend),Mathf.LerpAngle(a.y,t.y,blend),0);
+                view.fieldOfView=79;
+                view.transform.SetPositionAndRotation(pos,eye);
+            }
+            else if(cam==1)
+            {
+                var pos=BeachMatch.Flat(p.feet)+new Vector3(0,3.35f,-4.45f*s);
+                Look(pos,new Vector3(p.feet.x*.58f+b.x*.42f,1.37f+.24f*b.y,p.feet.z+4*s),65);
+            }
+            else Look(new Vector3(13,7.65f,-3.1f*s),Vector3.up*1.1f,Mathf.Max(54,Mathf.Atan(10.9f/(14*view.aspect))*Mathf.Rad2Deg*2));
+        }
+
+        private void Watch(int index,bool highlight)
+        {
+            page=Page.Review;
+            reviewIndex=Mathf.Clamp(index,0,tape.history.Count-1);
+            clip=highlight;
+            float at=point.frames[point.highlight].Time;
+            from=clip ? Mathf.Max(0,at-1.65f) : 0;
+            to=clip ? Mathf.Min(point.End,at+1.22f) : point.End;
+            cursor=from;
+            rate=clip ? .35f : 1;
+            paused=false;
+            focus=Mathf.Max(0,point.frames[point.highlight].last);
+            lens=clip ? 2 : 0;
+            tape.Show(point,cursor);
+            InitLens();
+            Capture(false);
+            RenderReview();
+        }
+        private void InitLens()
+        {
+            float s=Watching ? (rigs[focus].Body.Root.forward.z>=0 ? 1 : -1) : game.Forward(focus/2);
+            freeYaw=lens==0 ? -76 : (s>0 ? 32 : -148);
+            freePitch=lens==0 ? 26 : 15;
+            distance=lens==0 ? 16 : lens==3 ? 4.8f : 3.9f;
+            if(lens==1)
+            {
+                freePos=view.transform.position;
+                freeYaw=view.transform.eulerAngles.y;
+                freePitch=Mathf.DeltaAngle(0,view.transform.eulerAngles.x);
+            }
+        }
+        private void RenderReview()
+        {
+            sample=tape.Show(point,cursor);
+            ShowBall(sample.ball,sample.spin,sample.net);
+            for(int i=0;i<4;i++) rigs[i].SetFirstPerson(ReviewFirst && i==focus);
+            var q=Quaternion.Euler(freePitch,freeYaw,0);
+            var player=rigs[focus].Body.Root;
+            if(lens==1) view.transform.SetPositionAndRotation(freePos,q);
+            else if(lens==4)
+            {
+                var pos=rigs[focus].Head+player.forward*.14f+Vector3.up*.035f;
+                var dir=sample.ball-pos;
+                Look(pos,pos+(dir.sqrMagnitude>.038f ? dir : player.forward),80);
+            }
+            else
+            {
+                var at=lens==0 ? Vector3.up*1.26f : lens==2 ? player.position+Vector3.up*1.17f : sample.ball;
+                var pos=at-q*Vector3.forward*distance;
+                pos.y=Mathf.Max(.13f,pos.y);
+                Look(pos,at,lens==0 ? Mathf.Max(54,Mathf.Atan(11/(16*view.aspect))*Mathf.Rad2Deg*2):61);
+            }
+        }
+        private void ReviewExit()
+        {
+            var last=tape.Current;
+            tape.Show(last,last.End);
+            page=Page.Result;
+            Capture(false);
+            PresentLive(0,true);
+        }
+        private void Seek(float time)
+        {
+            if(time<from || time>to) { clip=false;from=0;to=point.End; }
+            cursor=Mathf.Clamp(time,from,to);
+            paused=true;
+        }
+        private void SeekMark(int direction)
+        {
+            float goal=direction>0 ? point.End : 0;
+            foreach(int j in point.marks)
+            {
+                float t=point.frames[j].Time;
+                if(direction>0 && t>cursor+.004f) { goal=t; break; }
+                if(direction<0 && t<cursor-.004f) goal=t;
+            }
+            Seek(goal);
+        }
+        private void ReviewInput(Keyboard k,Mouse m,float dt)
+        {
+            if(k.escapeKey.wasPressedThisFrame || k.vKey.wasPressedThisFrame || k.enterKey.wasPressedThisFrame || Hit(Back))
+            { ReviewExit(); return; }
+            if(k.hKey.wasPressedThisFrame || Hit(ToggleClip)){Watch(reviewIndex,!clip); return;}
+            if(k.leftBracketKey.wasPressedThisFrame || Hit(Prior)){Watch(Mathf.Max(0,reviewIndex-1),clip);return;}
+            if(k.rightBracketKey.wasPressedThisFrame || Hit(Later)){Watch(Mathf.Min(tape.history.Count-1,reviewIndex+1),clip);return;}
+            if(k.tabKey.wasPressedThisFrame || Hit(SwitchLens)){lens=(lens+1)%ReviewCams.Length;InitLens();}
+            if(k.gKey.wasPressedThisFrame) {lens=1;InitLens();}
+            if(k.spaceKey.wasPressedThisFrame || Hit(Play))
+            {
+                if(cursor>=to) {cursor=from; paused=false;} else paused=!paused;
+            }
+            if(k.fKey.wasPressedThisFrame || Hit(Rate)) rate=rate>.9f ? .5f : rate>.37f ? .25f : 1;
+            if(k.leftArrowKey.wasPressedThisFrame || k.rightArrowKey.wasPressedThisFrame)
+            {
+                int idx=point.At(cursor);
+                int shift=k.leftArrowKey.wasPressedThisFrame ? -1 : 1;
+                Seek(point.frames[Mathf.Clamp(idx+shift,0,point.frames.Count-1)].Time);
+            }
+            if(k.cKey.wasPressedThisFrame || Hit(Mark)) SeekMark(k.shiftKey.isPressed ? -1 : 1);
+            int person=k.digit1Key.wasPressedThisFrame ? 0 : k.digit2Key.wasPressedThisFrame ? 1 :
+                k.digit3Key.wasPressedThisFrame ? 2 : k.digit4Key.wasPressedThisFrame ? 3 : -1;
+            if(person>=0){focus=person;if(lens!=4) lens=2;InitLens();}
+            if(m!=null)
+            {
+                if(m.leftButton.isPressed && SeekBox.Contains(pointer))
+                    Seek(Mathf.InverseLerp(SeekBox.x,SeekBox.xMax,pointer.x)*point.End);
+                if(m.rightButton.isPressed && lens!=4)
+                {
+                    var v=m.delta.ReadValue();
+                    freeYaw+=v.x*.17f;freePitch=Mathf.Clamp(freePitch-v.y*.17f,-85,87);
+                }
+                float wheel=m.scroll.ReadValue().y;
+                if(wheel!=0)
+                {
+                    if(lens==1) freePos+=view.transform.forward*Mathf.Sign(wheel)*.35f;
+                    else distance=Mathf.Clamp(distance*Mathf.Exp(-.14f*Mathf.Sign(wheel)),.55f,32);
+                }
+            }
+            if(lens==1)
+            {
+                Vector2 move=Axes(k);
+                var dir=view.transform.forward*move.y+view.transform.right*move.x+
+                    Vector3.up*((k.eKey.isPressed ? 1 : 0)-(k.qKey.isPressed ? 1 : 0));
+                freePos+=dir.normalized*(k.shiftKey.isPressed ? 12 : 4)*dt;
+                freePos.y=Mathf.Clamp(freePos.y,.14f,24);
+                freePos.x=Mathf.Clamp(freePos.x,-24,24);freePos.z=Mathf.Clamp(freePos.z,-24,24);
+            }
+            if(!paused && (cursor+=dt*rate)>=to) {cursor=to;paused=true;}
+            RenderReview();
+        }
+
+        private static Vector2 Axes(Keyboard k) => new Vector2((k.dKey.isPressed?1:0)-(k.aKey.isPressed?1:0),
+            (k.wKey.isPressed?1:0)-(k.sKey.isPressed?1:0));
+        internal bool Update()
+        {
+            Keyboard k=Keyboard.current;
+            Mouse m=Mouse.current;
+            if(k==null) return false;
+            float dt=Mathf.Min(.1f,Time.unscaledDeltaTime);
+            pointer=m==null ? Vector2.negativeInfinity : (new Vector2(m.position.ReadValue().x,Screen.height-m.position.ReadValue().y)-Origin)/Scale;
+            clicked=!ignore && m!=null && m.leftButton.wasPressedThisFrame;
+            bool quiet=ignore; ignore=false;
+            bool back=k.escapeKey.wasPressedThisFrame || k.mKey.wasPressedThisFrame;
+            bool enter=k.enterKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame;
+            if(Watching) {ReviewInput(k,m,dt);return false;}
+            if(page==Page.Lobby)
+            {
+                if(back || Hit(Home))return true;
+                if(k.digit1Key.wasPressedThisFrame || Hit(Quick))quick=true;
+                if(k.digit2Key.wasPressedThisFrame || Hit(Full))quick=false;
+                if(k.qKey.wasPressedThisFrame || Hit(Mode))easy=!easy;
+                if(k.rKey.wasPressedThisFrame || Hit(ServeSide))
+                {
+                    first=first==0 ? 2 : 0;
+                    game.Begin(quick,easy,first);
+                    ReadyRigs();PresentLive(0,true);
+                }
+                if(enter || Hit(Begin))Start();
+                return false;
+            }
+            if(page==Page.Paused)
+            {
+                if(k.mKey.wasPressedThisFrame || Hit(Home))return true;
+                if(k.rKey.wasPressedThisFrame || Hit(Setup))Lobby();
+                else if(back || enter || Hit(Begin)) {page=resume;Capture(Playing);}
+                return false;
+            }
+            if(back) {resume=page;page=Page.Paused;Capture(false);return false;}
+            if(page==Page.Result)
+            {
+                if(k.vKey.wasPressedThisFrame || Hit(Review))Watch(tape.history.Count-1,false);
+                else if(k.hKey.wasPressedThisFrame || Hit(Moment))Watch(tape.history.Count-1,true);
+                else if(enter || Hit(Continue))
+                {
+                    if(score.MatchOver)Lobby();else Next();
+                }
+                else if(k.tabKey.wasPressedThisFrame){cam=(cam+1)%3;LiveView(0,true);}
+                return false;
+            }
+            if(k.tabKey.wasPressedThisFrame) {cam=(cam+1)%3;LiveView(0,true);}
+            if(k.fKey.wasPressedThisFrame)slow=slow==1 ? .35f : 1;
+            if(k.uKey.wasPressedThisFrame)hide=!hide;
+            pending.Move=Axes(k);pending.Sprint=k.shiftKey.isPressed;
+            pending.JumpDown|=k.spaceKey.wasPressedThisFrame;
+            pending.JumpUp|=k.spaceKey.wasReleasedThisFrame;
+            if(!quiet && m!=null)
+            {
+                pending.Mouse+=m.delta.ReadValue();
+                pending.Pass|=m.leftButton.wasPressedThisFrame;
+                pending.RightClick|=m.rightButton.wasPressedThisFrame;
+                pending.Held=m.leftButton.isPressed;
+            }
+            accumulator+=dt*slow;
+            while(accumulator>=BeachMatch.Dt && Playing)
+            {
+                accumulator-=BeachMatch.Dt;
+                Step(pending);
+                pending.Mouse=Vector2.zero;
+                pending.JumpDown=pending.JumpUp=pending.Pass=pending.RightClick=false;
+            }
+            PresentLive(dt);
+            return false;
+        }
+    }
+}

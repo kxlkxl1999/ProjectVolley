@@ -543,6 +543,8 @@ namespace ProjectVolley
                         throw new InvalidOperationException($"Carried toss during look {drill} tick={i} delta={relative:F3}");
                 }
             }
+            // Compare measured launch speeds after contact energy limits.
+            var serveSpeed = new float[2];
             foreach (var drill in new[] { Drill.UnderServe,Drill.OverServe,Drill.FloatServe,Drill.JumpFloat,Drill.JumpPower })
             foreach (bool easy in new[] { true,false })
             {
@@ -614,6 +616,11 @@ namespace ProjectVolley
                     apex < (t.Underhand ? 1.70f : 2.75f) ||
                     t.ServeJump && (r.trialStart.z > -12 || r.takeoffFeet.z >= -9 || r.jumpHeight < .70f))
                     throw new InvalidOperationException("Serve check failed: "+info);
+                int mode = easy ? 0 : 1;
+                float speed = r.outgoing.magnitude;
+                if (t.ServeJump && speed < serveSpeed[mode]+.5f)
+                    throw new InvalidOperationException($"Jump serve too slow: {info} speed={speed:F2} previous={serveSpeed[mode]:F2}");
+                serveSpeed[mode] = speed;
                 if (easy) Debug.Log("Serve check "+info);
                 VerifyServeTiming(t,drill,easy,r.contactTime);
             }

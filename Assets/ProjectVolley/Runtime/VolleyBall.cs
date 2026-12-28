@@ -11,6 +11,7 @@ namespace ProjectVolley
         private const float Skin = 0.00002f;
         internal const double Drag = 0.22;
         private static readonly Vector3 Gravity = new Vector3(0, -9.81f, 0);
+        internal bool Beach { get; set; }
         private bool air, rolling, touchingNet, ridingNet;
         private NetState net;
         internal NetState Net => net;
@@ -394,11 +395,14 @@ namespace ProjectVolley
             Hit hit = new Hit { Fraction = 1f };
             // The court lines are painted marks. Only the hall walls stop an outside save.
             hit.Plane(p.y - Radius, d.y, Vector3.up, Surface.Floor);
-            hit.Plane(10f - Radius - p.y, -d.y, Vector3.down, Surface.Wall);
-            hit.Plane(11.26f - Radius - p.x, -d.x, Vector3.left, Surface.Wall);
-            hit.Plane(11.26f - Radius + p.x, d.x, Vector3.right, Surface.Wall);
-            hit.Plane(15.8f - Radius - p.z, -d.z, Vector3.back, Surface.Wall);
-            hit.Plane(15.8f - Radius + p.z, d.z, Vector3.forward, Surface.Wall);
+            if (!Beach)
+            {
+                hit.Plane(10f - Radius - p.y, -d.y, Vector3.down, Surface.Wall);
+                hit.Plane(11.26f - Radius - p.x, -d.x, Vector3.left, Surface.Wall);
+                hit.Plane(11.26f - Radius + p.x, d.x, Vector3.right, Surface.Wall);
+                hit.Plane(15.8f - Radius - p.z, -d.z, Vector3.back, Surface.Wall);
+                hit.Plane(15.8f - Radius + p.z, d.z, Vector3.forward, Surface.Wall);
+            }
             if (Mathf.Abs(p.z) > Mathf.Abs(d.z) + (net.Active ? .68f : .25f)) return hit;
 
             // On a second contact sweep relative to the moving net patch.
@@ -409,12 +413,13 @@ namespace ProjectVolley
                 relative -= offset;
                 travel += offset-net.Offset(p.x+d.x,p.y+d.y,time+step);
             }
-            hit.Box(relative - new Vector3(0, 1.92f, 0), travel, new Vector3(4.8f, 0.44f, 0.004f), Surface.Mesh);
-            hit.Box(relative - new Vector3(0, 2.395f, 0), travel, new Vector3(4.8f, 0.035f, 0.011f), Surface.Tape);
-            hit.Box(relative - new Vector3(0, 1.455f, 0), travel, new Vector3(4.8f, 0.025f, 0.009f), Surface.Tape);
+            float halfWidth = Beach ? 4.8f*8/9 : 4.8f;
+            hit.Box(relative - new Vector3(0, 1.92f, 0), travel, new Vector3(halfWidth, 0.44f, 0.004f), Surface.Mesh);
+            hit.Box(relative - new Vector3(0, 2.395f, 0), travel, new Vector3(halfWidth, 0.035f, 0.011f), Surface.Tape);
+            hit.Box(relative - new Vector3(0, 1.455f, 0), travel, new Vector3(halfWidth, 0.025f, 0.009f), Surface.Tape);
             for (int side = -1; side <= 1; side += 2)
             {
-                float x = 5.2f * side;
+                float x = (Beach ? 4.8f : 5.2f) * side;
                 hit.Box(p - new Vector3(x, 1.05f, 0), d, new Vector3(0.135f, 1.05f, 0.135f), Surface.Post);
                 hit.Box(p - new Vector3(x, 2.33f, 0), d, new Vector3(0.045f, 0.23f, 0.045f), Surface.Post);
             }
@@ -449,7 +454,7 @@ namespace ProjectVolley
 
             float incoming = hit.NetRate-Vector3.Dot(Velocity, n);
             if (incoming <= 0) return;
-            float restitution = floor ? 0.65f : hit.Kind == Surface.Mesh ? 0.12f :
+            float restitution = floor ? (Beach ? .27f : .65f) : hit.Kind == Surface.Mesh ? 0.12f :
                 hit.Kind == Surface.Tape ? 0.38f : 0.48f;
             Vector3 tangent = Velocity + n * (incoming-hit.NetRate);
             // Approximate rough-contact impulse for a thin spherical shell.

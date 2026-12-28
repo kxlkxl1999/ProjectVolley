@@ -1,0 +1,188 @@
+using UnityEngine;
+namespace ProjectVolley
+{
+    internal sealed partial class BeachCourt
+    {
+        private static readonly Rect Quick=new Rect(84,253,198,78),Full=new Rect(294,253,198,78),
+            Mode=new Rect(84,345,198,40),ServeSide=new Rect(294,345,198,40),
+            Begin=new Rect(84,533,408,57),Home=new Rect(84,607,408,37),Setup=new Rect(84,475,408,40),
+            Review=new Rect(325,602,190,52),Moment=new Rect(529,602,193,52),Continue=new Rect(736,602,224,52),
+            Prior=new Rect(36,31,62,41),Later=new Rect(306,31,62,41),Back=new Rect(1059,31,186,41),
+            ToggleClip=new Rect(849,31,193,41),SwitchLens=new Rect(959,641,276,42),Rate=new Rect(205,641,116,42),
+            SeekBox=new Rect(47,589,1186,34),Play=new Rect(45,641,147,42),Mark=new Rect(334,641,158,42);
+        private static readonly Color Night=new Color32(10,33,51,241),Tile=new Color32(27,61,76,248),
+            Aqua=new Color32(126,241,215,255),Gold=new Color32(255,207,104,255),
+            Coral=new Color32(255,147,106,255),Paper=Color.white,Quiet=new Color32(188,212,220,255);
+        private static float Scale=>Mathf.Min(Screen.width/1280f,Screen.height/720f);
+        private static Vector2 Origin=>new Vector2((Screen.width-1280*Scale)*.5f,(Screen.height-720*Scale)*.5f);
+        private Vector2 pointer;
+        private bool clicked;
+        private GUIStyle type;
+        private bool Hit(Rect rect)=>clicked && rect.Contains(pointer);
+        private void Box(Rect rect,Color c)
+        {
+            GUI.color=c;
+            GUI.DrawTexture(rect,Texture2D.whiteTexture);
+            GUI.color=Color.white;
+        }
+        private void Text(Rect r,string text,int size,Color ink,TextAnchor align=TextAnchor.MiddleLeft,bool bold=false)
+        {
+            type ??=new GUIStyle(GUI.skin.label){font=font,padding=new RectOffset(),wordWrap=false,clipping=TextClipping.Clip};
+            type.fontSize=size;type.normal.textColor=ink;type.alignment=align;type.fontStyle=bold ? FontStyle.Bold:FontStyle.Normal;
+            GUI.Label(r,text,type);
+        }
+        private void Center(Rect r,string t,int n,Color c,bool bold=false)=>Text(r,t,n,c,TextAnchor.MiddleCenter,bold);
+        private void Button(Rect rect,string title,bool active=false,bool accent=false)
+        {
+            var fill=accent ? Gold : active ? Aqua : Tile;
+            if(rect.Contains(pointer)) fill=Color.Lerp(fill,Color.white,.18f);
+            Box(rect,fill);
+            Center(rect,title,17,active||accent?Night:Paper,accent);
+        }
+        internal void Draw()
+        {
+            var prev=GUI.matrix; var color=GUI.color;
+            GUI.matrix=Matrix4x4.TRS(Origin,Quaternion.identity,Vector3.one*Scale);
+            GUI.color=Color.white;
+            try
+            {
+                if(Watching){DrawReview();return;}
+                if(page==Page.Lobby || page==Page.Paused){DrawLobby();return;}
+                if(!hide || page==Page.Result)Scoreboard();
+                if(page==Page.Result) Result();
+                else if(!hide) Guidance();
+            }
+            finally{GUI.matrix=prev;GUI.color=color;}
+        }
+        private void DrawLobby()
+        {
+            bool start=page==Page.Lobby;
+            Box(new Rect(51,54,473,616),Night);
+            Box(new Rect(51,54,8,616),Aqua);
+            Text(new Rect(84,82,390,26),"PROJECT VOLLEY     /     BEACH DOUBLES",15,Aqua,TextAnchor.MiddleLeft,true);
+            Text(new Rect(81,116,430,65),start?"沙滩排球   2 v 2":"比赛暂停",40,Paper,TextAnchor.MiddleLeft,true);
+            Text(new Rect(84,187,415,36),start?"你和蓝队 2 号搭档，迎战两名橙队球员。":$"第 {score.SetNumber} 局     蓝队   {score.Points(0)}   —   {score.Points(1)}   橙队",18,Quiet);
+            if(start)
+            {
+                Box(Quick,quick ? Aqua : Tile);Box(Full,quick ? Tile : Aqua);
+                for(int i=0;i<2;i++)
+                {
+                    var row=i==0 ? Quick : Full;
+                    var c=(i==0)==quick ? Night : Paper;
+                    Center(new Rect(row.x,row.y+7,row.width,35),i==0?"1   快速一局":"2   三局两胜",19,c,true);
+                    Center(new Rect(row.x,row.y+43,row.width,25),i==0?"7 分制 · 净胜 2 分":"21 / 21 / 15 分",14,c);
+                }
+                Button(Mode,easy?"Q   Easy 辅助":"Q   Pro 手动");
+                Button(ServeSide,first==0?"R   我方先发":"R   对方先发");
+            }
+            else
+            {
+                Text(new Rect(84,249,410,40),"每球结束后可用 V 回放、H 看精彩片段。",17,Paper);
+                Text(new Rect(84,294,410,40),"回放中按 [ 或 ] 复查本场其他已结束的球。",17,Paper);
+                Text(new Rect(84,340,406,35),"退出比赛会清除本场临时回放。",16,Gold);
+                Button(Setup,"R     结束本场，重新选赛制");
+            }
+            Text(new Rect(84,401,420,32),"WASD 移动  ·  Shift 加速  ·  空格松开起跳",17,Paper);
+            Text(new Rect(84,435,420,32),"左键接、传、扣  ·  右键轻拍  ·  按住左键拦网",17,Paper);
+            Text(new Rect(84,469,420,32),start?"发球先左键抛球，再点左键挥臂。":"",16,Gold);
+            Button(Begin,start?"开始比赛      Enter":"继续比赛      Enter",true,true);
+            Button(Home,start?"返回训练场      Esc":"退出本场并返回训练      M");
+        }
+        private void Scoreboard()
+        {
+            Box(new Rect(32,28,334,96),Night);
+            Box(new Rect(32,28,5,48),Aqua);Box(new Rect(32,76,5,48),Coral);
+            for(int i=0;i<2;i++)
+            {
+                float y=28+48*i;
+                var c=i==0?Aqua:Coral;
+                Text(new Rect(55,y,105,48),i==0?"蓝队   我方":"橙队   对方",17,c,TextAnchor.MiddleLeft,true);
+                if(i==score.ServingTeam) Center(new Rect(150,y,72,48),$"{score.Server%2+1} 号发",15,Gold);
+                if(!quick)Center(new Rect(224,y,49,48),score.Sets(i)+" 局",14,Quiet);
+                Center(new Rect(283,y,70,48),score.Points(i).ToString("00"),30,Paper,true);
+            }
+            Box(new Rect(32,126,334,31),Tile);
+            Center(new Rect(32,126,334,31),$"第 {score.SetNumber} 局    /    {score.Target} 分制     ·     第 {game.PointNumber} 球     ·     {(easy?"Easy":"Pro")}",15,Paper);
+            Box(new Rect(960,28,286,40),Night);
+            Center(new Rect(960,28,286,40),$"{Cams[cam]}   Tab    ·   {(slow<1?"慢速":"常速")} F   ·   Esc",15,Paper);
+        }
+        private void Result()
+        {
+            Box(new Rect(298,470,689,206),Night);
+            var c=score.Winner==0 ? Aqua : Coral;
+            Box(new Rect(298,470,689,5),c);
+            string title=score.MatchOver ? (score.MatchWinner==0 ? "比赛胜利" : "比赛失利") :
+                (score.Winner==0 ? "我方" : "对方")+(score.SetOver?"赢下本局":"得分");
+            Center(new Rect(320,487,642,56),title+"    ·    "+score.Points(0)+"  —  "+score.Points(1),31,c,true);
+            string next=score.MatchOver ? "本场结束" : score.SetOver ? "下一局" : Names[score.NextServer(score.Winner)]+"发球";
+            Center(new Rect(320,542,642,38),score.Reason+"     /     "+game.Hits+" 次触球     /     "+(score.SideChanged?"换边  ·  ":"")+next,18,Paper);
+            Button(Review,"V     回放这一球");
+            Button(Moment,"H     精彩时刻");
+            Button(Continue,score.MatchOver?"返回赛前    Enter":score.SetOver?"下一局    Enter":"下一球    Enter",true,true);
+        }
+        private void Guidance()
+        {
+            string a,b;
+            if(game.Serving)
+            {
+                if(score.Server==0)
+                {
+                    a=!game.Tossed ? "左键抛球" : game.Players[0].action==BeachAction.Serve ? "挥臂发球" :
+                        game.UntilServe>(easy ? .54f : .31f) ? "等球升起" : "现在点左键发球";
+                    b=$"站在端线外    ·    剩余 {Mathf.Max(0,5-game.Clock):0.0} 秒";
+                }
+                else {a=Names[score.Server]+"准备发球";b="WASD 调整站位，来球时点左键接球";}
+            }
+            else if(game.Receiver==0 && game.Until>-.1f && game.Blocker!=0)
+            {
+                var gap=(game.Spot-game.Players[0].feet)*game.Forward(0);
+                bool far=Mathf.Max(Mathf.Abs(gap.x),Mathf.Abs(gap.z))>.53f;
+                string move=(gap.x<-.46f?"左":gap.x>.46f?"右":"")+(gap.z>.46f?"前":gap.z<-.46f?"后":"");
+                bool attack=game.Need==BeachAction.Spike;
+                string action=attack?"进攻":game.Need==BeachAction.Set?"二传":game.Need==BeachAction.Dive?"扑救":"一传";
+                bool close=game.Until<(easy ? .35f : attack ? .28f : .22f);
+                a=far && !close ? "往"+move+"移动   ·   "+action : close?"左键   "+action : "准备"+action;
+                if(game.Players[0].turn==game.Hits) a=action+"中";
+                if(attack && !close && game.Until<.78f)
+                    a=game.Until>.55f ? "按住空格蓄力" : "松开空格起跳";
+                b=attack?"按住空格蓄力，起跳后左键扣球或右键轻拍":"左键迎球    ·    Shift + 方向 + 左键扑救";
+            }
+            else
+            {
+                a=game.Blocker==0 ? "靠网起跳   ·   按住左键拦网" : game.GoalTeam==0?"队友接应":"对方组织进攻";
+                b=game.GoalTeam==0?"移动到合适的位置接应队友":"观察球路，准备接球或拦网";
+            }
+            Box(new Rect(401,602,478,84),Night);
+            Center(new Rect(405,609,470,37),a,22,Gold,true);
+            Center(new Rect(405,646,470,31),b,15,Paper);
+            if(score.Live && score.LastPlayer>=0)
+            {
+                var r=new Rect(968,76,278,34);Box(r,Tile);
+                Center(r,Names[score.LastPlayer]+"    /    "+(score.LastServe?"发球":$"第 {score.Touches} 触"),16,Paper);
+            }
+        }
+        private void DrawReview()
+        {
+            Box(new Rect(22,18,1236,67),Night);
+            Button(Prior,"[");Button(Later,"]");
+            Center(new Rect(101,29,202,45),$"第 {reviewIndex+1} 球  /  {tape.history.Count}",19,Paper,true);
+            Center(new Rect(377,29,460,45),$"第 {point.set} 局    {point.us} — {point.them}    ·    {point.reason}",18,point.winner==0?Aqua:Coral);
+            Button(ToggleClip,clip?"H     看整球":"H     精彩片段");
+            Button(Back,"V     返回判分",true);
+            Box(new Rect(22,537,1236,166),Night);
+            Text(new Rect(47,544,400,35),$"{(clip?"精彩时刻":"整球回放")}     {cursor:0.00} / {point.End:0.00} s    ·   帧 {sample.tick}",17,Gold);
+            string who=sample.last<0?"准备":Names[sample.last]+"   第 "+sample.hits+" 次触球";
+            Text(new Rect(445,544,789,35),$"{who}      /      球高 {sample.ball.y:0.00} m      /      球速 {sample.velocity.magnitude*3.6f:0.0} km/h",17,Paper,TextAnchor.MiddleRight);
+            Box(new Rect(47,603,1186,6),Tile);
+            float x=1186*cursor/Mathf.Max(.001f,point.End);
+            Box(new Rect(47,603,x,6),Aqua);
+            foreach(int j in point.marks)Box(new Rect(45+1186*point.frames[j].Time/point.End,595,4,22),Gold);
+            Box(new Rect(43+x,593,8,25),Paper);
+            Button(Play,paused?(cursor>=to?"空格   重播":"空格   播放"):"空格   暂停",true);
+            Button(Rate,$"F   {rate:0.##}×");Button(Mark,"C   下次触球");
+            Center(new Rect(494,636,456,54),lens==1?"右键转向  ·  WASD 飞行  ·  Q / E 升降":"右键环绕  ·  滚轮拉近  ·  ← → 逐帧  ·  G 自由",15,Quiet);
+            Button(SwitchLens,"Tab    "+ReviewCams[lens]+(lens==2||lens==4?"  /  "+Names[focus]:""));
+            var tip=new Rect(33,100,357,37);Box(tip,Night);Center(tip,"1 – 4  选球员    ·    Shift + C  上次触球",15,Paper);
+        }
+    }
+}

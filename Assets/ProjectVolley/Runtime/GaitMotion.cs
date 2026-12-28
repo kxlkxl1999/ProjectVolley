@@ -1046,11 +1046,17 @@ namespace ProjectVolley
                         closingFoot = -1;
                     }
                 }
-                float fold = effort*(51+20*dash-33*low);
+                // Rolling off the toe already raises the heel. Do not stack
+                // a full sprint's shin recovery on top of that rise at a jog.
+                // Keep the plant, takeoff and landing marks unchanged.
+                // An attack drill retains its role after ball-down. Its
+                // return run uses the same reduction as free training.
+                float jog = load ? 0 : Mathf.Max(softLoad,relaxed)*(1-Ease(dash/.86f))*(1-low);
+                float fold = effort*(51+20*dash-33*low-13*jog);
                 foot.roll = Mathf.Lerp(foot.toeOff,fold,Ease(t/.23f));
                 foot.roll = Mathf.Lerp(foot.roll,touch,Ease((t-.23f)/.69f));
                 float clearance = .032f+effort*(.085f+.132f*dash-.054f*low);
-                height = clearance*Arc(t);
+                height = clearance*Arc(t)*(1-.40f*jog);
                 if (t >= 1)
                 {
                     foot.anchor = flat;

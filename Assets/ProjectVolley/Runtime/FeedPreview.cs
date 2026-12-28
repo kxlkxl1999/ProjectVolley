@@ -23,6 +23,16 @@ namespace ProjectVolley
         private Font font;
         private SkillMenu menu;
         private PlayerShowcase showcase;
+        private BeachCourt sand;
+        internal BeachCourt OpenBeach()
+        {
+            pending=default;
+            browsing=false;
+            sounds.Silence();
+            sand ??= new BeachCourt(this,font,ball,sounds);
+            sand.Open();
+            return sand;
+        }
         internal SkillProgress Progress { get; private set; }
         private bool browsing, attempted;
         private Transform ball;
@@ -92,6 +102,7 @@ namespace ProjectVolley
         {
             pending = default;
             if (Trial == null || Testing) return;
+            if (sand?.Visible==true) {sand.Refocus(focused);return;}
             Capture(focused && !Dialog.IsOpen && !browsing && !Archive.Visible && Replay?.Active != true && showcase?.Visible!=true);
         }
 
@@ -123,6 +134,7 @@ namespace ProjectVolley
 
         internal void MenuChoice(int command)
         {
+            if (command==SkillMenu.Sand) {OpenBeach();return;}
             if (command == SkillMenu.Inspect)
             {
                 showcase ??= new PlayerShowcase(this,ball,font);
@@ -279,6 +291,16 @@ namespace ProjectVolley
                 return;
             }
             if (!Application.isFocused) return;
+            if(sand?.Visible==true)
+            {
+                if(sand.Update())
+                {
+                    sand.Close();
+                    Present(0,true);
+                    OpenMenu(SkillCatalog.Index(Trial.Drill));
+                }
+                return;
+            }
             if (showcase?.Visible==true)
             {
                 if (showcase.ExitRequested())
@@ -316,6 +338,7 @@ namespace ProjectVolley
                 return;
             }
             if (browsing) { TickMenu(); return; }
+            if (k?.f2Key.wasPressedThisFrame==true){OpenBeach();return;}
             if (k?.iKey.wasPressedThisFrame==true) { MenuChoice(SkillMenu.Inspect); return; }
             if (resumeFromModal)
             {
@@ -600,6 +623,11 @@ namespace ProjectVolley
         private void OnGUI()
         {
             if (Trial == null) return;
+            if (sand?.Visible==true)
+            {
+                if (Event.current.type==EventType.Repaint) sand.Draw();
+                return;
+            }
             if (showcase?.Visible == true)
             {
                 if (Event.current.type == EventType.Repaint) showcase.Draw();
@@ -631,6 +659,7 @@ namespace ProjectVolley
         private void OnDestroy()
         {
             if (!Testing) Capture(false);
+            sand?.Dispose();
             Dialog?.Dispose();
             sounds?.Dispose();
             if (skin != null) Destroy(skin);

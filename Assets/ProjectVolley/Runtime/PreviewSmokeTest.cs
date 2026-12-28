@@ -19,7 +19,9 @@ namespace ProjectVolley
                 Array.IndexOf(Environment.GetCommandLineArgs(), "-volleyCheck") < 0) return;
             var lab = UnityEngine.Object.FindAnyObjectByType<FeedPreview>();
             if (lab == null) { Application.Quit(1); return; }
-            lab.StartCoroutine(Check(lab));
+            if (Array.IndexOf(Environment.GetCommandLineArgs(),"-beachCheck")>=0)
+                lab.StartCoroutine(BeachCourt.Check(lab));
+            else lab.StartCoroutine(Check(lab));
         }
 
         private static IEnumerator Check(FeedPreview lab)

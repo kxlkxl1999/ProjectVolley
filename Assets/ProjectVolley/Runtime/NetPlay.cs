@@ -509,11 +509,13 @@ namespace ProjectVolley
                 bool forced = stretch || p.y < 2.54f;
                 bool soft = forced || isRightAction;
                 r.action = forced ? "处理球" : soft ? "吊球" : "扣球";
-                Vector3 direction = Quaternion.Euler(0, 32 * trim, 0) * Player.Forward;
+                // Shorten the correction on a full swing. A touch shot can
+                // still be placed with the larger wrist-led turn.
+                Vector3 direction = Quaternion.Euler(0, (soft ? 32 : 16) * trim, 0) * Player.Forward;
                 float depth = Mathf.Clamp(Vector3.Dot(p - Player.Feet, Player.Forward) - 0.32f, -0.35f, 0.35f);
                 float angle = Mathf.Abs(direction.x);
                 float drive = 7.2f + 1.5f * Mathf.Clamp01(angle / 0.52f) -
-                    2.7f * Mathf.InverseLerp(0.55f, 0.82f, angle);
+                    1.7f * Mathf.InverseLerp(0.55f, 0.82f, angle);
                 float range = soft ? 2.9f : drive - depth * 4.8f;
                 Vector3 goal = p + direction * range;
                 goal.y = VolleyBall.Radius;
@@ -532,6 +534,7 @@ namespace ProjectVolley
                 {
                     spin = Vector3.Cross(Vector3.up, direction.normalized) * 65f;
                     outgoing = SeparateSpike(hit,p,goal,direction,outgoing,spin);
+                    outgoing.y += OffNetLift(p,outgoing,spin);
                     powerStroke = Body.CapturePower(leftReach,false,Player.Velocity.z);
                 }
                 LimitStroke(r,ref outgoing,ref spin);
@@ -581,6 +584,26 @@ namespace ProjectVolley
             outgoing += direction*gain;
             outgoing.y = (goal.y-p.y+(9.81f+down)*c)/b+carry.y;
             return outgoing;
+        }
+
+        // A hard off-net shot loses height to topspin before reaching the tape.
+        // Estimate the short outbound segment once, while choosing the launch
+        // angle. Low contacts and very steep shots can still catch the net.
+        private static float OffNetLift(Vector3 p,Vector3 outgoing,Vector3 spin)
+        {
+            if (p.z >= -1.65f || p.y <= 2.68f || outgoing.z <= 0) return 0;
+            float b = -p.z/outgoing.z;
+            if (b > .5f) return 0;
+            const double drag = VolleyBall.Drag;
+            double seconds = -Math.Log(1-b*drag)/drag;
+            float c = (float)((seconds-b)/drag);
+            float acceleration = -9.81f + .004f*Vector3.Cross(spin,outgoing).y;
+            float predicted = p.y + b*outgoing.y + c*acceleration;
+            float margin = 2.43f + VolleyBall.Radius + .11f;
+            float reach = Ease(p.y,2.68f,2.90f)*Ease(-p.z,1.65f,2.35f);
+            // Leave some of the original swing angle intact instead of
+            // directing different shots through exactly the same height.
+            return reach*Mathf.Clamp(.84f*(margin-predicted)/b,0,1.25f);
         }
 
         internal string NetHint()
@@ -648,6 +671,7 @@ namespace ProjectVolley
             VerifyAttackAndBlock(t);
             VerifySwingTiming(t);
             VerifyAttackDrive(t);
+            VerifyEmptyJump(t);
             foreach (bool easy in new[] { false, true })
             foreach (var drill in new[] { Drill.Spike, Drill.Tip, Drill.Small, Drill.Cross, Drill.Line,
                 Drill.Forced, Drill.BackAttack, Drill.Block, Drill.MoveBlock })
@@ -711,8 +735,43 @@ namespace ProjectVolley
             }
         }
 
+        // Reuse the live trial: an isolated second jump would clear the
+        // old swing time and miss the stale chest rotation after ball down.
+        private static void VerifyEmptyJump(TrainingTrial t)
+        {
+            t.Begin(Drill.Spike,false,.2f);
+            int due=Mathf.RoundToInt((t.Report.predictedTime+.2f)/Dt);
+            var chest=t.Body.Root.Find("Raglan jersey");
+            var left=t.Body.Root.Find("Left upper arm");
+            var right=t.Body.Root.Find("Right upper arm");
+            int samples=0;
+            for (int i=0;i<due+300;i++)
+            {
+                int after=i-due;
+                var input=after<120 ? AttackExample(-after,false,false) :
+                    new MotionInput { JumpDown=after==155,JumpUp=after==177 };
+                t.Tick(input);
+                if (t.Report.jumps<2 || t.Player.Feet.y<.25f) continue;
+                samples++;
+                var l=chest.InverseTransformPoint(left.position)-new Vector3(-.201f,.483f,0);
+                var r=chest.InverseTransformPoint(right.position)-new Vector3(.201f,.483f,0);
+                if (Mathf.Max(l.magnitude,r.magnitude)>.072f)
+                    throw new InvalidOperationException($"Empty jump shoulder drift at tick {i}: L={l:F3}, R={r:F3}");
+            }
+            if (!t.Report.passed || !t.Ball.Landed || samples<12)
+                throw new InvalidOperationException($"Missing post-spike empty jump: jumps={t.Report.jumps}, samples={samples}");
+        }
+
         private static void VerifyAttackDrive(TrainingTrial t)
         {
+            var low = new Vector3(0,2.63f,-2.7f);
+            var drive = new Vector3(0,-1.9f,17.4f);
+            var spin = Vector3.right*65;
+            float lift = OffNetLift(new Vector3(0,2.95f,-2.7f),drive,spin);
+            if (lift<.85f || lift>1.25f || OffNetLift(low,drive,spin)!=0 ||
+                OffNetLift(new Vector3(0,2.95f,-2.7f),Vector3.forward*16,spin)!=0)
+                throw new InvalidOperationException($"Unexpected off-net spike lift {lift:F3}");
+
             // Feed both horizontal gestures into the real post-lock input
             // path. Easy uses the facing line. Pro must keep the requested
             // direction even when flight time changes to clear the fingers.
@@ -760,7 +819,7 @@ namespace ProjectVolley
                         throw new InvalidOperationException($"Ball closing after {report.mode} spike: {separation:F2} m/s");
                 }
                 var r = t.Report;
-                var target = Quaternion.Euler(0,r.facingAtTouch+(easy ? 0 : side*8),0)*Vector3.forward;
+                var target = Quaternion.Euler(0,r.facingAtTouch+(easy ? 0 : side*4),0)*Vector3.forward;
                 var shot = Vector3.ProjectOnPlane(r.outgoing-.1f*r.moveAtTouch,Vector3.up);
                 if (r.action!="扣球" || !r.landed || r.netHits!=0 || r.landingCenter.z<0 ||
                     r.landingCenter.z>9 || Mathf.Abs(r.landingCenter.x)>4.5f || Vector3.Angle(target,shot)>.2f)
@@ -1264,7 +1323,10 @@ namespace ProjectVolley
             // open the hand outside the ear and skip the deep wrist layback.
             float open = tip ? Mathf.SmoothStep(0,1,swingAge/.072f) : 0;
             float coil = cock*load*Mathf.SmoothStep(1,0,(swingAge-.022f)/.12f);
-            float fold = Mathf.SmoothStep(0,1,foldAge/.126f)*load;
+            // The approach can run again long after the previous strike.
+            // Unwind the chest as the guide arm releases, otherwise a later
+            // empty jump inherits a 17-degree fold with both hands at rest.
+            float fold = Mathf.SmoothStep(0,1,foldAge/.126f)*load*Ramp(foldAge,.335f,.143f);
             float point = Mathf.SmoothStep(1,0,(swingAge-.045f)/.186f);
             float recover = Mathf.SmoothStep(1,0,(swingAge-.157f)/.125f);
             float balance = Mathf.SmoothStep(1,0,(foldAge-.085f)/.25f);

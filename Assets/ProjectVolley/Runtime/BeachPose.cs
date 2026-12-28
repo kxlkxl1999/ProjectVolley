@@ -1,0 +1,368 @@
+using UnityEngine;
+
+namespace ProjectVolley
+{
+    internal enum BeachAction { Ready, Hold, Serve, Pass, Dive, Set, Spike, Tip, Block }
+
+    // One controller per player. Movement, ball flight and touch decisions live
+    // in the match, never inside a renderer. All clocks use simulation seconds.
+    internal sealed class BeachPose
+    {
+        internal AthleteView Body { get; }
+        internal Vector3 Head => Body.HeadPoint;
+        internal Vector3 LeftHand => Body.BeachPalm(0);
+        internal Vector3 RightHand => Body.BeachPalm(1);
+        internal Vector3 LeftElbow => Body.BeachElbow(0);
+        internal Vector3 RightElbow => Body.BeachElbow(1);
+
+        // The match supplies the motor's position and speed. We only need
+        // its state as input to the training court's support-foot solver.
+        private readonly PlayerMotor motor=new PlayerMotor(null);
+        private readonly GaitMotion gait=new GaitMotion();
+        private const float Dt=TrainingTrial.Dt;
+        private int step;
+        private float stride, moving, flight, landing, load, held, airTime;
+        private bool airborne;
+        private BeachAction last;
+        private float previousAge;
+        private Vector3 diveLine;
+        private AthleteView.PowerStroke stroke;
+
+        internal BeachPose(Transform parent, Shader lit, int id)
+        {
+            Body=new AthleteView(parent,lit,id);
+            Reset(Vector3.zero,id<2 ? 0 : 180);
+        }
+
+        internal void SetFirstPerson(bool firstPerson) => Body.SetFirstPerson(firstPerson);
+
+        internal void Reset(Vector3 feet,float yaw)
+        {
+            Body.ResetArticulation();
+            Body.ResetNetArms();
+            Body.ResetFlight();
+            Body.ResetStrikeSocket();
+            motor.Reset();
+            gait.Reset(feet,yaw);
+            stride=moving=flight=load=held=airTime=0;
+            step=0;
+            landing=1;
+            airborne=false;
+            last=BeachAction.Ready;
+            previousAge=-1;
+            stroke=default;
+            Body.Pose(feet,yaw,Vector3.zero,true,.27f,0,0,false,receiveReady:true);
+            Body.FinishArticulation(step);
+            Body.TrackChase(step);
+        }
+
+        private static float Fade(float t,float a,float b) =>
+            Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,t));
+
+        // Negative age is the approach to contact. Target is the predicted
+        // WORLD ball centre, retained at contact through the follow-through.
+        internal void Tick(Vector3 feet,Vector3 velocity,float yaw,Vector3 ball,
+            BeachAction action,float age,Vector3 target,bool firstPerson,float crouch=0)
+        {
+            bool grounded=feet.y<=.001f;
+            bool start=action!=last || previousAge-age>.12f;
+            if (start) stroke=default;
+            bool dig=action==BeachAction.Dive;
+            bool spike=action==BeachAction.Spike;
+            bool tip=action==BeachAction.Tip;
+            bool hit=spike || tip || action==BeachAction.Serve;
+            bool block=action==BeachAction.Block;
+            bool setting=action==BeachAction.Set;
+            float pass=action==BeachAction.Pass ? Fade(age,-.17f,-.018f)*Fade(age,.24f,.05f) : 0;
+            float net=hit ? Fade(age,action==BeachAction.Serve ? -.30f : -.24f,-.123f)*Fade(age,.48f,.209f) :
+                block ? Fade(age,-.18f,-.054f)*Fade(age,.25f,.055f) :
+                setting ? Fade(age,-.20f,-.048f)*Fade(age,.30f,.095f) : 0;
+            float saving=dig ? Fade(age,-.29f,-.012f)*Fade(age,.65f,.243f) : 0;
+            bool holding=action==BeachAction.Hold;
+            held=holding && step==0 ? 1 : Mathf.MoveTowards(held,holding ? 1 : 0,Dt*4.7f);
+            var local=Quaternion.Euler(0,-yaw,0)*(target-feet);
+            if (grounded==airborne) Body.StoreBeachTransition();
+            if (!grounded)
+            {
+                airborne=true;
+                landing=1;
+                airTime+=Dt;
+            }
+            else
+            {
+                if(airborne) landing=0;
+                landing+=Dt;
+                airborne=false;
+                airTime=0;
+            }
+            // Crouch on impact after the feet have reached the sand. Do not
+            // move a held stance back to its full height in a single frame.
+            flight=Fade(feet.y,0,.16f);
+            float impactLoad=Fade(landing,0,.101f)*Fade(landing,.346f,.101f);
+            float depth=Mathf.Lerp(.285f,.11f,held);
+            float offset=Fade(Mathf.Abs(local.x),.095f,.356f);
+            if (pass>0)
+                depth=Mathf.Lerp(depth,Mathf.Clamp(.438f+.132f*offset+1.15f*(.90f-local.y),.08f,.94f),pass);
+            depth=Mathf.Lerp(depth,0,net*Fade(age,-.145f,-.014f));
+            depth=Mathf.Lerp(depth,.65f,saving);
+            depth=Mathf.Max(depth,Mathf.Max(Mathf.Clamp01(crouch),.63f*impactLoad));
+            if(step==0) load=depth;
+            load=Mathf.MoveTowards(load,depth,Dt*8);
+            motor.Feet=feet;
+            motor.Yaw=yaw;
+            motor.Velocity=Vector3.ProjectOnPlane(velocity,Vector3.up);
+            motor.Crouch=load*(1-flight);
+            motor.Grounded=grounded;
+            float speed=motor.Speed;
+            stride+=speed*Dt*3.45f;
+            float run=grounded ? Fade(speed,.065f,1.86f) : 0;
+            moving=Mathf.MoveTowards(moving,run,Dt*8);
+            gait.Tick(motor,yaw,Dt,turnInPlace:grounded && !dig,allowRedirect:true);
+            float playing=Mathf.Max(Mathf.Max(net,pass),Mathf.Max(held,saving));
+            float arms=moving*(1-playing)*(1-flight)*(1-impactLoad);
+            float legs=moving*(1-saving)*(1-flight)*(1-impactLoad);
+            if(dig && start)
+            {
+                diveLine=Vector3.ProjectOnPlane(target-feet,Vector3.up).normalized;
+                if(diveLine.sqrMagnitude<.1f) diveLine=motor.Forward;
+                Body.PlantSave(diveLine,motor.Velocity,motor.Velocity,.115f,.29f,false,0);
+            }
+            // Use the dedicated stride for the moving joints. Keep the
+            // calibrated pass pose and moving shoulder support independent.
+            var drive=grounded ? motor.Velocity*(1-moving) : velocity;
+            float side=Mathf.Clamp(local.x,-.32f,.32f);
+            float platform=Mathf.Clamp(local.y-.169f+age*1.03f,.31f,1.37f);
+            float cushion=Fade(age,-.025f,.031f)*Fade(age,.16f,.03f)*pass;
+            // A hitter transfers weight into the target on the downswing.
+            // A setter or blocker stays much more upright under the ball.
+            float reach=hit ? Mathf.Lerp(-.10f,.18f,Fade(age,-.139f,.01f)) : -.32f;
+            // The beach motor has already taken the player to the ball.
+            // Keep the near shoulder behind the platform, rather than
+            // adding the indoor drill's second, pre-planned lateral step.
+            float flank=.23f*pass*offset*Mathf.Sign(side);
+            Body.Pose(feet,yaw,drive,grounded,load*(1-flight),pass,stride,firstPerson,
+                platformHeight:platform,platformSide:side,extendedKnee:block ? 170 : 157,
+                cushion:cushion,loadForward:reach*net-.08f*pass,blockFlight:block ? airTime : -1,
+                sideReach:flank,receiveReady:true);
+            if (legs>0)
+                Body.ApplyGait(gait,arms,legs,0,0,0,0);
+            Body.ResetStrikeSocket();
+            if (held>0)
+            {
+                // The guide hand continues upwards briefly after the toss.
+                float lift=holding ? 0 : Fade(held,1,.55f);
+                var centre=holding ? local : new Vector3(-.15f+.062f*lift,1.21f+.45f*lift,.43f+.14f*lift);
+                Body.HoldBeachBall(Fade(held,0,.62f),centre);
+            }
+            if (dig)
+            {
+                Body.StretchForSave(SaveMotion.Dive,diveLine,saving,age,Fade(age,.21f,.53f),
+                    0,0,1,.65f-age);
+            }
+            else if (block || setting)
+                Body.BeachOverhead(local,age,net,block);
+            else if (hit)
+            {
+                if (action==BeachAction.Serve && grounded)
+                    Body.BeachToeRoll(Fade(age,-.16f,.01f)*Fade(age,.23f,.035f)*(1-moving));
+                Body.BeachSwing(local,age,net,tip,action==BeachAction.Serve,airTime,stroke);
+            }
+
+            if (airborne || landing<.069f) Body.BlendBeachTransition(airborne,airborne ? airTime : landing);
+            Body.MakeRoomForArm();
+            Body.LookAtBall(ball,saving>.48f);
+            Body.FinishArticulation(++step);
+            if (!dig) Body.TrackChase(step);
+            if ((spike || action==BeachAction.Serve) && age>=0 && !stroke.Active)
+            {
+                stroke=Body.CapturePower(false,action==BeachAction.Serve);
+                // The gym assumes the net is ahead in +Z. The beach swing
+                // solves clearance in either direction after a side change.
+                stroke.clearanceWeight=0;
+            }
+            last=action;
+            previousAge=age;
+        }
+    }
+
+    public sealed partial class AthleteView
+    {
+        internal Vector3 BeachPalm(int i) => limbs[i].hand.TransformPoint(Vector3.forward*.065f);
+        internal Vector3 BeachElbow(int i) => limbs[i].fore.position;
+
+        internal void StoreBeachTransition() => launchPose.Read(this);
+
+        // Keep the last actual arm/leg positions as the boundary condition
+        // when the jump solver takes over from footwork (or hands it back).
+        internal void BlendBeachTransition(bool rising,float seconds)
+        {
+            float blend=Ramp(seconds,0,rising ? .11f : .069f);
+            if (blend>=1) return;
+            BlendSupport(launchPose,blend);
+            for(int i=0;i<2;i++)
+            {
+                var leg=limbs[i];
+                var foot=leg.shoe.localPosition;
+                var turn=leg.shoe.localRotation;
+                if(rising)
+                {
+                    foot=Vector3.Lerp(launchPose.links[i].foot,foot,blend);
+                    turn=Quaternion.Slerp(launchPose.links[i].sole,turn,blend);
+                }
+                LandShoe(i,foot,turn,!rising);
+            }
+        }
+
+        internal void HoldBeachBall(float weight,Vector3 target)
+        {
+            var offset=target-trunk.localPosition-trunk.localRotation*new Vector3(-.201f,.483f,0);
+            RaiseArms(weight,0,offset.z,offset.x,offset.y-.125f,HandShape.Toss);
+        }
+
+        // A grounded server can extend at the ankles but cannot slide the
+        // feet or jump implicitly. Roll over the ball of each foot while
+        // transferring the body a few centimetres towards the toss.
+        internal void BeachToeRoll(float push)
+        {
+            if (push<=0) return;
+            var transfer=new Vector3(0,.057f*push,.044f*push);
+            TranslatePose(transfer,false);
+            for (int i=0;i<2;i++)
+            {
+                var foot=limbs[i].shoe;
+                var turn=foot.localRotation*Quaternion.Euler(18*push,0,0);
+                var toe=Vector3.forward*.18f;
+                var mark=foot.localPosition-transfer+foot.localRotation*toe-turn*toe;
+                LandShoe(i,mark,turn);
+            }
+        }
+
+        internal void BeachOverhead(Vector3 target,float age,float weight,bool block)
+        {
+            if(weight<=0) return;
+            float push=Ramp(age,-.048f,.115f);
+            float up=Ramp(age,-.132f,.042f);
+            var offset=target-trunk.localPosition-trunk.localRotation*new Vector3(0,.483f,0);
+            float side=Mathf.Clamp(offset.x,-.315f,.315f);
+            float forward=Mathf.Clamp(offset.z,.192f,.62f);
+            float height=Mathf.Clamp(offset.y,.14f,.97f);
+            if(block)
+            {
+                // Reach above the tape before extending across it. Keep
+                // both hands shoulder-width apart and thumbs facing inward.
+                float seal=Ramp(age,-.072f,.013f);
+                float guard=Mathf.Lerp(.125f,.02f,seal);
+                float h=Mathf.Lerp(.24f,height-.117f,up);
+                float z=Mathf.Lerp(.21f,forward-.075f,seal);
+                for(int i=0;i<2;i++)
+                {
+                    int hand=i*2-1;
+                    RaiseArms(i==0 ? weight : 0,i==1 ? weight : 0,z,
+                        side+hand*(guard-.066f),h,HandShape.Block,.68f*seal);
+                    PresentHand(i,0,-hand*15*weight*seal);
+                }
+            }
+            else
+            {
+                // Let the incoming ball meet the finger pads. Sink slightly
+                // under its load, then extend the elbows through the set.
+                float give=Ramp(age,-.029f,.032f)*Ramp(age,.106f,.034f);
+                float h=Mathf.Lerp(.314f,height-.128f,up)+.113f*push-.041f*give;
+                RaiseArms(weight,weight,forward-.061f-.019f*give,side,h,HandShape.Set,push,true);
+                OpenSetHands(weight,push,0,0,Ramp(age,-.152f,-.01f));
+            }
+            OverheadExtension(age>0);
+        }
+
+        internal void BeachSwing(Vector3 target,float age,float weight,bool tip,bool serve,
+            float air,PowerStroke stroke)
+        {
+            if (weight<=0 && !stroke.Active) return;
+            float clock=age+.18f;
+            float start=serve?.30f:.24f;
+            // The arm winds up on a standing overhand serve as well as
+            // on an approach. Only the actual jump should tuck the heels.
+            float raised=Mathf.Max(air,age+start+.087f);
+            // PrepareHit also tucks the legs. A standing serve must keep
+            // the support already calculated by the footwork solver.
+            bool planted=air<=0;
+            if (planted) StoreBeachLegs();
+            PrepareHit(age+start,raised,weight,false,clock,Mathf.Max(0,age),.75f,.18f,
+                tip,planted ? 1 : 0,.13f,target.x-.2f);
+            if (planted) RestoreBeachLegs();
+            if (stroke.Active && age>0)
+            {
+                FinishPower(stroke,age);
+                if (!serve) BeachNetClearance(age);
+                return;
+            }
+            float swing=Ramp(age,tip ? -.143f : -.108f,-.019f)*Ramp(age,.287f,.096f);
+            // The hand keeps rotating through impact even if the ball misses.
+            float angle=age*(tip ? 3.1f : 12.8f);
+            float pulse=Ramp(age,-.041f,.059f);
+            var socket=trunk.localPosition+trunk.localRotation*new Vector3(.201f,.483f,0);
+            var aim=target-socket-new Vector3(0,tip ? .144f : .094f,tip ? .055f : .089f);
+            aim.x=Mathf.Clamp(aim.x,-.52f,.451f);
+            aim.y=Mathf.Clamp(aim.y,.03f,.91f);
+            aim.z=Mathf.Clamp(aim.z,-.04f,.663f);
+            var path=Quaternion.AngleAxis(angle*Mathf.Rad2Deg,Vector3.right)*aim;
+            AttackReach(false,swing,path,tip,pulse,aim,.042f);
+            if (tip)
+            {
+                // Beach soft shots are knuckle pokes, not open finger dumps.
+                limbs[1].grip.Pose(HandShape.Dig,swing,0);
+            }
+        }
+
+        private struct BeachLeg
+        {
+            public Vector3 hip,knee,ankle,foot;
+            public Quaternion rotation;
+        }
+        private readonly BeachLeg[] beachLegs=new BeachLeg[2];
+        private void StoreBeachLegs()
+        {
+            for(int i=0;i<2;i++)
+            {
+                var leg=limbs[i];
+                beachLegs[i]=new BeachLeg{
+                    hip=leg.thigh.localPosition,
+                    knee=leg.calf.localPosition,
+                    ankle=leg.calf.localPosition+leg.calf.localRotation*Vector3.up*leg.calf.localScale.y,
+                    foot=leg.shoe.localPosition,rotation=leg.shoe.localRotation
+                };
+            }
+        }
+
+        private void RestoreBeachLegs()
+        {
+            for(int i=0;i<2;i++)
+            {
+                var leg=limbs[i];
+                var stored=beachLegs[i];
+                Segment(leg.thigh,stored.hip,stored.knee);
+                Segment(leg.calf,stored.knee,stored.ankle);
+                leg.shoe.SetLocalPositionAndRotation(stored.foot,stored.rotation);
+            }
+        }
+
+        private void BeachNetClearance(float age)
+        {
+            var limb=limbs[1];
+            float side=root.position.z>0 ? -1 : 1;
+            var shoulder=limb.upper.localPosition;
+            float room=-side*limb.upper.position.z;
+            if(room>1.13f) return;
+            float along=(root.forward-.14f*root.right).x*side<0 ? -1 : 1;
+            var tip=root.TransformDirection(limb.hand.localPosition-shoulder)+limb.hand.forward*.17f;
+            float yaw=NetClearance(tip*side,room-.05f,along)*along*Ramp(age,0,.035f);
+            if(Mathf.Abs(yaw)<.001f) return;
+            var turn=Quaternion.Euler(0,yaw,0);
+            var elbow=shoulder+turn*(limb.fore.localPosition-shoulder);
+            var wrist=shoulder+turn*(limb.hand.localPosition-shoulder);
+            PlaceArm(limb,shoulder,elbow,wrist);
+            limb.hand.SetLocalPositionAndRotation(wrist,turn*limb.hand.localRotation);
+            palmOffset[1]=turn*palmOffset[1];
+        }
+    }
+}

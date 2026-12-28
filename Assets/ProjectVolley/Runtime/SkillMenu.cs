@@ -23,6 +23,8 @@ namespace ProjectVolley
         private static readonly Rect Advance = new Rect(1066, 647, 166, 40);
         private static readonly Rect Outfit = new Rect(898,647,151,40);
         internal const int Inspect = -4;
+        internal const int Sand = -5;
+        private static readonly Rect Beach = new Rect(850, 41, 247, 46);
         private static readonly Rect Prev = new Rect(576, 577, 90, 38);
         private static readonly Rect Next = new Rect(676, 577, 90, 38);
         private static readonly Rect Cancel = new Rect(404, 407, 206, 46);
@@ -136,6 +138,7 @@ namespace ProjectVolley
                 return None;
             }
             if (back || Click(Back)) return Close;
+            if (Click(Beach) || key?.f2Key.wasPressedThisFrame==true) return Sand;
             if (Click(Outfit) || key?.iKey.wasPressedThisFrame==true) return Inspect;
             if (Click(Advance)) { confirming = true; return None; }
             if (Click(Start) && Item.Playable) return Selected;
@@ -242,8 +245,9 @@ namespace ProjectVolley
             Label(new Rect(435, 38, 353, 32), $"共 {SkillCatalog.All.Length} 项    ·    可试打 {playable} 项    ·    已试打 {tried} 项", 16, White);
             Fill(new Rect(435, 76, 330, 4), Tile);
             if (tried > 0) Fill(new Rect(435, 76, 330f * tried / playable, 4), Mint);
-            Label(new Rect(800, 40, 280, 44), progress.WriteFailed ? "进度保存失败，请检查磁盘" :
-                $"本轮已记反馈   {comments} 条", 17, progress.WriteFailed ? Gold : Slate, TextAnchor.MiddleRight);
+            Label(new Rect(747, 44, 92, 40), progress.WriteFailed ? "保存失败" :
+                $"反馈 {comments}", 14, progress.WriteFailed ? Gold : Slate, TextAnchor.MiddleRight);
+            Button(Beach, "沙滩排球    2 v 2     F2", Gold, Panel);
             Button(Back, "返回训练", Tile, White);
         }
 
