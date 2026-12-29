@@ -6,6 +6,21 @@ import math
 from pathlib import Path
 
 
+def net_clearance(p, radius):
+    """Signed probe clearance from the three net boxes in VolleyBall.NetEntry.
+
+    The static block fixture can reach the lower tape from below. Its probe
+    centre can be below 1.43 m while the curved surface touches a tape edge.
+    """
+    def gap(low, high, half_depth):
+        dy = max(low - p["y"], 0, p["y"] - high)
+        dz = max(0, abs(p["z"]) - half_depth)
+        dx = max(0, abs(p["x"]) - 4)
+        return math.hypot(dx, dy, dz) - radius
+
+    return min(gap(1.43, 1.48, .009), gap(1.48, 2.36, .004), gap(2.36, 2.43, .011))
+
+
 def samples():
     for team in "01":
         for wing in "LR":
@@ -103,10 +118,10 @@ def inspect(name, report, rows):
                 raise ValueError("missing or wrong net fault")
             u = m["fraction"]
             p = {k: a + u * (m["to"][k] - a) for k, a in m["from"].items()}
-            gap = abs(p["z"]) - m["radius"]
-            if not (0 <= u <= 1 and abs(p["x"]) < 4 and 1.4 <= p["y"] <= 2.5 and gap < .0111):
+            gap = net_clearance(p, m["radius"])
+            if not (0 <= u <= 1 and abs(p["x"]) < 4 and 0 < m["radius"] and gap <= .0001):
                 raise ValueError("recorded contact did not reach net")
-            detail = f"hand={m['hand']} probe={m['probe']} t={end-1+u:.3f} height={p['y']:.3f}"
+            detail = f"hand={m['hand']} probe={m['probe']} t={end-1+u:.3f} height={p['y']:.4f} gap={gap*1000:.3f}mm"
         elif end <= 82 or any((s.get("netTouch") or {}).get("tick", 0) > 0 for s in rows[:83]):
             raise ValueError("false net fault at safe distance")
     print(name, "decision", end, "winner", winner, report["reason"], detail)

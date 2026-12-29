@@ -1,6 +1,6 @@
 # 每轮独立审查清单
 
-游戏迭代按**构建编号**开始新一轮。即使只改了一只手，其余项目也要重新审查。此表是调度表，[0.10.9 记录](Review-0.10.9.md)单列实际发现。每轮新建对应版本的记录并关联到新版说明。
+游戏迭代按**构建编号**开始新一轮。即使只改了一只手，其余项目也要重新审查。此表是调度表，[0.10.11 记录](Review-0.10.11.md)单列实际发现。每轮新建对应版本的记录并关联到新版说明。
 
 | 编号 | 独立审查岗位 | 当轮要核对的内容 |
 |---|---|---|
@@ -39,7 +39,7 @@
 
 ## 每轮怎么安排
 
-1. 在当前构建下开新目录，运行 `python -B Tools/review_round.py start Builds/v0.10.9`，按实际版本换路径。用独立上下文分别派发上表每一行。复用专业审查员时重新唤起并传入本轮目录。并发满时排队，先交出结果的岗位结束释放名额。实施者不能独自签收。
+1. 在当前构建下开新目录，运行 `python -B Tools/review_round.py start Builds/v0.10.11`，按实际版本换路径。用独立上下文分别派发上表每一行。复用专业审查员时重新唤起并传入本轮目录。并发满时排队，先交出结果的岗位结束释放名额。实施者不能独自签收。
 2. 在 PowerShell 中执行 `./Tools/CollectReview.ps1` 可按当前构建号生成九组新的本地采样并调用诊断程序。`-PlanOnly` 可查看完整参数。独立试玩和各岗位审查由开发会话调度。严格检查失败仍需进行其余复审。也可按[复测步骤](MotionReview.md)导出 `pro`、`easy`、`early`、`late`、`return`、`shots`。沙排 `-volleyCheck -beachCheck <本轮目录>/final -beachScout` 输出场上四人和球的逐点记录。Pro 使用 `-auditPro -auditIntent -auditFirst`，Easy 用 `-auditFirst`。把 `python -B Tools/turn_review.py --cuts` 的结果与 `-auditMotion` 一起加入 Pro、提前和延后这三组。三组需要包含相同的练习。用 `python -B Tools/review_metrics.py <本轮目录>` 汇总脚本输出。需要重跑的检查可用 `--only` 指定。脚本跑完仍需每位审查员实际检查。
 3. 独立试玩用 `-volleyCheck -beachCheck <本轮目录>/pilot -beachPilot`。可加 `-pilotPro`、`-pilotServe`。只给试玩员 view 图片和 out 同屏文字。in0001.txt 起每行指令格式为帧数、按键、鼠标横移和纵移总量、鼠标按键。每秒 60 帧，指令用英文分号分隔。wasd 移动，r 跑、j 空格、n 下一球、t 切镜头辅助，l/r 鼠标左右键，空操作填 -，quit 退出。分段操作不能验证真人实时反应。
 4. 每岗交回本轮可定位证据、观察与局限。清单中的英文编号用作任务名称。每轮先派 film、player、rules。此后每当有名额空出，按表从上到下补齐剩余岗位。各岗按自己的范围看原始样本，发现共性问题可要求其他岗位加查。用 `record` 逐条登记，`status` 查缺项。严重问题回到实现，重建后全部重新调起并保留旧表。任何缺证项写明补测计划。未经复查不能列为通过。新发现的专项追加至表中，旧岗位不因改动范围而删除。
@@ -47,8 +47,8 @@
 举例，手部审查员交回结论后，在仓库根目录按本轮结果登记。替换示例的岗位名、路径和观察，不要提前填入通过。
 
 ```powershell
-python -B Tools/review_round.py record Builds/v0.10.9 --role hand --reviewer handsjudge --result limited --evidence "$run/metrics/touch_review.txt" --trace "$run/pro/motion/tracks/REC-005-L-0.jsonl.gz" --note "REC-005-L 第253步。写明实测结果、参考情境及看不清的细节。"
-python -B Tools/review_round.py status Builds/v0.10.9
+python -B Tools/review_round.py record Builds/v0.10.11 --role hand --reviewer handsjudge --result limited --evidence "$run/metrics/touch_review.txt" --trace "$run/pro/motion/tracks/REC-005-L-0.jsonl.gz" --note "REC-005-L 第253步。写明实测结果、参考情境及看不清的细节。"
+python -B Tools/review_round.py status Builds/v0.10.11
 ```
 
 校验器比较构建编号、程序集哈希和源提交，保存证据与轨迹的文件摘要。每个岗位只登记一次，每个名字只能签一项。状态码 2 表示缺项或证据变更，1 表示全员已交但仍有问题或局限，0 表示全员检查范围内未发现问题。登记工具只管记录与核对，实际派发与复核由当前开发会话执行。
