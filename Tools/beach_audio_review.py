@@ -89,7 +89,7 @@ def check(folder, dest):
             point = report['number']
             marks = set(header['marks'])
             hits = []
-            stereo = []
+            stereo = {}
             for i, line in enumerate(f):
                 if i in marks:
                     state = json.loads(line)['state']
@@ -98,13 +98,16 @@ def check(folder, dest):
                         b = state["impact"]["point"]
                         side = -1 if report["swapped"] else 1
                         right = (3.1 * side * b["x"] + 13 * b["z"]) / np.hypot(3.1, 13)
-                        stereo.append(float(np.clip(.074 * right, -.77, .77)))
+                        stereo[hits[-1]] = float(np.clip(.074 * right, -.77, .77))
         entries = groups[point]
         observed = [(t, a) for t, a, cue, *_ in entries if 9 <= cue <= 15]
         assert hits == observed, (point, hits, observed)
         if stereo:
-            pan = [p for t, a, cue, g, p, _ in entries if 9 <= cue <= 15]
-            assert np.allclose(stereo, pan, atol=.00002), (point, stereo, pan)
+            # The capture driver can switch from sideline to player view
+            # mid-rally. Compare only matching camera/tick/actor pairs.
+            pan = {(t, a): p for t, a, cue, g, p, _ in entries if 9 <= cue <= 15}
+            for hit, expected in stereo.items():
+                assert abs(pan[hit]-expected) < .00002, (point, hit, expected, pan[hit])
         decision = report['decisionTick']
         seconds = (decision + 240) / 120
         output = render(bank, entries, decision + 240)
