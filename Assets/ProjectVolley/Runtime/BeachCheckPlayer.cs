@@ -226,7 +226,12 @@ namespace ProjectVolley
             for(int i=0;i<4;i++) Check(Vector3.Distance(c.rigs[i].RightHand,hands[i])<.0002f,"player "+i);
             Check(one.poses.Count==0,"point still in memory");
             Check(c.point.inputs.Count==one.inputs.Count && c.point.frames.Count==one.frames.Count,"whole point");
+            c.Seek(0);
             yield return Press(Key.C);
+            var firstMark=one.frames[one.marks[0]];
+            var observedHit=c.Observation(c.point);
+            Check(c.paused && Mathf.Abs(c.cursor-firstMark.MarkTime)<.00001f &&
+                Vector3.Distance(c.ball.position,firstMark.impact.point)<.0001f,"subtick in archive");
             yield return Press(Key.B);
             Voice();yield return Press(Key.Enter);
             yield return Press(Key.V);
@@ -239,6 +244,8 @@ namespace ProjectVolley
             Check(list.Selected.voiceCount==4 && Directory.GetFiles(d.folder,"*.jsonl.gz").Length==4,"append from saved");
             yield return Press(Key.Enter);
             Check(c.InArchive && c.Visible && c.point.id==one.id,"reload after teardown");
+            Check(Mathf.Abs(c.cursor-observedHit.time)<.00001f &&
+                Vector3.Distance(c.ball.position,observedHit.ball)<.0001f,"restored impact");
             yield return Press(Key.V);
             Check(!c.Visible && list.Visible,"return to indoor");
             lab.CloseArchive();
@@ -312,6 +319,24 @@ namespace ProjectVolley
                     RenderTexture.active=null;
                     RenderTexture.ReleaseTemporary(small);
                 }
+                // Pair the wide view with both sides at the *actual* instant
+                // of contact. File keys use the ending physics tick.
+                Directory.CreateDirectory(Path.Combine(folder,"contact"));
+                foreach(int mark in court.point.marks)
+                {
+                    var frame=court.point.frames[mark];
+                    if(!frame.HasImpact)throw new InvalidOperationException("Missing contact sample");
+                    court.cursor=frame.MarkTime;court.RenderReview();
+                    var body=court.rigs[frame.actor].Body.Root;
+                    var aim=court.sample.ball-body.forward*.105f;
+                    foreach(int side in new[]{-1,1})
+                    {
+                        var pos=aim+body.right*(1.32f*side)+body.forward*.44f+Vector3.up*.22f;
+                        court.Look(pos,aim,47);
+                        yield return null;
+                        CaptureShot($"contact/r{index+1:00}-{frame.tick:0000}-{frame.actor}-{(side>0?"R":"L")}");
+                    }
+                }
             }
             int serial=0;
             IEnumerator RenderRun(BeachCourt court,int nr)
@@ -320,7 +345,7 @@ namespace ProjectVolley
                 // Give the renderer a frame to skin the pose before reading pixels.
                 court.Watch(nr,false);
                 var hit=court.point.frames.Find(v=>v.action=="二传" && v.last==0);
-                if(hit.tick==0)throw new InvalidOperationException("Missing setter");
+                if(hit.tick==0)yield break;
                 court.focus=hit.last;
                 foreach(int type in new[]{0,2,4})
                 {
@@ -430,7 +455,7 @@ namespace ProjectVolley
                 c.SeekMark(1);c.RenderReview();
                 if(point==0 || point==3){yield return null;CaptureShot("clip"+point);}
                 if(scout)yield return SampleRally(c,point);
-                if(film && point==1)yield return RenderRun(c,point);
+                if(film && serial==0)yield return RenderRun(c,point);
                 if(film && point==0)
                 {
                     c.Watch(0,false);
@@ -447,14 +472,33 @@ namespace ProjectVolley
                 }
                 c.Watch(0,false);
                 c.SeekMark(1);c.RenderReview();
-                if(c.point.marks.Count>0 && c.sample.tick!=c.point.frames[c.point.marks[0]].tick)
-                    throw new InvalidOperationException("Seek");
+                if(c.point.marks.Count>0)
+                {
+                    var first=c.point.frames[c.point.marks[0]];
+                    if(Mathf.Abs(c.cursor-first.MarkTime)>.00001f || c.sample.hits!=first.hits ||
+                        c.sample.actor!=first.actor || !first.HasImpact ||
+                        Vector3.Distance(c.sample.ball,first.impact.point)>.001f)
+                        throw new InvalidOperationException("Seek missed the contact");
+                }
+                // Validate every player's mark, including half-step rebounds
+                // and random access after poses have been spilled to disk.
+                c.Watch(point,false);
+                foreach(int j in c.point.marks)
+                {
+                    var contact=c.point.frames[j];
+                    c.Seek(contact.MarkTime);c.RenderReview();
+                    if(!contact.HasImpact || j==0 || c.point.frames[j-1].tick!=contact.tick-1 ||
+                        c.sample.actor!=contact.actor || c.sample.hits!=contact.hits ||
+                        Vector3.Distance(c.sample.ball,contact.impact.point)>.001f)
+                        throw new InvalidOperationException($"Contact playback {point}/{j} {contact.action}");
+                }
                 c.ReviewExit();
                 if((end-c.rigs[1].LeftHand).magnitude>.0005f || r.Points(0)+r.Points(1)!=previous)
                     throw new InvalidOperationException("Score or pose changed in replay");
                 if(r.MatchOver)break;
                 c.Next();
             }
+            if(film && serial==0)throw new InvalidOperationException("Missing setter");
             c.sandSound.Log=null;
             File.WriteAllText(Path.Combine(folder,"sand.csv"),cues.ToString());
             Debug.Log($"Beach sand steps={steps} landings={landings} drops={drops} rebounds={rebounds} postTicks={TailTicks}");

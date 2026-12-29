@@ -65,6 +65,15 @@ namespace ProjectVolley.Editor
                 $"jump reach={athlete.standingReach + athlete.runningRise:F2}, physics, movement, receives and feedback.");
         }
 
+        public static void ExerciseBeach()
+        {
+            EditorSceneManager.OpenScene(Scene);
+            var lab=UnityEngine.Object.FindAnyObjectByType<FeedPreview>();
+            Require(lab && lab.courtShader,"Missing training shader");
+            VolleyBall.Verify();
+            BeachDiagnostics.Run(lab.courtShader);
+        }
+
         public static void BuildWindows()
         {
             EditorSceneManager.OpenScene(Scene);

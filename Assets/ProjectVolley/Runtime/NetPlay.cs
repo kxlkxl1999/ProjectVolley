@@ -1276,12 +1276,16 @@ namespace ProjectVolley
                 var turned = arm.hand.localRotation*Vector3.forward*pad.magnitude;
                 arm.hand.localPosition += pad-turned;
                 palmOffset[i]=root.TransformDirection(turned);
-                // Elbows face out in the ready stance. As the wrists rise,
-                // bring both upper arms alongside the ears.
-                var shoulder = arm.upper.localPosition;
+                // Close the seam with the hands, not the shoulders. Keep
+                // the elbows facing out as the arms rise. Losing that bend
+                // plane at full extension pulls the trailing sleeve through
+                // the ear when both hands reach to the same side.
+                var shoulder = arm.upper.localPosition +
+                    trunk.localRotation*Vector3.right*(side*.022f*seal);
+                arm.shoulder.localPosition = shoulder;
                 var wrist = arm.hand.localPosition;
                 var elbow = BendArm(shoulder,wrist,arm.fore.localPosition,
-                    new Vector3(side*.8f,-.45f,.11f),weight*(1-extend));
+                    new Vector3(side*.8f,-.45f,.11f),weight);
                 PlaceArm(arm,shoulder,elbow,wrist);
             }
         }
@@ -1492,10 +1496,14 @@ namespace ProjectVolley
             // The striking side is chosen at toe-off. Ease its draw behind
             // the head without snapping the arm on the hand-selection tick.
             if ((index==0)==left) inside*=1-raised;
-            float angle=inside*(8f+11f*(1-Ramp(through,-.075f,.082f)));
-            var rotate=Quaternion.AngleAxis((index==0 ? 1 : -1)*angle,Vector3.up);
             var arm=limbs[index];
             Vector3 shoulder=arm.upper.localPosition;
+            // The low swing already clears the lifted thigh. Folding the
+            // whole arm inwards here would bring the thumb back across
+            // the knee. Turn towards the chest as the wrist rises instead.
+            inside*=Ramp(arm.hand.localPosition.y-shoulder.y,-.615f,-.32f);
+            float angle=inside*(8f+11f*(1-Ramp(through,-.075f,.082f)));
+            var rotate=Quaternion.AngleAxis((index==0 ? 1 : -1)*angle,Vector3.up);
             Vector3 elbow=shoulder+rotate*(arm.fore.localPosition-shoulder);
             Vector3 wrist=shoulder+rotate*(arm.hand.localPosition-shoulder);
             PlaceArm(arm,shoulder,elbow,wrist);

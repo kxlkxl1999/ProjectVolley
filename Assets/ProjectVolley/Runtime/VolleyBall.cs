@@ -461,6 +461,18 @@ namespace ProjectVolley
             // Approximate rough-contact impulse for a thin spherical shell.
             var spin=Spin;
             Vector3 correction = Friction(tangent,n,incoming*(onNet ? .45f : .22f),ref spin);
+            if(floor && Beach)
+            {
+                // A yielding patch displaces sand in front of the ball.
+                // Dissipate horizontal and rotational energy together so
+                // friction does not turn the entire loss into forward spin.
+                // The effect tends to zero as the bounce becomes grazing.
+                float sink=1f-Mathf.Exp(-.087f*incoming);
+                float retain=1f-sink*Mathf.Lerp(.58f,.82f,Mathf.InverseLerp(2,13,tangent.magnitude));
+                tangent=(tangent-correction)*retain;
+                correction=Vector3.zero;
+                spin*=retain;
+            }
             Spin=spin;
             var patch = Position-n*Radius;
             if (onNet && incoming > .4f && Mathf.Abs(patch.x)<4.775f)

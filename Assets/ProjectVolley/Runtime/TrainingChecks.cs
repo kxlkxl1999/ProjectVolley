@@ -96,6 +96,7 @@ namespace ProjectVolley
         public static void Verify(AthleteProfile profile, Shader shader)
         {
             BeachMatch.Verify();
+            BeachMatch.VerifyMatches(shader);
             var root = new GameObject("Temporary training checks");
             try
             {

@@ -41,7 +41,8 @@ namespace ProjectVolley
             public float avoidAt, stagger, unload, pinAt, pinSpan;
             public bool committed, swerved, softPlant, collecting;
             public float yaw, age, liftAt, roll, toeOff, travel, heading;
-            public bool swinging, touched, pivot;
+            public bool swinging, touched, pivot, bracing;
+            public float TouchAge => bracing ? 1 : 2;
         }
 
         private readonly Foot[] feet = new Foot[2];
@@ -104,6 +105,7 @@ namespace ProjectVolley
         }
         private float flight, absorb, release;
         private float catchStep;
+        private bool brakeLanding;
         private Vector3 catchOffset,catchVelocity,catchGoal;
         private Vector3 acceleration, previousCentre, centreSpeed, shift;
         private Vector3 launch, launchSpeed, push, impact, impactSpeed;
@@ -237,6 +239,7 @@ namespace ProjectVolley
             pending = measured = airborne = lastClear = redirect = setterChase = false;
             steadyRelease=false;
             catchStep=0;
+            brakeLanding=false;
             lastDrop = dropLine = dropRate = 0;
             absorb = 1;
             shift = Vector3.zero;
@@ -390,6 +393,11 @@ namespace ProjectVolley
                     // outside foot first, keeping the other planted until handover.
                     int swing = travel ? (Mathf.Abs(local.x) > .33f*Mathf.Abs(local.z) ? (local.x>0 ? 1 : 0) :
                         (local.z>0 ? 1 : 0)) : (errorRight-errorLeft+turn*.08f>0 ? 1 : 0);
+                    // A reversal can pass through zero just as the returning
+                    // shoe lands. Keep that new support and lift the previous
+                    // one, preserving the phase of the opposite arm swing.
+                    if (freeRun && travel && !load && effort>.08f && (feet[0].touched || feet[1].touched))
+                        swing = feet[1].age>feet[0].age ? 1 : 0;
                     moving = first = true;
                     feet[1-swing].age = 0;
                     feet[1-swing].plant = origin;
@@ -444,7 +452,10 @@ namespace ProjectVolley
                     if (feet[swing].pivot && feet[swing].age>=1.5f)
                         ShiftTo(RestError(turnFoot)>.94f ? swing : -1,PivotStep);
                 }
-                if (!travel && !feet[0].swinging && !feet[1].swinging) moving = false;
+                // Complete the double support before restarting the arm
+                // clock or lifting an outside foot that is still braking.
+                if (!travel && !feet[0].swinging && !feet[1].swinging &&
+                    feet[0].age>=0 && feet[1].age>=0) moving = false;
             }
             else for (int i=0;i<2;i++)
             {
@@ -693,7 +704,19 @@ namespace ProjectVolley
                         catchStep=setterChase && followSet==0 && !load ?
                             Ease((platformDrop-.025f)/.052f)*Ease((-Vector3.Dot(velocity.normalized,acceleration)-3)/6)*
                             Ease((3.65f-velocity.magnitude)/1.10f) : 0;
-                        if (catchStep>0)
+                        float lateralSpeed = Mathf.Abs((inverse*launchSpeed).x);
+                        brakeLanding = redirect && freeRun && !load && !setterChase && cut<=0 &&
+                            lateralSpeed>Mathf.Max(1.5f,.86f*launchSpeed.magnitude) &&
+                            Vector3.Dot(launchSpeed.normalized,acceleration)<-4;
+                        if (brakeLanding)
+                        {
+                            // A lateral landing has to brake the incoming mass,
+                            // even as the shoulders turn back over the new base.
+                            impact = raw+shift-origin;
+                            impactSpeed = Vector3.ClampMagnitude((raw+shift-previousCentre)/dt-velocity,2.1f);
+                            release = Mathf.Lerp(.30f,.48f,Ease((lateralSpeed-1.45f)/1.15f));
+                        }
+                        else if (catchStep>0)
                         {
                             // As the arms leave the running cycle, the
                             // shoulders square to the incoming pass. Brake
@@ -712,7 +735,11 @@ namespace ProjectVolley
                 {
                     absorb = Mathf.Min(absorb+dt,release);
                     float u = absorb/release;
-                    shift = ((1+2*u)*impact+absorb*impactSpeed)*((1-u)*(1-u));
+                    // For a lateral stop measure the incoming velocity and
+                    // displacement relative to the moving footwork reference.
+                    // Ease the changing posture back in with the same curve.
+                    var start = brakeLanding ? impact+origin-raw : impact;
+                    shift = ((1+2*u)*start+absorb*impactSpeed)*((1-u)*(1-u));
                     if (catchStep>0)
                     {
                         var offset=Vector3.Lerp(catchOffset,catchGoal,Ease(u))+
@@ -835,6 +862,7 @@ namespace ProjectVolley
         private static void Lift(ref Foot foot)
         {
             foot.swinging = true;
+            foot.bracing = false;
             foot.avoidance = Vector3.zero;
             foot.stagger = 0;
             foot.committed = foot.swerved = foot.softPlant = foot.collecting = false;
@@ -884,8 +912,26 @@ namespace ProjectVolley
             lastDrive = Vector3.ClampMagnitude(swing.speed*(ticks*TrainingTrial.Dt),(lastGoal-lastStep).magnitude*1.8f);
             closeTick = 0;
             closeTicks = ticks;
-            lastPhase = Mathf.InverseLerp(swing.liftAt,2,swing.age);
+            lastPhase = Mathf.InverseLerp(swing.liftAt,swing.TouchAge,swing.age);
             lastYaw = facing+(2*i-1)*8;
+        }
+
+        // When the inside foot alone would land behind the moving mass,
+        // shorten the outside step to the same beat. Commit only if the
+        // unweighted shoe has time to reach a wide braking stance.
+        private void PlanSideStop(ref Foot foot, int side, float dt)
+        {
+            float span = (1-foot.age)/rate;
+            float speed = velocity.magnitude;
+            if (span<=.10f || side*(inverse*velocity).x<=.88f*speed) return;
+            float brake = -Vector3.Dot(velocity.normalized,acceleration);
+            if (brake<=4) return;
+            var stop = origin+velocity*(.5f*Mathf.Max(0,speed/brake-dt));
+            var mark = stop+world*new Vector3(side*.26f,0,side*.042f);
+            if ((mark-foot.anchor).magnitude>=5.6f*span) return;
+            foot.target = mark;
+            foot.heading = facing+side*9;
+            foot.bracing = foot.collecting = true;
         }
 
         private void Advance(int i, bool travel, float dt)
@@ -924,17 +970,23 @@ namespace ProjectVolley
                 }
                 float push = effort*(37+8*dash-25*low);
                 foot.roll = touch*(1-Ease(progress/.31f)) + push*Ease((progress-.36f)/.65f);
-                if (travel && progress >= 1 && closingFoot<0) Lift(ref foot);
+                if (travel && progress >= 1 && closingFoot<0)
+                {
+                    Lift(ref foot);
+                    if (freeRun && !load && !square && cut<=0 && feet[1-i].swinging)
+                        PlanSideStop(ref foot,side,dt);
+                }
             }
             if (foot.swinging)
             {
-                float t = Mathf.InverseLerp(foot.liftAt,2,foot.age);
+                float touchAge = foot.TouchAge;
+                float t = Mathf.InverseLerp(foot.liftAt,touchAge,foot.age);
                 // Unload the toes before accelerating horizontally. Stop
                 // the forward motion just before the sole takes weight.
                 float easeOut = 1-Ease(t/.17f);
                 float easeIn = Ease((t-.72f)/.20f);
                 float u = Ease(t-(freeRun ? .021f : .012f)*easeOut+(.022f+.007f*(1-effort))*easeIn);
-                float until = (2-foot.age)/rate;
+                float until = (touchAge-foot.age)/rate;
                 // Re-estimate the next foothold while airborne. At constant
                 // speed it is stationary in world space. A small negative
                 // time on touchdown accounts for the fractional physics tick.
@@ -1051,7 +1103,9 @@ namespace ProjectVolley
                 // Keep the plant, takeoff and landing marks unchanged.
                 // An attack drill retains its role after ball-down. Its
                 // return run uses the same reduction as free training.
-                float jog = load ? 0 : Mathf.Max(softLoad,relaxed)*(1-Ease(dash/.86f))*(1-low);
+                // A jump request redirects a foot that is already swinging.
+                // Keep the heel on its current arc as the plant closes.
+                float jog = Mathf.Max(softLoad,relaxed)*(1-Ease(dash/.86f))*(1-low);
                 float fold = effort*(51+20*dash-33*low-13*jog);
                 foot.roll = Mathf.Lerp(foot.toeOff,fold,Ease(t/.23f));
                 foot.roll = Mathf.Lerp(foot.roll,touch,Ease((t-.23f)/.69f));
@@ -1063,6 +1117,8 @@ namespace ProjectVolley
                     foot.plant = origin+velocity*until;
                     foot.travel = support;
                     foot.yaw = yaw;
+                    // A bracing foot lands a beat early and keeps that extra
+                    // beat of support. Preserve the two-beat arm cycle.
                     foot.age -= 2;
                     foot.swinging = first = false;
                     foot.pivot = false;
@@ -1301,7 +1357,7 @@ namespace ProjectVolley
                 if (!f.swinging) return 0;
                 float unload = other.swerved ? .012f : .009f*stagger;
                 float up = Ease((f.age-f.liftAt-unload)/.50f);
-                return passing ? up*Ease((2-f.age)/.22f) : up;
+                return passing ? up*Ease((f.TouchAge-f.age)/.22f) : up;
             }
             float left = Mobility(feet[0],feet[1]), right = Mobility(feet[1],feet[0]);
             float total = Mathf.Max(1,left+right);
@@ -1414,7 +1470,7 @@ namespace ProjectVolley
                 // The square shuffle has a much shorter step clock. Let the
                 // hip keep taking the load as the trailing heel first rises.
                 float unload = square ? .39f : Mathf.Max(.2f,foot.unload);
-                float free = foot.swinging ? Ease((foot.age-foot.liftAt)/unload)*Ease((2-foot.age)/.20f) : 0;
+                float free = foot.swinging ? Ease((foot.age-foot.liftAt)/unload)*Ease((foot.TouchAge-foot.age)/.20f) : 0;
                 shoes[i].position += axis*(free*(limit-length)/length);
                 pelvis.y += (1-free)*(limit-length)*length/Mathf.Max(.5f,-axis.y);
             }

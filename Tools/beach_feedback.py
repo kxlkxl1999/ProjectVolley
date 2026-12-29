@@ -61,8 +61,11 @@ def inspect(path, output):
             print(r["feedbackPhase"], v["camera"], "time", round(v["time"], 5), "focus", v["focus"],
                   "eye", xyz(v["position"]), "FOV", v["fov"])
             print(h["frames"], "frames,", len(pose), "transforms. Player IDs 0,1,2,3")
+        hit = s.get("impact") or {}
+        impact = hit.get("tick") == s["tick"] and hit.get("radius", 0) > 0
         if s["action"]:
-            print(f'{seconds:8.3f}', s["action"], s.get("actor", s["last"]))
+            mark = (s["tick"] - 1 + hit["fraction"])/r["physicsHz"] if impact else seconds
+            print(f'{mark:9.4f}', s["action"], s.get("actor", s["last"]))
         if i == v["frameIndex"]:
             if s["tick"] != v["tick"]:
                 raise ValueError("Bookmark mismatch")
@@ -70,7 +73,19 @@ def inspect(path, output):
             print("At bookmark lower sample", s["tick"], "actions",
                   [a["action"] for a in s["actors"]])
         if i == min(v["frameIndex"]+1, h["frames"]-1):
-            ball = [a+(b-a)*v["fraction"] for a, b in zip(lo, xyz(s["ball"]))]
+            hi, t = xyz(s["ball"]), v["fraction"]
+            if v["nextTick"] > v["tick"]:
+                knots = ([hit] if impact else []) + (s.get("brushes") or [])
+                previous = 0.0
+                for knot in knots:
+                    tau = (s["tick"] - 1 + knot["fraction"] - v["tick"])/(s["tick"] - v["tick"])
+                    if t < tau:
+                        hi, t = xyz(knot["point"]), (t-previous)/(tau-previous)
+                        break
+                    lo, previous = xyz(knot["point"]), tau
+                else:
+                    t = (t-previous)/(1-previous) if previous < 1 else 0
+            ball = [a+(b-a)*t for a, b in zip(lo, hi)]
             if s["tick"] != v["nextTick"] or math.dist(ball, xyz(v["ball"])) > .0001:
                 raise ValueError("Ball interpolation mismatch")
             checked = True

@@ -32,7 +32,7 @@ namespace ProjectVolley
         // The hips travel with the motor. Reach, landing and the push off the
         // floor move the joints around that centre; no limb is pinned to the ball.
         internal void StretchForSave(SaveMotion motion, Vector3 direction, float weight,
-            float afterReach, float rise, int hand, float offset, float playing, float toStand)
+            float afterReach, float rise, int hand, float offset, float playing, float toStand, bool beach=false)
         {
             if (weight <= 0) return;
             bool roll = motion == SaveMotion.Roll, airborne = motion == SaveMotion.Dive;
@@ -461,6 +461,14 @@ namespace ProjectVolley
                 pole += heading*Vector3.right*(side*(.17f*kneeClear+.29f*sweepArm));
                 if (stepClear > 0)
                     pole = Vector3.Lerp(pole.normalized,heading*new Vector3(side,0,.16f),stepClear);
+                if (beach && rise>0)
+                {
+                    // Unload the hands into the turning chest frame. The
+                    // old support direction can be nearly opposite the new
+                    // stance, leaving no definite elbow plane in between.
+                    float release=SaveBlend(afterReach,.96f,1.26f)*SaveBlend(afterReach,1.56f,1.39f);
+                    pole=Vector3.Lerp(pole,trunk.localRotation*new Vector3(side,-.21f,-.48f),release);
+                }
                 if (roll && reaching && afterReach < 0)
                     pole += Vector3.down*(.32f*SaveBlend(weight,.12f,.60f)*(1-SaveBlend(weight,.82f,.99f)));
                 var elbow = SaveJoint(shoulder, wrist, pole, .314f, .061f);
@@ -606,12 +614,24 @@ namespace ProjectVolley
                     sole=Vector3.Lerp(sole,new Vector3(.192f*side,0,.042f*side),place);
                     float clear=(stepThrough?.034f:.057f)*Mathf.Sin(Mathf.PI*place);
                     sole.y=Mathf.Max(sole.y,SoleHeight(i,shoe)+clear);
+                    if (beach)
+                    {
+                        // The first step out of a beach save can already be
+                        // in swing. Transfer each ankle to its current stride
+                        // after its own plant, while the other leg bears load.
+                        float release=SaveBlend(toStand,stepThrough?.29f:.205f,.023f);
+                        var ankle=limb.calf.localPosition+limb.calf.localRotation*Vector3.up*limb.calf.localScale.y;
+                        var centre=Vector3.Lerp(sole+shoe*Vector3.up*.097f,ankle,release);
+                        shoe=Quaternion.Slerp(shoe,limb.shoe.localRotation,release);
+                        sole=centre-shoe*Vector3.up*.097f;
+                        sole.y=Mathf.Max(sole.y,SoleHeight(i,shoe));
+                    }
                 }
                 float load = PushShoe(i,afterReach,roll,ref sole,ref shoe);
                 limb.shoe.localPosition = sole;
                 limb.shoe.localRotation = shoe;
                 foot = sole + shoe * Vector3.up * .097f;
-                if ((shortReach || flat) && afterReach<.018f)
+                if ((shortReach || flat || beach) && afterReach<.018f)
                 {
                     GuideShin(i,hip,afterReach,heading,ref foot);
                     limb.shoe.localPosition=foot-shoe*Vector3.up*.097f;
@@ -646,6 +666,9 @@ namespace ProjectVolley
                     (1-SaveBlend(afterReach,.678f,.804f)) : 0;
                 float kneeHeight = .092f+.093f*swing;
                 var knee = SaveJoint(hip, foot, bend, .427f, kneeHeight,.068f);
+                // Both floor tangents can be valid on a turning stride.
+                // Resolve this before using the knee to balance the trunk.
+                if (beach) knee=BeachDiveKnee(i,hip,foot,knee);
                 if (roll)
                 {
                     // Once unloaded the shoe follows the bent knee around

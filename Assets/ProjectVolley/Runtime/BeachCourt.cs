@@ -132,7 +132,8 @@ namespace ProjectVolley
             for(int i=0;i<4;i++) rigs[i].Reset(game.Players[i].feet,game.Players[i].yaw);
             Pose();
         }
-        private void Pose()
+        private void Pose() => PoseRigs(game,cam==0);
+        internal static void PoseRigs(BeachMatch game,bool firstPerson)
         {
             for(int i=0;i<4;i++)
             {
@@ -140,8 +141,8 @@ namespace ProjectVolley
                 bool ready=game.VisualReady(p);
                 var act=ready ? game.Need : p.action;
                 float age=ready ? -Mathf.Max(act==BeachAction.Spike ? .135f : .062f,game.Until) : game.Clock-p.meet;
-                rigs[i].Tick(p.feet,p.velocity,p.yaw,game.Ball.Position,act,age,
-                    ready ? game.Goal : p.target,cam==0 && i==0,p.squat,p.jumpAt-game.Clock,
+                game.Rigs[i].Tick(p.feet,p.velocity,p.yaw,game.Ball.Position,act,age,
+                    ready ? game.Goal : p.target,firstPerson && i==0,p.squat,p.jumpAt-game.Clock,
                     i==0 && !game.Auto ? Quaternion.Euler(game.ViewPitch,game.ViewYaw,0)*Vector3.forward : Vector3.zero,
                     i==game.Receiver && (game.Need==BeachAction.Spike || game.Need==BeachAction.Tip) ? game.Until : -1f);
             }
@@ -291,7 +292,7 @@ namespace ProjectVolley
             page=Page.Review;
             if(archived==null) reviewIndex=Mathf.Clamp(index,0,tape.history.Count-1);
             clip=highlight;
-            float at=point.frames[point.highlight].Time;
+            float at=point.frames[point.highlight].MarkTime;
             from=clip ? Mathf.Max(0,at-1.65f) : 0;
             to=clip ? Mathf.Min(point.End,at+1.22f) : point.End;
             cursor=from;
@@ -370,7 +371,7 @@ namespace ProjectVolley
             float goal=direction>0 ? point.End : 0;
             foreach(int j in point.marks)
             {
-                float t=point.frames[j].Time;
+                float t=point.frames[j].MarkTime;
                 if(direction>0 && t>cursor+.004f) { goal=t; break; }
                 if(direction<0 && t<cursor-.004f) goal=t;
             }

@@ -120,8 +120,25 @@ namespace ProjectVolley
             VerifyLimbContact();
             new BeachMatch().VerifyCourtRules();
             new BeachMatch().VerifySetTurn();
-            var game=new BeachMatch {Auto=true};
-            game.VerifyTargets();
+            new BeachMatch {Auto=true}.VerifyTargets();
+        }
+        // Use the actual articulated bodies and contact solver even for
+        // long service-order simulations. A distance-only fallback changes
+        // rally lengths and can conceal both misses and accidental contacts.
+        internal static void VerifyMatches(Shader shader)
+        {
+            var root=new GameObject("Temporary match checks");
+            try
+            {
+                var game=new BeachMatch {Auto=true,Rigs=new BeachPose[4]};
+                for(int i=0;i<4;i++)game.Rigs[i]=new BeachPose(root.transform,shader,i);
+                game.PoseStep=()=>BeachCourt.PoseRigs(game,false);
+                Simulate(game);
+            }
+            finally {UnityEngine.Object.DestroyImmediate(root);}
+        }
+        private static void Simulate(BeachMatch game)
+        {
             int rallies=0, hits=0, longest=0, serves=0, swaps=0;
             int sets=0;
             float maxYawError=0;
@@ -134,6 +151,8 @@ namespace ProjectVolley
                 while (!game.Rules.MatchOver)
                 {
                     if(++rallies>480) throw new InvalidOperationException("Beach match did not finish");
+                    for(int i=0;i<4;i++)game.Rigs[i].Reset(game.Players[i].feet,game.Players[i].yaw);
+                    game.PoseStep();
                     var rules=game.Rules;
                     int server=rules.Server,team=server/2;
                     if(priorSet!=rules.SetNumber)
@@ -153,6 +172,12 @@ namespace ProjectVolley
                         if(game.LastActor>=0)
                         {
                             int id=game.LastActor;
+                            var hit=game.Impact;
+                            if(hit==null || hit.tick!=game.Tick || hit.player!=id || hit.fraction<0 || hit.fraction>1 ||
+                                Vector3.Dot(hit.incoming-hit.surfaceVelocity,hit.normal)>=0 ||
+                                Vector3.Distance(hit.point,Vector3.Lerp(hit.surfaceFrom,hit.surfaceTo,hit.fraction)) >
+                                    hit.radius+VolleyBall.Radius+.0002f)
+                                throw new InvalidOperationException("Invalid sweep at point "+rallies);
                             if(actor<0)
                             {
                                 if(id!=server || !rules.LastServe)
@@ -187,7 +212,7 @@ namespace ProjectVolley
                         }
                         if(!float.IsFinite(game.Ball.Position.y)) throw new InvalidOperationException("Invalid flight");
                     }
-                    if(!game.Rules.RallyOver) throw new InvalidOperationException("Endless beach rally");
+                    if(!game.Rules.RallyOver) throw new InvalidOperationException($"Endless beach rally seed={100+j} point={game.PointNumber} hits={seen} last={game.hitAt} y={game.Ball.Position.y} velocity={game.Ball.Velocity}");
                     priorWinner=rules.Winner;
                     priorTeam=team;
                     if(rules.Points(0)!=us+1-priorWinner || rules.Points(1)!=them+priorWinner ||

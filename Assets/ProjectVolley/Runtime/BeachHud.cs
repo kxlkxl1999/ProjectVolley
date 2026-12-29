@@ -241,15 +241,21 @@ namespace ProjectVolley
             Button(Back,InArchive ? "V     返回反馈" : "V     返回判分",true);
             NoteHint(new Rect(800,100,445,37));
             Box(new Rect(22,537,1236,166),Night);
-            Text(new Rect(47,544,400,35),$"{(clip?"精彩时刻":"整球回放")}     {cursor:0.00} / {point.End:0.00} s    ·   帧 {sample.tick}",17,Gold);
+            var hit=sample.impact;
+            bool atTouch=hit!=null && hit.radius>0 && Mathf.Abs(cursor-(hit.tick-1+hit.fraction)*BeachMatch.Dt)<.00002f;
+            var label=atTouch ? "触球" : "帧 "+sample.tick;
+            Text(new Rect(47,544,400,35),$"{(clip?"精彩时刻":"整球回放")}     {cursor:0.000} / {point.End:0.00} s    ·   {label}",17,Gold);
             string who=sample.last<0?"准备":Names[sample.last]+"   第 "+sample.hits+" 次触球";
-            Text(new Rect(445,544,789,35),$"{who}      /      球高 {sample.ball.y:0.00} m      /      球速 {sample.velocity.magnitude*3.6f:0.0} km/h",17,Paper,TextAnchor.MiddleRight);
+            string speed=atTouch ? $"{hit.incoming.magnitude*3.6f:0.0} → {hit.outgoing.magnitude*3.6f:0.0}" :
+                $"{sample.velocity.magnitude*3.6f:0.0}";
+            if(atTouch)who+="   "+sample.action;
+            Text(new Rect(445,544,789,35),$"{who}    /    球高 {sample.ball.y:0.00} m    /    球速 {speed} km/h",17,Paper,TextAnchor.MiddleRight);
             Box(new Rect(47,603,1186,6),Tile);
             float x=1186*cursor/Mathf.Max(.001f,point.End);
             Box(new Rect(47,603,x,6),Aqua);
             float decided=1186*point.decision*BeachMatch.Dt/point.End;
             Box(new Rect(45+decided,591,4,30),Coral);
-            foreach(int j in point.marks)Box(new Rect(45+1186*point.frames[j].Time/point.End,595,4,22),Gold);
+            foreach(int j in point.marks)Box(new Rect(45+1186*point.frames[j].MarkTime/point.End,595,4,22),Gold);
             Box(new Rect(43+x,593,8,25),Paper);
             Button(Play,paused?(cursor>=to?"空格   重播":"空格   播放"):"空格   暂停",true);
             Button(Rate,$"F   {rate:0.##}×");Button(Mark,"C   下次触球");

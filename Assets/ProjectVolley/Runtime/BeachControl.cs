@@ -104,7 +104,7 @@ namespace ProjectVolley
             bool serve=Serving && Rules.Server==0 && Tossed;
             bool block=p.action==BeachAction.Block && blocking && p.Air;
             float left=serve ? UntilServe : Until;
-            float window=serve ? .36f : Mathf.Clamp((arrival-hitAt)/3f,.15f,.46f);
+            float window=serve ? .89f : Mathf.Clamp((arrival-hitAt)/3f,.15f,.46f);
             bool local=serve || block || LocalPlay(p);
             bool finish=Rules.RallyOver && Tossed && !ManualView;
             bool active=!ManualView && local && (block || left<window) && Clock>=suppressLook;
@@ -120,6 +120,14 @@ namespace ProjectVolley
             float influence=active || tail || finish ? 1 : 0;
             LookAssist=Mathf.MoveTowards(LookAssist,influence,Dt*(influence>0 ? 8 : 5.6f));
             var rel=Ball.Position-eye;
+            // A self-initiated toss begins just below the eyes. Lead the
+            // rising arc in pitch to account for neck/camera inertia while
+            // keeping the player's serve bearing and WASD axes untouched.
+            if(serve && active && Ball.Velocity.y>0)
+            {
+                float lead=Mathf.Min(.12f,Ball.Velocity.y/10.5f);
+                rel+=VolleyBall.FeedTravel(Ball.Velocity,lead,true);
+            }
             float flat=Flat(rel).magnitude;
             float horizontal=Mathf.Atan2(rel.x,rel.z)*Mathf.Rad2Deg;
             float vertical=Mathf.Clamp(Mathf.Atan2(-rel.y,Mathf.Max(.08f,flat))*Mathf.Rad2Deg*.92f,-80,66);
@@ -132,7 +140,7 @@ namespace ProjectVolley
                 float front=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.09f,.36f,flat))*
                     Mathf.SmoothStep(0,1,Mathf.InverseLerp(151,80,Mathf.Abs(manualDelta)));
                 float intent=p.controlYaw+Mathf.Clamp(manualDelta,-56,56)*front;
-                releaseYaw=finish ? horizontal : Mathf.LerpAngle(intent,p.yaw,align);
+                releaseYaw=finish ? horizontal : serve ? p.controlYaw : Mathf.LerpAngle(intent,p.yaw,align);
                 releasePitch=vertical;
             }
             else if(tail && Rules.LastPlayer==0)
@@ -158,7 +166,7 @@ namespace ProjectVolley
             }
             float w=Mathf.SmoothStep(0,1,LookAssist);
             bool direct=Clock<suppressLook;
-            if(!finish && (walking || direct))
+            if(!finish && (walking || direct || serve))
             {
                 ViewYaw=p.controlYaw; eyeTurn=0;
             }
@@ -169,7 +177,7 @@ namespace ProjectVolley
                     active && p.setLook>.7f ? .072f : .112f,finish ? 210 : 340,Dt);
             }
             if(!finish && direct){ViewPitch=Pitch;eyeLift=0;}
-            else ViewPitch=Mathf.SmoothDamp(ViewPitch,Mathf.Lerp(Pitch,releasePitch,w),ref eyeLift,.105f,325,Dt);
+            else ViewPitch=Mathf.SmoothDamp(ViewPitch,Mathf.Lerp(Pitch,releasePitch,w),ref eyeLift,active && serve ? .078f : .105f,active && serve ? 410 : 325,Dt);
         }
     }
 }

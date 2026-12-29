@@ -5,7 +5,7 @@ using System.Collections.Generic;
 
 namespace ProjectVolley
 {
-    // 60 Hz poses plus every contact, recorded after the 120 Hz physical step.
+    // 60 Hz poses, 120 Hz near contact. Strikes store the sub-step impact.
     // Only the current rally keeps its bones in memory. Finished rallies use
     // one temporary, delete-on-close match stream and two seek buffers.
     internal sealed partial class BeachTape : IDisposable
@@ -20,6 +20,8 @@ namespace ProjectVolley
         [Serializable] internal struct Frame
         {
             public int tick,hits,last,touches,actor;
+            public BeachMatch.ContactEvent impact;
+            public BeachMatch.ContactEvent[] brushes;
             public Vector3 ball,velocity,angular;
             public Actor[] actors;
             public int receiver,blocker,cameraMode;
@@ -31,6 +33,8 @@ namespace ProjectVolley
             public NetState net;
             public string action;
             public float Time => tick*BeachMatch.Dt;
+            public bool HasImpact => impact!=null && impact.tick==tick && impact.radius>0;
+            public float MarkTime => HasImpact ? (tick-1+impact.fraction)*BeachMatch.Dt : Time;
         }
         internal sealed class Point
         {
@@ -52,7 +56,7 @@ namespace ProjectVolley
                 while(low<high)
                 {
                     int mid=(low+high+1)/2;
-                    if(frames[mid].Time>t+.00001f) high=mid-1; else low=mid;
+                    if(frames[mid].Time>t) high=mid-1; else low=mid;
                 }
                 return low;
             }
@@ -122,9 +126,10 @@ namespace ProjectVolley
         {
             var q=Current;
             if(g.Tick>0) q.inputs.Add(controls);
-            if(g.Tick%2!=0 && g.Event==null && !g.Rules.RallyOver) return;
+            if(g.Tick%2!=0 && g.Event==null && !g.Rules.RallyOver && !g.NearContact()) return;
             var frame=new Frame{tick=g.Tick,ball=g.Ball.Position,velocity=g.Ball.Velocity,
                 spin=g.Ball.Rotation,net=g.Ball.Net,action=g.Event,last=g.Rules.LastPlayer,actor=g.LastActor,
+                brushes=g.Brushes,impact=g.LastActor>=0 && g.Impact?.tick==g.Tick ? g.Impact : null,
                 hits=g.Hits,touches=g.Rules.Touches,angular=g.Ball.Spin,actors=new Actor[4],
                 receiver=g.Receiver,blocker=g.Blocker,goal=g.Goal,cameraMode=g.CameraMode,
                 moveYaw=g.MoveYaw,manualYaw=g.Players[0].controlYaw,follow=g.LookAssist,manualView=g.ManualView,
@@ -193,9 +198,39 @@ namespace ProjectVolley
                 nodes[n].localScale=Vector3.Lerp(Vec(a,j+7),Vec(b,j+7),f);
             }
             v.net=NetState.Lerp(v.net,w.net,f);
-            v.velocity=Vector3.Lerp(v.velocity,w.velocity,f);
-            v.ball=Vector3.Lerp(v.ball,w.ball,f); v.spin=Quaternion.Slerp(v.spin,w.spin,f);
+            v.spin=Quaternion.Slerp(v.spin,w.spin,f);
+            if(i!=k)FollowFlight(ref v,w,time);
             return v;
+        }
+        // The velocity changes discontinuously at a physical impulse. Never
+        // draw a straight chord across the corner, even on a two-hand block.
+        internal static void FollowFlight(ref Frame v,Frame w,float time)
+        {
+            float start=v.Time;
+            bool main=w.HasImpact;
+            int count=w.brushes?.Length ?? 0;
+            for(int i=main ? -1 : 0;i<count;i++)
+            {
+                var hit=i<0 ? w.impact : w.brushes[i];
+                float mark=(hit.tick-1+hit.fraction)*BeachMatch.Dt;
+                if(time<mark)
+                {
+                    float f=Mathf.InverseLerp(start,mark,time);
+                    v.ball=Vector3.Lerp(v.ball,hit.point,f);
+                    v.velocity=Vector3.Lerp(v.velocity,hit.incoming,f);
+                    v.angular=Vector3.Lerp(v.angular,hit.spinIn,f);
+                    return;
+                }
+                start=mark;
+                v.ball=hit.point;v.velocity=hit.outgoing;v.angular=hit.spinOut;
+                if(i>=0)continue;
+                v.action=w.action;v.last=w.last;v.actor=w.actor;
+                v.hits=w.hits;v.touches=w.touches;v.impact=hit;
+            }
+            float t=Mathf.InverseLerp(start,w.Time,time);
+            v.velocity=Vector3.Lerp(v.velocity,w.velocity,t);
+            v.angular=Vector3.Lerp(v.angular,w.angular,t);
+            v.ball=Vector3.Lerp(v.ball,w.ball,t);
         }
         private static Vector3 Vec(float[] x,int j) => new Vector3(x[j],x[j+1],x[j+2]);
         private static Quaternion Rot(float[] x,int j) => new Quaternion(x[j],x[j+1],x[j+2],x[j+3]);

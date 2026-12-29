@@ -133,6 +133,15 @@ namespace ProjectVolley
             // from Player.Active, so hands can settle again without playing it.
             if (!passive && Clock>=0 && !NetTest)
             {
+                if (overhead)
+                {
+                    // Bring the hands up early and brake before the ball
+                    // loads the fingers. Leave the last part of the lift
+                    // for the push (about 2 cm from the high ready pose).
+                    // A late press still has only the motor's actual reach.
+                    float lift = Mathf.Lerp(w,1,Mathf.SmoothStep(0,1,w));
+                    w = Mathf.Min(p.Receive,.92f*lift);
+                }
                 float near = Ease(Mathf.Abs(handSide),1.24f,.72f);
                 float wide = Mathf.Clamp01(Mathf.Abs(Vector3.Dot(stance-Report.trialStart,p.Right)));
                 float prep = Ease(age,-.52f,-.085f) * Ease(age,.235f,.015f)
@@ -148,8 +157,12 @@ namespace ProjectVolley
             float step = Mathf.Clamp(Vector3.Dot(stance - Report.trialStart, p.Right), -1, 1);
             // Load while the hands open, then rise through the catch.
             // The legs start the overhead return before the wrists recoil.
-            float bend=overhead ? .305f*PlayerMotor.LoadShare(age+.531f,.39f)*
-                PlayerMotor.LoadShare(.155f-age,.296f) : load*(.34f+.11f*Mathf.Abs(step));
+            // The fingers can meet the ball before its predicted arrival.
+            // Let the legs finish their drive without skipping that time
+            // in one tick when the hands start yielding at contact.
+            float legAge=Mathf.Lerp(-Remaining,age,Ease(age,0,.13f));
+            float bend=overhead ? .305f*PlayerMotor.LoadShare(legAge+.531f,.39f)*
+                PlayerMotor.LoadShare(.155f-legAge,.296f) : load*(.34f+.11f*Mathf.Abs(step));
             passBend = passive || !p.Grounded || p.Charging ? 0 : Mathf.Min(1-p.Crouch,bend);
             if (!Report.contacted) touchReach = w;
             else

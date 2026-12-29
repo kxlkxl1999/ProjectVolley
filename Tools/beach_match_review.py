@@ -17,6 +17,41 @@ def heading(q):
     return math.degrees(math.atan2(2*(x*z+w*y), 1-2*(x*x+y*y)))
 
 
+
+def measure_impact(hit, tick):
+    """Check a ball segment and a complete limb step independently."""
+    def vec(k):
+        return tuple(hit[k][c] for c in 'xyz')
+
+    def point(a, b, u):
+        return tuple(x+(y-x)*u for x, y in zip(vec(a), vec(b)))
+
+    t, start = hit['fraction'], hit.get('startFraction', 0)
+    assert hit['tick'] == tick and 0 <= start <= t <= 1 and start < 1
+    assert hit['hand'] in (-1, 0, 1) and hit['radius'] > 0
+    ball = point('from', 'to', (t-start)/(1-start))
+    surface = point('surfaceFrom', 'surfaceTo', t)
+    assert math.dist(ball, vec('point')) < .0002
+    gap = math.dist(ball, surface) - .105 - hit['radius']
+    assert gap < .0002, (tick, 'air gap', gap)
+    n = vec('normal')
+    assert abs(math.hypot(*n)-1) < .001
+    assert math.dist(tuple(x-y for x, y in zip(ball, surface)),
+                     tuple(c*math.dist(ball, surface) for c in n)) < .0003
+
+    def relative(key):
+        return sum((a-b)*k for a, b, k in zip(vec(key), vec('surfaceVelocity'), n))
+
+    assert relative('incoming') < 0
+    # With a driven stroke the measured surface velocity precedes the
+    # transfer of impulse to the arm. Report closing cases separately.
+    if not hit['controlled']:
+        assert relative('outgoing') > -.002
+    for key in ('incoming', 'outgoing', 'spinIn', 'spinOut'):
+        assert all(math.isfinite(v) for v in vec(key))
+    return 1000*gap, relative('outgoing')
+
+
 def inspect(path):
     with gzip.open(path, "rt", encoding="utf-8-sig") as f:
         header = json.loads(next(f))
@@ -30,6 +65,26 @@ def inspect(path):
     assert end["hits"] == samples[-1]["state"]["hits"]
     contacts = [samples[i]["state"] for i in header["marks"]]
     assert len(contacts) == end["hits"]
+    measured, secondary = [], []
+    for j, row in enumerate(samples):
+        s = row["state"]
+        strokes = s.get("brushes") or []
+        if not strokes and j not in header["marks"]:
+            continue
+        if "impact" not in s:
+            continue  # Original v1 files have no sub-step records.
+        assert j and samples[j-1]["state"]["tick"] == s["tick"]-1
+        last = 0
+        if j in header["marks"]:
+            hit = s["impact"]
+            assert hit["player"] == s["actor"]
+            measured.append(measure_impact(hit, s["tick"]))
+            last = hit["fraction"]
+        for stroke in strokes:
+            assert stroke["block"] and stroke["player"] == s["last"]
+            assert abs(stroke["startFraction"]-last) < .0002
+            secondary.append(measure_impact(stroke, s["tick"]))
+            last = stroke["fraction"]
     previous = None
     count = 0
     for s in contacts:
@@ -74,6 +129,10 @@ def inspect(path):
             drift = max(drift, abs(angle(yaw-s.get("moveYaw", 180 if report["swapped"] else 0))))
             assert not any(s.get("assist", {}).values())
     return {"name": path.stem.split(".")[0], "winner": report["winner"], "reason": report["reason"],
+            "sweeps": len(measured), "block_brushes": len(secondary),
+            "max_gap_mm": round(max((x[0] for x in measured+secondary), default=0), 4),
+            "max_overlap_mm": round(max((-x[0] for x in measured+secondary), default=0), 4),
+            "closing_vs_preimpact": sum(x[1]<0 for x in measured),
             "touches": len(contacts), "moving": control, "yaw_error": round(drift, 3),
             "peak_turn_per_tick": round(quick, 3), "high_pass": round(max(peaks or [0]), 2),
             "follow_percent": round(100*lock/max(1, lock+free), 1)}

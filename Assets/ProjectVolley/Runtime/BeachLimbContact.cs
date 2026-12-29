@@ -21,12 +21,26 @@ namespace ProjectVolley
         private readonly LimbFrame[] previousSkin=new LimbFrame[4];
         private readonly LimbFrame currentSkin=new LimbFrame();
         private int nearBall,releasedHit=-1,blockNetHits;
+        private readonly System.Collections.Generic.List<ContactEvent> brushes=new System.Collections.Generic.List<ContactEvent>(3);
+        internal ContactEvent[] Brushes => brushes.Count>0 && brushes[0].tick==Tick ? brushes.ToArray() : null;
+
+        // Check at the end of the step so the frame just BEFORE any
+        // possible touch is also available to the replay interpolator.
+        internal bool NearContact()
+        {
+            if(!Rules.Live && !(Serving && Tossed))return false;
+            Vector3 ball=Ball.Position;
+            if(ball.y>3.1f)return false;
+            for(int i=0;i<4;i++)
+                if(Flat(ball-Players[i].feet).sqrMagnitude<=9)return true;
+            return false;
+        }
 
         private void RememberLimbs()
         {
-            nearBall=0;
+            nearBall=0;brushes.Clear();
             if(Tick==1)releasedHit=-1;
-            if(Rigs==null || !Rules.Live)return;
+            if(Rigs==null || !Rules.Live && !(Serving && Tossed && serveClick))return;
             for(int i=0;i<4;i++)
             {
                 // Allow for a horizontal dive, plus one physics step of flight.
@@ -42,7 +56,10 @@ namespace ProjectVolley
             internal float time;
             internal int id;
             internal Vector3 normal,speed;
-            internal bool block;
+            internal bool block,directed;
+            internal int hand,probe;
+            internal Vector3 start,end;
+            internal float radius;
         }
 
         // First inward crossing of two moving spheres in a common time frame.
@@ -75,7 +92,17 @@ namespace ProjectVolley
         private bool TryLimbBounce(Vector3 from,int previousNetHits)
         {
             // A changing net constraint is not a straight flight segment.
-            if(!Rules.Live || Rigs==null || previousNetHits!=Ball.NetHits)return false;
+            bool serving=Serving && Tossed && serveClick;
+            if(!Rules.Live && !serving || Rigs==null || previousNetHits!=Ball.NetHits)return false;
+            // Consecutive hand contacts in one blocking action count once.
+            // Resolve a ball still trapped between the hands until it clears.
+            if(!serving && Rules.LastBlock && releasedHit!=Hits && Clock-hitAt<.06f &&
+                previousNetHits==blockNetHits && (nearBall&(1<<Rules.LastPlayer))!=0 &&
+                ResolveBlockFingers(Rules.LastPlayer,from,0,previousNetHits))
+            {
+                FinishBounce(Rules.LastPlayer,true,from,previousNetHits);
+                return true;
+            }
             Vector3 end=Ball.SweepEnd,travel=end-from;
             var first=new Brush{time=float.PositiveInfinity,id=-1};
 
@@ -86,6 +113,7 @@ namespace ProjectVolley
                     if(i==Rules.LastPlayer)releasedHit=Hits;
                     continue;
                 }
+                if(serving && Rules.Server!=i)continue;
                 bool returning=Rules.LastPlayer==i;
                 if(i/2!=sideOfBall && !returning)continue;
                 var p=Players[i];
@@ -101,17 +129,17 @@ namespace ProjectVolley
                     p.turn!=Hits && Clock-hitAt<.18f && Ball.NetHits==blockNetHits;
                 float forward=Forward(i/2);
                 float entry=from.z*forward>0 ? Mathf.InverseLerp(from.z,end.z,0) : 0;
-                // Reserve the final approach for a scheduled hand contact.
-                // A mistimed follow-through still has a collidable elbow.
-                bool winding=p.turn==Hits && p.action!=BeachAction.Block && !Ball.Landed &&
-                    p.meet>Clock && p.meet-Clock<=.048f;
-                Scan(before.body.position,currentSkin.body.position,BodySurface.Radii,false);
-                Scan(before.left.centres,currentSkin.left.centres,HandSurface.radii,true);
-                Scan(before.right.centres,currentSkin.right.centres,HandSurface.radii,true);
+                if(!serving)
+                {
+                    Scan(before.body.position,currentSkin.body.position,BodySurface.Radii,-1);
+                    Scan(before.left.centres,currentSkin.left.centres,HandSurface.radii,0);
+                }
+                Scan(before.right.centres,currentSkin.right.centres,HandSurface.radii,1);
                 if(latched && clear)releasedHit=Hits;
 
-                void Scan(Vector3[] a,Vector3[] b,float[] radii,bool arm)
+                void Scan(Vector3[] a,Vector3[] b,float[] radii,int hand)
                 {
+                    bool arm=hand>=0;
                     for(int j=0;j<a.Length;j++)
                     {
                         float radius=radii[j]+VolleyBall.Radius;
@@ -120,7 +148,7 @@ namespace ProjectVolley
                             if((end-b[j]).sqrMagnitude<(radius+.018f)*(radius+.018f))clear=false;
                             continue;
                         }
-                        if((arm && winding) || i/2!=sideOfBall || end.z*forward>0)continue;
+                        if(i/2!=sideOfBall || end.z*forward>0)continue;
                         var step=b[j]-a[j];
                         var delta=travel-step;
                         var gap=from-a[j];
@@ -138,33 +166,136 @@ namespace ProjectVolley
                         // than injecting their full work into a glancing ball.
                         var speed=Vector3.ClampMagnitude(step/Dt,block ? 6 : arm ? 18 : 11);
                         if(Vector3.Dot(Ball.IncomingAt(at)-speed,normal)>=-.02f)continue;
-                        first=new Brush{id=i,time=at,normal=normal,speed=speed,block=block};
+                        float when=Clock-(1-at)*Dt;
+                        bool directed=arm && !block && CanDirect(p,hand,j,when,serving);
+                        if(serving && !directed)continue;
+                        first=new Brush{id=i,time=at,normal=normal,speed=speed,block=block,
+                            hand=hand,probe=j,start=a[j],end=b[j],radius=radii[j],directed=directed};
                     }
                 }
             }
             if(first.id<0 || !Ball.BeforeFloor(first.time))return false;
-            if(!Rules.Touch(first.id,first.block))return true;
-
-            var incoming=Ball.IncomingAt(first.time);
-            var spin=Ball.SpinAt(first.time);
-            var outgoing=VolleyBall.Rebound(incoming,first.speed,first.normal,
-                first.block ? .58f : .43f,.29f,ref spin);
             var point=from+travel*first.time;
-            Ball.Strike(point+.0001f*first.normal,outgoing,spin);
-            if(first.block)blockNetHits=Ball.NetHits;
-            Ball.ContinueStrike((1-first.time)*Dt);
+            var contact=new ContactEvent{
+                tick=Tick,player=first.id,hand=first.hand,probe=first.probe,
+                fraction=first.time,radius=first.radius,point=point,from=from,to=end,
+                surfaceFrom=first.start,surfaceTo=first.end,normal=first.normal,
+                surfaceVelocity=first.speed,incoming=Ball.IncomingAt(first.time),spinIn=Ball.SpinAt(first.time),
+                controlled=first.directed,block=first.block};
+            if(first.directed)
+            {
+                Send(Players[first.id],contact);
+                return true;
+            }
+            if(!Rules.Touch(first.id,first.block))return true;
+            var spin=contact.spinIn;
+            var outgoing=VolleyBall.Rebound(contact.incoming,first.speed,first.normal,
+                first.block ? .58f : .43f,.29f,ref spin);
+            Release(contact,outgoing,spin);
+            if(first.block)
+            {
+                blockNetHits=previousNetHits;
+                ResolveBlockFingers(first.id,point,first.time,previousNetHits);
+            }
             Announce(Players[first.id],first.block ? "拦网" : "身体触球",first.block ? 1.3f : .32f);
+            FinishBounce(first.id,first.block,point,previousNetHits);
+            return true;
+        }
+
+        private void FinishBounce(int player,bool block,Vector3 point,int previousNetHits)
+        {
             if(Ball.Landed)Rules.Land(Ball.FirstLanding.x,Ball.FirstLanding.z);
             else
             {
-                // The rebound can travel back over the net, glance out of
-                // bounds, or drop straight back to the blocker's partner.
-                int team=first.id/2;
-                bool over=first.block && Ball.Velocity.z*Forward(team)>0;
+                int team=player/2;
+                bool over=block && Ball.Velocity.z*Forward(team)>0;
                 Plan(over ? 1-team : team);
                 CheckCourt(point,Ball.Position,previousNetHits!=Ball.NetHits);
             }
-            return true;
+        }
+
+        // The ball can glance off one fingertip into the other hand within
+        // the same 1/120 s step. Use each remaining fraction once, keeping
+        // the intermediate impulses in the replay but out of the touch count.
+        private bool ResolveBlockFingers(int id,Vector3 from,float start,int nets)
+        {
+            if(Ball.NetHits!=nets || start>=.99999f)return false;
+            var before=previousSkin[id];
+            currentSkin.Read(Rigs[id].Body);
+            for(int iteration=0;iteration<4 && start<.99999f && Ball.NetHits==nets;iteration++)
+            {
+                var travel=Ball.SweepEnd-from;
+                var hit=new Brush{time=float.PositiveInfinity,id=-1};
+                void Check(HandSurface prev,HandSurface now,int hand)
+                {
+                    for(int i=0;i<prev.centres.Length;i++)
+                    {
+                        var a=prev.centres[i];var b=now.centres[i];
+                        var delta=b-a;
+                        var gap=from-Vector3.Lerp(a,b,start);
+                        var step=travel-(1-start)*delta;
+                        float radius=HandSurface.radii[i];
+                        if(!SkinTime(gap,step,VolleyBall.Radius+radius,out float t) || t>=hit.time)continue;
+                        var normal=(gap+t*step).normalized;
+                        var speed=Vector3.ClampMagnitude(delta/Dt,6);
+                        if(Vector3.Dot(Ball.IncomingAt(t)-speed,normal)>=-.06f)continue;
+                        hit=new Brush{id=id,time=t,normal=normal,speed=speed,hand=hand,probe=i,
+                            start=a,end=b,radius=radius};
+                    }
+                }
+                Check(before.left,currentSkin.left,0);
+                Check(before.right,currentSkin.right,1);
+                if(hit.id<0 || !Ball.BeforeFloor(hit.time))break;
+                var c=new ContactEvent{tick=Tick,player=id,hand=hit.hand,probe=hit.probe,block=true,
+                    startFraction=start,fraction=Mathf.Lerp(start,1,hit.time),from=from,to=from+travel,
+                    point=from+hit.time*travel,surfaceFrom=hit.start,surfaceTo=hit.end,radius=hit.radius,
+                    normal=hit.normal,surfaceVelocity=hit.speed,incoming=Ball.IncomingAt(hit.time),spinIn=Ball.SpinAt(hit.time)};
+                var spin=c.spinIn;
+                var speed=VolleyBall.Rebound(c.incoming,c.surfaceVelocity,c.normal,.45f,.29f,ref spin);
+                Release(c,speed,spin,true);
+                start=c.fraction;from=c.point;
+            }
+            return brushes.Count>0;
+        }
+
+        // Holding a pose is not enough. An intentional stroke needs an
+        // actual arm contact inside the gesture's active phase. Shoulder,
+        // head and other unplanned collisions retain their passive response.
+        private bool CanDirect(Runner p,int hand,int sample,float when,bool serving)
+        {
+            float age=when-p.meet;
+            bool palm=sample<=HandSurface.Wrist+1;
+            if(serving)return p.action==BeachAction.Serve && hand==1 && palm && age>=-.036f && age<=.082f;
+            if(p.turn!=Hits || when-hitAt<.035f)return false;
+            switch(p.action)
+            {
+                case BeachAction.Spike:
+                case BeachAction.Tip:return hand==1 && palm && age>=-.032f && age<=.052f;
+                case BeachAction.Set:return palm && age>=-.043f && age<=.068f;
+                case BeachAction.Pass:
+                case BeachAction.Dive:return age>=-.057f && age<=.08f;
+                default:return false;
+            }
+        }
+
+        [Serializable] internal sealed class ContactEvent
+        {
+            // Hand is -1 for the body, 0/1 for the left/right arm. The time
+            // in seconds is (tick - 1 + fraction) / 120. Store both sweep
+            // segments so a replay can independently test the intersection.
+            public int tick,player,hand,probe;
+            public bool controlled,block;
+            public float startFraction,fraction,radius;
+            public Vector3 from,to,point,surfaceFrom,surfaceTo,normal,surfaceVelocity;
+            public Vector3 incoming,spinIn,outgoing,spinOut;
+        }
+        internal ContactEvent Impact {get;private set;}
+        private void Release(ContactEvent c,Vector3 velocity,Vector3 spin,bool extra=false)
+        {
+            c.outgoing=velocity;c.spinOut=spin;
+            if(extra)brushes.Add(c);else Impact=c;
+            Ball.Strike(c.point,velocity,spin);
+            Ball.ContinueStrike((1-c.fraction)*Dt);
         }
 
         internal static void VerifyLimbContact()

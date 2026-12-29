@@ -609,7 +609,12 @@ namespace ProjectVolley
                 var turn = Quaternion.Inverse(hips.localRotation);
                 var arm = turn*(upper+1.27f*lower);
                 var knuckles = turn*(shoulder-hips.localPosition)+arm;
-                float space = GaitMotion.Margin(.322f-side*knuckles.x,.045f);
+                // On a cutting step the thigh can open well beyond its
+                // normal line. Leave the curled fingertips room to pass the
+                // upper thigh before the hand swings back past the hip.
+                float flare = side*(turn*(knee-hip)).x;
+                float extra = .032f*Mathf.SmoothStep(0,1,(flare-.145f)/.10f);
+                float space = GaitMotion.Margin(.322f+extra-side*knuckles.x,.045f);
                 float low = Mathf.SmoothStep(0,1,(.41f-knuckles.y)/.40f);
                 float lever = .4f+GaitMotion.Margin(-arm.y-.4f,.11f);
                 float angle = Mathf.Rad2Deg*Mathf.Atan2(space,lever);
