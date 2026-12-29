@@ -9,6 +9,7 @@ namespace ProjectVolley
         internal float ViewYaw, ViewPitch, LookAssist, MoveYaw;
         internal Vector3 AssistedMove, Intent;
         internal int CameraMode;
+        internal bool ManualView;
         private float yawTarget,pitchTarget,yawRate,pitchRate,eyeTurn,eyeLift;
         private float suppressLook,lastLook,releaseYaw,releasePitch;
         private bool walking;
@@ -106,12 +107,12 @@ namespace ProjectVolley
             float window=serve ? .36f : Mathf.Clamp((arrival-hitAt)/3f,.15f,.46f);
             bool local=serve || block || LocalPlay(p);
             bool finish=Rules.RallyOver && Tossed;
-            bool active=local && (block || left<window) && Clock>=suppressLook;
+            bool active=!ManualView && local && (block || left<window) && Clock>=suppressLook;
             if(active)
             {
                 lastLook=Clock; lastLookHits=Hits;
             }
-            bool tail=Clock-lastLook<.17f && Clock>=suppressLook &&
+            bool tail=!ManualView && Clock-lastLook<.17f && Clock>=suppressLook &&
                 (Hits==lastLookHits || Rules.LastPlayer==0);
             float influence=active || tail || finish ? 1 : 0;
             LookAssist=Mathf.MoveTowards(LookAssist,influence,Dt*(influence>0 ? 8 : 5.6f));

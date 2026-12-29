@@ -117,6 +117,7 @@ namespace ProjectVolley
         internal static void Verify()
         {
             BeachRules.Verify();
+            VerifyLimbContact();
             new BeachMatch().VerifyCourtRules();
             new BeachMatch().VerifySetTurn();
             var game=new BeachMatch {Auto=true};

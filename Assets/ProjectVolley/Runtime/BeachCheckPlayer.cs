@@ -284,6 +284,35 @@ namespace ProjectVolley
                 RenderTexture.active=null;
             }
             bool film=Array.IndexOf(args,"-beachFilm")>=0;
+            bool scout=Array.IndexOf(args,"-beachScout")>=0;
+            // One low-resolution contact sheet source per live action plus
+            // off-ball approach and recovery samples across the full game.
+            IEnumerator SampleRally(BeachCourt court,int index)
+            {
+                court.Watch(index,false);
+                var ticks=new System.Collections.Generic.SortedSet<int>();
+                for(int tick=0;tick<court.point.decision;tick+=36)ticks.Add(tick);
+                foreach(int mark in court.point.marks)
+                    for(int offset=-20;offset<=20;offset+=10)ticks.Add(court.point.frames[mark].tick+offset);
+                foreach(int t in ticks)
+                {
+                    if(t<0)continue;
+                    court.cursor=t*BeachMatch.Dt;
+                    court.RenderReview();
+                    yield return null;
+                    lab.view.Render();
+                    var small=RenderTexture.GetTemporary(768,432,0,RenderTextureFormat.ARGB32);
+                    Graphics.Blit(screen,small);
+                    RenderTexture.active=small;
+                    var buf=new Texture2D(768,432,TextureFormat.RGB24,false);
+                    buf.ReadPixels(new Rect(0,0,768,432),0,0);
+                    buf.Apply();
+                    File.WriteAllBytes(Path.Combine(folder,$"r{index+1:00}-{t:0000}.jpg"),buf.EncodeToJPG(90));
+                    UnityEngine.Object.Destroy(buf);
+                    RenderTexture.active=null;
+                    RenderTexture.ReleaseTemporary(small);
+                }
+            }
             int serial=0;
             IEnumerator RenderRun(BeachCourt court,int nr)
             {
@@ -315,6 +344,12 @@ namespace ProjectVolley
                 }
             }
             var c=lab.OpenBeach();
+            if(Array.IndexOf(args,"-beachPilot")>=0)
+            {
+                yield return c.Pilot(folder,CaptureShot);
+                Application.Quit(0);
+                yield break;
+            }
             var g=c.game;
             yield return null;
             CaptureShot("lobby");
@@ -394,6 +429,7 @@ namespace ProjectVolley
                 c.Watch(point,true);
                 c.SeekMark(1);c.RenderReview();
                 if(point==0 || point==3){yield return null;CaptureShot("clip"+point);}
+                if(scout)yield return SampleRally(c,point);
                 if(film && point==1)yield return RenderRun(c,point);
                 if(film && point==0)
                 {

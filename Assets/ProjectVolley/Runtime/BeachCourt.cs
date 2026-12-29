@@ -141,7 +141,8 @@ namespace ProjectVolley
                 var act=ready ? game.Need : p.action;
                 float age=ready ? -Mathf.Max(act==BeachAction.Spike ? .135f : .062f,game.Until) : game.Clock-p.meet;
                 rigs[i].Tick(p.feet,p.velocity,p.yaw,game.Ball.Position,act,age,
-                    ready ? game.Goal : p.target,cam==0 && i==0,p.squat,p.jumpAt-game.Clock);
+                    ready ? game.Goal : p.target,cam==0 && i==0,p.squat,p.jumpAt-game.Clock,
+                    i==0 && !game.Auto ? Quaternion.Euler(game.ViewPitch,game.ViewYaw,0)*Vector3.forward : Vector3.zero);
             }
         }
         private void Step(MotionInput input)
@@ -224,7 +225,11 @@ namespace ProjectVolley
                         float prev=eyes[i].eulerAngles.y;
                         heading=Mathf.MoveTowardsAngle(prev,yaw,11f*follow);
                     }
-                    else heading+=Mathf.Clamp(Mathf.DeltaAngle(p.yaw,yaw),-94,94)*follow;
+                    else
+                    {
+                        float arc=Mathf.DeltaAngle(p.yaw,yaw);
+                        heading+=Mathf.Clamp(arc,-94,94)*follow*Mathf.InverseLerp(161,106,Mathf.Abs(arc));
+                    }
                     pitch=Mathf.Clamp(Mathf.Atan2(-rel.y,Mathf.Max(.046f,flat))*Mathf.Rad2Deg*.91f,-80,70);
                     weight=Mathf.InverseLerp(.04f,.25f,rel.magnitude);
                 }
@@ -233,7 +238,9 @@ namespace ProjectVolley
                 var old=eyes[i].eulerAngles;
                 float blend=snap ? 1 : 1-Mathf.Exp(-BeachMatch.Dt*19*weight);
                 float turn=Mathf.Lerp(blend,1,game.SetLook(i));
-                eyes[i]=Quaternion.Euler(Mathf.LerpAngle(old.x,pitch,blend),Mathf.LerpAngle(old.y,heading,turn),0);
+                var change=new Vector2(Mathf.DeltaAngle(old.x,pitch)*blend,Mathf.DeltaAngle(old.y,heading)*turn);
+                if(!snap)change=Vector2.ClampMagnitude(change,380*BeachMatch.Dt);
+                eyes[i]=Quaternion.Euler(old.x+change.x,old.y+change.y,0);
             }
         }
         private void LiveView()
@@ -428,7 +435,7 @@ namespace ProjectVolley
             Keyboard k=Keyboard.current;
             Mouse m=Mouse.current;
             if(k==null) return false;
-            float dt=Mathf.Min(.1f,Time.unscaledDeltaTime);
+            float dt=pilot ? 1f/60 : Mathf.Min(.1f,Time.unscaledDeltaTime);
             pointer=m==null ? Vector2.negativeInfinity : (new Vector2(m.position.ReadValue().x,Screen.height-m.position.ReadValue().y)-Origin)/Scale;
             clicked=!ignore && m!=null && m.leftButton.wasPressedThisFrame;
             bool quiet=ignore; ignore=false;
@@ -502,6 +509,7 @@ namespace ProjectVolley
             if(k.tabKey.wasPressedThisFrame) {cam=(cam+1)%3;LiveView();}
             if(k.fKey.wasPressedThisFrame)slow=slow==1 ? .35f : 1;
             if(k.uKey.wasPressedThisFrame)hide=!hide;
+            if(k.tKey.wasPressedThisFrame && cam==0)game.ManualView=!game.ManualView;
             pending.Move=Axes(k);pending.Sprint=k.shiftKey.isPressed;
             pending.JumpDown|=k.spaceKey.wasPressedThisFrame;
             pending.JumpUp|=k.spaceKey.wasReleasedThisFrame;

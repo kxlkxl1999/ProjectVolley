@@ -109,6 +109,11 @@ namespace ProjectVolley
             }
             Box(new Rect(32,126,334,31),Tile);
             Center(new Rect(32,126,334,31),$"第 {score.SetNumber} 局    /    {score.Target} 分制     ·     第 {game.PointNumber} 球     ·     {(easy?"Easy":"Pro")}",15,Paper);
+            if(Playing && cam==0)
+            {
+                var hint=new Rect(32,159,334,29);
+                Box(hint,Tile);Center(hint,game.ManualView ? "T   全程自由视角" : "T   触球短跟随",15,Paper);
+            }
             Box(new Rect(960,28,286,40),Night);
             Center(new Rect(960,28,286,40),$"{Cams[cam]}   Tab    ·   {(slow<1?"慢速":"常速")} F   ·   Esc",15,Paper);
         }
@@ -133,9 +138,8 @@ namespace ProjectVolley
             Button(Moment,"H     精彩时刻");
             Button(Continue,score.MatchOver?"返回赛前    Enter":score.SetOver?"下一局    Enter":"下一球    Enter",true,true);
         }
-        private void Guidance()
+        private void Prompt(out string a,out string b)
         {
-            string a,b;
             if(game.Serving)
             {
                 if(score.Server==0)
@@ -165,6 +169,10 @@ namespace ProjectVolley
                 a=game.Blocker==0 ? "靠网起跳   ·   按住左键拦网" : game.GoalTeam==0?"队友接应":"对方组织进攻";
                 b=game.GoalTeam==0?"移动到合适的位置接应队友":"观察球路，准备接球或拦网";
             }
+        }
+        private void Guidance()
+        {
+            Prompt(out var a,out var b);
             Box(new Rect(401,602,478,84),Night);
             Center(new Rect(405,609,470,37),a,22,Gold,true);
             Center(new Rect(405,646,470,31),b,15,Paper);

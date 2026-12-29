@@ -95,13 +95,24 @@ def measure(path, player=None):
         velocity = np.diff(points, axis=0)*(hz/step)[:, None, None]
         dv = 2*np.linalg.norm(np.diff(velocity, axis=0), axis=-1)/(step[1:]+step[:-1])[:, None]
         record(title+"_dv", dv, limit, 2)
+        if title.endswith("_wrist"):
+            record(title+"_speed", np.linalg.norm(velocity, axis=-1), 18, 1)
+
+    def angle(relative):
+        cosine = (np.trace(relative, axis1=-2, axis2=-1)-1)*.5
+        return np.degrees(np.arccos(np.clip(cosine, -1, 1)))
+
+    def rate(title, joint, limit):
+        relative = np.swapaxes(axes[:-1, :, joint], -1, -2) @ axes[1:, :, joint]
+        record(title+"_deg_s", angle(relative)*(hz/step)[:, None], limit, 1)
 
     # Same marker masses as AthleteView.BodyCentre().
     centre = .25*xyz[:, :, 1]+.08*xyz[:, :, 4]
     motion("head", xyz[:, :, 4], 2.5)
-    relative = np.swapaxes(axes[:-1, :, 4], -1, -2) @ axes[1:, :, 4]
-    angle = np.degrees(np.arccos(np.clip((np.trace(relative, axis1=-2, axis2=-1)-1)*.5, -1, 1)))
-    record("head_deg_s", angle*(hz/step)[:, None], 540, 1)
+    rate("head", 4, 540)
+    rate("torso", 2, 750)
+    neck = np.swapaxes(axes[:, :, 2], -1, -2) @ axes[:, :, 4]
+    record("neck_deg", angle(neck), 78.1)
     for side, k in (("left", 0), ("right", 22)):
         wrist, elbow = xyz[:, :, k+11], xyz[:, :, k+10]
         ankle = xyz[:, :, k+6]+scaled[:, :, k+6, :, 1]
@@ -112,6 +123,12 @@ def measure(path, player=None):
         for title, marker, limit in (("wrist", wrist, 6), ("elbow", elbow, 6),
                                      ("knee", xyz[:, :, k+6], 5), ("ankle", ankle, 5)):
             motion(side+"_"+title, marker, limit)
+        rate(side+"_foot", k+7, 1250)
+        rate(side+"_hand", k+11, 2200)
+        for joint, name, length, tolerance in ((9, "upper", .315, 26), (10, "fore", .315, 26),
+                                                (5, "thigh", .427, 3), (6, "calf", .427, 3)):
+            size = np.linalg.norm(scaled[:, :, k+joint, :, 1], axis=-1)
+            record(side+"_"+name+"_drift_mm", 1000*np.abs(size-length), tolerance)
         record(side+"_ankle_gap_mm", 1000*np.linalg.norm(foot-ankle, axis=-1), 1)
         arm = [elbow*(1-f)+wrist*f for f in (0, .25, .5, .75, 1)]
         tips = [xyz[:, :, j]+scaled[:, :, j, :, 2]*length

@@ -15,7 +15,7 @@ namespace ProjectVolley
             internal Vector3 feet, velocity, target, takeoff;
             internal float yaw, squat, jumpAt, jumpHeight, landAt, recover, meet;
             // WASD stays in the original player frame during a receiving pivot.
-            internal float controlYaw, setYaw, yawSpeed, setHold, setLook;
+            internal float controlYaw, setYaw, yawSpeed, setHold, setLook, diveYaw;
             internal int turn;
             internal BeachAction action;
             internal bool takenOff;
@@ -186,6 +186,10 @@ namespace ProjectVolley
                 Need=BeachAction.Dive;
                 Goal=Forecast(.30f,out eta);
                 Spot=Stance(Goal,Need,team);
+                var runner=Players[Receiver];
+                var line=Flat(Goal-runner.feet);
+                runner.diveYaw=line.sqrMagnitude<.01f ? runner.yaw : Mathf.Atan2(line.x,line.z)*Mathf.Rad2Deg;
+                if(Bot(Receiver)) Spot=Flat(Goal)-Face(runner.diveYaw)*Offset(Need).z;
             }
             arrival=Clock+eta;
             Blocker=-1;
@@ -274,6 +278,7 @@ namespace ProjectVolley
             }
             Separate(0,1); Separate(2,3);
             Vector3 from=Ball.Position;
+            RememberLimbs();
             int nets=Ball.NetHits;
             if (tossing && !Tossed) Hold(Players[server]);
             else Ball.Step(Dt);
@@ -291,6 +296,7 @@ namespace ProjectVolley
             }
             if (Ball.Landed)
             {
+                if(TryLimbBounce(from,nets)) return;
                 Rules.Land(Ball.FirstLanding.x,Ball.FirstLanding.z);
                 return;
             }
@@ -317,7 +323,8 @@ namespace ProjectVolley
                     if(p.action!=BeachAction.Block && CanHit(p)) { Send(p); return; }
                 }
             }
-            if (!Rules.RallyOver && Clock-hitAt>.18f) BodyBounce();
+            if(TryLimbBounce(from,nets)) return;
+            if (Rigs==null && !Rules.RallyOver && Clock-hitAt>.18f) BodyBounce();
         }
 
         // The ball is dead for scoring only. Finish the existing trajectories
@@ -363,7 +370,7 @@ namespace ProjectVolley
         {
             Wind(p,act,at,point);
             p.turn=Hits;
-            if(act==BeachAction.Dive) p.recover=at+.62f;
+            if(act==BeachAction.Dive) p.recover=at+1.16f;
         }
         private void Jump(Runner p,float launch,float height)
         {
@@ -406,7 +413,7 @@ namespace ProjectVolley
                 p.velocity.z=0;
             }
             p.feet.z=f*Mathf.Clamp(p.feet.z*f,-11.5f,-.27f);
-            float tail=p.action==BeachAction.Dive ? .81f : p.action==BeachAction.Block ? .28f : .54f;
+            float tail=p.action==BeachAction.Dive ? 1.29f : p.action==BeachAction.Block ? .28f : .54f;
             if (p.action!=BeachAction.Hold && Clock-p.meet>tail) p.action=BeachAction.Ready;
         }
         private void Separate(int a,int b)
@@ -450,7 +457,10 @@ namespace ProjectVolley
                 if(p.turn!=Hits && left<.34f && left>-.035f && (p.recover<Clock || p.meet>Clock))
                 {
                     if(act==BeachAction.Spike && Range(0,1)<.18f) act=BeachAction.Tip;
-                    Prepare(p,act,Clock+left,block ? blockPoint : Goal);
+                    // A late ball behind the hips is a chase, not a
+                    // backwards dive. Plant only after the turn is viable.
+                    if(act!=BeachAction.Dive || left>.15f && Vector3.Angle(Face(p.yaw),Flat(Goal-p.feet))<76)
+                        Prepare(p,act,Clock+left,block ? blockPoint : Goal);
                 }
             }
             else if (team==GoalTeam && Rules.LastTeam!=team)
@@ -472,14 +482,15 @@ namespace ProjectVolley
             Drive(p,desired);
             float turn=take || block || p.action!=BeachAction.Ready ? 0 :
                 Mathf.Clamp(Mathf.Atan2((Ball.Position.x-p.feet.x)*s,Mathf.Max(1,Mathf.Abs(Ball.Position.z-p.feet.z)))*Mathf.Rad2Deg,-46,46);
-            p.controlYaw=(s>0 ? 0 : 180)+turn;
+            bool chase=take && Need==BeachAction.Dive || p.action==BeachAction.Dive && Clock-p.meet<.47f;
+            p.controlYaw=chase ? p.diveYaw : (s>0 ? 0 : 180)+turn;
         }
         private float holdingRelease;
         private void Human(Runner p,MotionInput input)
         {
             float s=Forward(0);
             ReadLook(p,input);
-            if (input.JumpDown && !p.Air && p.landAt<Clock-.09f)
+            if (input.JumpDown && p.recover<Clock && !p.Air && p.landAt<Clock-.09f)
             {
                 holdStart=Clock; charging=true;
             }
@@ -523,6 +534,7 @@ namespace ProjectVolley
             else if(High(act)) act=BeachAction.Pass;
             else if (act==BeachAction.Dive || input.Sprint && input.Move.sqrMagnitude>.1f &&
                 (Spot-p.feet).magnitude>1.25f) act=BeachAction.Dive;
+            if(act==BeachAction.Dive && Vector3.Angle(Face(p.yaw),Flat(Goal-p.feet))>100)return;
             float at=arrival;
             Vector3 target=Goal;
             if(GoalTeam!=0 || (act!=Need && !(High(act)&&High(Need))))
@@ -576,7 +588,9 @@ namespace ProjectVolley
             // The analytic envelope is also used in the headless tactical
             // check. In play the articulated arms must actually be close.
             if (Rigs==null) return Gap(p)<extra;
-            return Gap(p)<(act==BeachAction.Block ? .275f : act==BeachAction.Set ? .236f : act==BeachAction.Pass ? .182f : .213f);
+            // A block in the actual game requires a swept contact with the rig.
+            if(act==BeachAction.Block)return false;
+            return Gap(p)<(act==BeachAction.Set ? .236f : act==BeachAction.Pass ? .182f : .213f);
         }
         private void BodyBounce()
         {
