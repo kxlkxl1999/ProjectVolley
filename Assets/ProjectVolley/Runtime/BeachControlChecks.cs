@@ -55,6 +55,20 @@ namespace ProjectVolley
                     throw new InvalidOperationException("Horizontal camera clamped during toss");
             }
 
+            // Mouse-only pitch/yaw must remain unchanged through a high
+            // arc and a catch attempt with auto tracking switched off.
+            game.ManualView=true;
+            first=2; easy=true;
+            Start(false,348);
+            for(int i=0;i<680 && Playing;i++)
+            {
+                var input=Script(game);
+                Step(input);
+                if(game.LookAssist!=0 || Mathf.Abs(game.ViewPitch)>.01f ||
+                    Mathf.Abs(Mathf.DeltaAngle(game.ViewYaw,0))>.01f)
+                    throw new InvalidOperationException("Manual beach camera override");
+            }
+            game.ManualView=false;
             if(Directory.Exists(dir))
             {
                 int nr=0;

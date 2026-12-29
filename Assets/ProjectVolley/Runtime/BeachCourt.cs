@@ -142,7 +142,8 @@ namespace ProjectVolley
                 float age=ready ? -Mathf.Max(act==BeachAction.Spike ? .135f : .062f,game.Until) : game.Clock-p.meet;
                 rigs[i].Tick(p.feet,p.velocity,p.yaw,game.Ball.Position,act,age,
                     ready ? game.Goal : p.target,cam==0 && i==0,p.squat,p.jumpAt-game.Clock,
-                    i==0 && !game.Auto ? Quaternion.Euler(game.ViewPitch,game.ViewYaw,0)*Vector3.forward : Vector3.zero);
+                    i==0 && !game.Auto ? Quaternion.Euler(game.ViewPitch,game.ViewYaw,0)*Vector3.forward : Vector3.zero,
+                    i==game.Receiver && (game.Need==BeachAction.Spike || game.Need==BeachAction.Tip) ? game.Until : -1f);
             }
         }
         private void Step(MotionInput input)

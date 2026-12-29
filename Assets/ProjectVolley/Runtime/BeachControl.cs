@@ -106,13 +106,16 @@ namespace ProjectVolley
             float left=serve ? UntilServe : Until;
             float window=serve ? .36f : Mathf.Clamp((arrival-hitAt)/3f,.15f,.46f);
             bool local=serve || block || LocalPlay(p);
-            bool finish=Rules.RallyOver && Tossed;
+            bool finish=Rules.RallyOver && Tossed && !ManualView;
             bool active=!ManualView && local && (block || left<window) && Clock>=suppressLook;
             if(active)
             {
                 lastLook=Clock; lastLookHits=Hits;
             }
-            bool tail=!ManualView && Clock-lastLook<.17f && Clock>=suppressLook &&
+            // Keep the exit in view briefly after a personal touch. A manual
+            // look cancels this and must not re-engage when the mouse stops.
+            if(Clock<suppressLook || ManualView)lastLook=-10;
+            bool tail=!ManualView && Clock-lastLook<(Rules.LastPlayer==0 ? .24f : .14f) && Clock>=suppressLook &&
                 (Hits==lastLookHits || Rules.LastPlayer==0);
             float influence=active || tail || finish ? 1 : 0;
             LookAssist=Mathf.MoveTowards(LookAssist,influence,Dt*(influence>0 ? 8 : 5.6f));
@@ -135,7 +138,16 @@ namespace ProjectVolley
             else if(tail && Rules.LastPlayer==0)
             {
                 releasePitch=vertical;
-                if(p.setLook>.8f)releaseYaw=p.yaw;
+                if(p.setLook>.8f && LastAction=="二传")releaseYaw=p.yaw;
+                else if(Mathf.Abs(manualDelta)<85 && flat>.21f)
+                    releaseYaw=p.controlYaw+Mathf.Clamp(manualDelta,-48,48);
+                // Don't rebound into an empty sky when a player looked
+                // almost straight up to judge the ball's descent.
+                if(Pitch<-35 && vertical>-32)
+                {
+                    pitchTarget=Mathf.Max(pitchTarget,Mathf.Min(-18,vertical));
+                    Pitch=Mathf.MoveTowards(Pitch,pitchTarget,Dt*185);
+                }
             }
             if(LookAssist==0 && Mathf.Abs(Mathf.DeltaAngle(ViewYaw,p.controlYaw))<.08f &&
                 Mathf.Abs(ViewPitch-Pitch)<.08f)

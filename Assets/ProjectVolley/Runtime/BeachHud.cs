@@ -51,9 +51,9 @@ namespace ProjectVolley
                 if(!hide || page==Page.Result)Scoreboard();
                 if(Coasting)
                 {
-                    var stripe=new Rect(32,166,334,37);
+                    var stripe=new Rect(32,166,475,37);
                     Box(stripe,Night);
-                    Center(stripe,(score.Winner==0?"我方":"对方")+"得分   ·   B  反馈     V  回放",16,score.Winner==0?Aqua:Coral);
+                    Center(stripe,(score.Winner==0?"我方":"对方")+"得分   ·   "+Verdict+"   ·   B  反馈   V  回放",16,score.Winner==0?Aqua:Coral);
                 }
                 else if(page==Page.Result) Result();
                 else if(!hide) Guidance();
@@ -123,6 +123,19 @@ namespace ProjectVolley
             string notice=lab.Dialog.Notice;
             Center(rect,string.IsNullOrEmpty(notice) ? "B   语音 / 文字反馈      ·      L   沙排反馈记录" : notice,16,Aqua);
         }
+        private string LastPlay => score.LastPlayer<0 ? "" : Names[score.LastPlayer]+"  "+game.LastAction;
+        private string Verdict
+        {
+            get
+            {
+                if(score.LastPlayer<0)return score.Reason;
+                string reason=score.Reason;
+                if(reason=="界内落地")
+                    reason=score.Winner==1 ? "落在我方场内" : "落在对方场内";
+                else if(reason=="最后触球出界")reason="出界";
+                return LastPlay+"  ·  "+reason;
+            }
+        }
         private void Result()
         {
             NoteHint(new Rect(298,425,689,40));
@@ -133,7 +146,7 @@ namespace ProjectVolley
                 (score.Winner==0 ? "我方" : "对方")+(score.SetOver?"赢下本局":"得分");
             Center(new Rect(320,487,642,56),title+"    ·    "+score.Points(0)+"  —  "+score.Points(1),31,c,true);
             string next=score.MatchOver ? "本场结束" : score.SetOver ? "下一局" : Names[score.NextServer(score.Winner)]+"发球";
-            Center(new Rect(320,542,642,38),score.Reason+"     /     "+game.Hits+" 次触球     /     "+(score.SideChanged?"换边  ·  ":"")+next,18,Paper);
+            Center(new Rect(320,542,642,38),Verdict+"     /     "+game.Hits+" 次触球     /     "+(score.SideChanged?"换边  ·  ":"")+next,18,Paper);
             Button(Review,"V     回放这一球");
             Button(Moment,"H     精彩时刻");
             Button(Continue,score.MatchOver?"返回赛前    Enter":score.SetOver?"下一局    Enter":"下一球    Enter",true,true);
@@ -150,24 +163,60 @@ namespace ProjectVolley
                 }
                 else {a=Names[score.Server]+"准备发球";b="WASD 调整站位，来球时点左键接球";}
             }
+            else if(game.Players[0].action==BeachAction.Dive && game.Clock-game.Players[0].meet<.45f)
+            {
+                a="扑救中";
+                b="已向前扑出，准备撑地起身";
+            }
+            else if(game.Players[0].action==BeachAction.Block && game.Players[0].landAt>game.Clock)
+            {
+                a="拦网中";
+                b="按住左键伸手，松开收手";
+            }
+            else if(score.Touches==3 && score.LastTeam==0)
+            {
+                a=LastPlay+"   ·   已满三触";
+                b="观察对方接球，准备防守";
+            }
             else if(game.Receiver==0 && game.Until>-.1f && game.Blocker!=0)
             {
                 var gap=Quaternion.Euler(0,-game.MoveYaw,0)*(game.Spot-game.Players[0].feet);
-                bool far=Mathf.Max(Mathf.Abs(gap.x),Mathf.Abs(gap.z))>.53f;
-                string move=(gap.x<-.46f?"左":gap.x>.46f?"右":"")+(gap.z>.46f?"前":gap.z<-.46f?"后":"");
+                bool far=Mathf.Max(Mathf.Abs(gap.x),Mathf.Abs(gap.z))>.27f;
+                string move=(gap.x<-.24f?"左":gap.x>.24f?"右":"")+(gap.z>.24f?"前":gap.z<-.24f?"后":"");
                 bool attack=game.Need==BeachAction.Spike;
                 string action=attack?"进攻":game.Need==BeachAction.Set?"二传":game.Need==BeachAction.Dive?"扑救":"一传";
                 bool close=game.Until<(easy ? .35f : attack ? .28f : .22f);
                 a=far && !close ? "往"+move+"移动   ·   "+action : close?"左键   "+action : "准备"+action;
                 if(game.Players[0].turn==game.Hits) a=action+"中";
-                if(attack && !close && game.Until<.78f)
-                    a=game.Until>.55f ? "按住空格蓄力" : "松开空格起跳";
-                b=attack?"按住空格蓄力，起跳后左键扣球或右键轻拍":"左键迎球    ·    Shift + 方向 + 左键扑救";
+                if(attack && game.Until<.78f && game.Players[0].turn!=game.Hits)
+                {
+                    var p=game.Players[0];
+                    if(game.Charging)a=game.Until>.55f ? "保持蓄力" : "松开空格起跳";
+                    else if(!p.Air && p.landAt>game.Clock)a="起跳中";
+                    else if(!p.Air)a=game.Until>.55f ? "按住空格蓄力" :
+                        game.Until>.29f ? "点按空格小跳" : "左键处理球";
+                }
+                b=far && close ? "还要往"+move+"移动" :
+                    attack ? (game.Players[0].Air ? "左键扣球或右键轻拍" : "松开空格起跳，空中左键扣球或右键轻拍") :
+                    game.Need==BeachAction.Set ? "站到球下，点左键传给队友" : "左键迎球    ·    Shift + 方向 + 左键扑救";
             }
             else
             {
-                a=game.Blocker==0 ? "靠网起跳   ·   按住左键拦网" : game.GoalTeam==0?"队友接应":"对方组织进攻";
-                b=game.GoalTeam==0?"移动到合适的位置接应队友":"观察球路，准备接球或拦网";
+                if(game.GoalTeam==0 && game.Receiver==1)
+                {
+                    bool pass=score.LastTeam!=0;
+                    a=pass ? (score.LastServe?"队友接发":"队友接球") : score.Touches==1?"队友二传":"队友进攻";
+                    b=pass ? "往网前移动，准备二传" : score.Touches==1 ? "拉开准备助跑，等队友传球" : "靠近队友身后，保护拦回球";
+                }
+                else
+                {
+                    float depth=Mathf.Abs(game.Players[0].feet.z);
+                    bool front=!game.Crossed && score.LastTeam==1 && !score.LastServe &&
+                        (game.Blocker==0 || depth<2.2f);
+                    a=front ? depth>=1.18f ? "拦网需要再靠近球网" :
+                        game.Players[0].Air ? "按住左键拦网" : "松开空格起跳，按住左键拦网" : "对方组织进攻";
+                    b=front ? "左键伸手，松开收手" : "观察球路，准备接球或拦网";
+                }
             }
         }
         private void Guidance()
@@ -179,7 +228,7 @@ namespace ProjectVolley
             if(score.Live && score.LastPlayer>=0)
             {
                 var r=new Rect(968,76,278,34);Box(r,Tile);
-                Center(r,Names[score.LastPlayer]+"    /    "+(score.LastServe?"发球":$"第 {score.Touches} 触"),16,Paper);
+                Center(r,LastPlay+(score.LastServe?"":$"   /   第 {score.Touches} 触"),16,Paper);
             }
         }
         private void DrawReview()

@@ -23,7 +23,10 @@ namespace ProjectVolley
             var keyboard=InputSystem.AddDevice<Keyboard>();
             var mouse=InputSystem.AddDevice<Mouse>();
             var keys=new List<Key>();
-            first=2;easy=Array.IndexOf(Environment.GetCommandLineArgs(),"-pilotPro")<0;
+            bool film=Array.IndexOf(Environment.GetCommandLineArgs(),"-pilotFilm")>=0;
+            int render=0;
+            first=Array.IndexOf(Environment.GetCommandLineArgs(),"-pilotServe")>=0 ? 0 : 2;
+            easy=Array.IndexOf(Environment.GetCommandLineArgs(),"-pilotPro")<0;
             Start(false,348);
             for(int serial=0; ; serial++)
             {
@@ -36,9 +39,9 @@ namespace ProjectVolley
                     Prompt(out var a,out var b);
                     prompt=a+"   "+b+"   T "+(game.ManualView ? "全程自由视角" : "触球短跟随");
                     if(score.Live && score.LastPlayer>=0)
-                        prompt+="   "+Names[score.LastPlayer]+" "+(score.LastServe?"发球":$"第 {score.Touches} 触");
+                        prompt+="   "+LastPlay+(score.LastServe?"":$" 第 {score.Touches} 触");
                 }
-                else prompt=(score.Winner==0?"我方得分":"对方得分")+"   "+score.Reason+"   Enter 下一球";
+                else prompt=(score.Winner==0?"我方得分":"对方得分")+"   "+Verdict+"   Enter 下一球";
                 File.WriteAllText(Path.Combine(folder,"out"+z+".txt"),$"蓝队 我方 {score.Points(0)} — {score.Points(1)} 橙队 对方   {(easy?"Easy":"Pro")}   {prompt}");
                 var file=Path.Combine(folder,"in"+(serial+1).ToString("D4")+".txt");
                 var deadline=Time.realtimeSinceStartup+900;
@@ -82,6 +85,7 @@ namespace ProjectVolley
                         yield return null;
                         keyboard.MakeCurrent();mouse.MakeCurrent();
                         Update();
+                        if(film && (render++ & 1)==0)capture("play"+(render/2).ToString("D4"));
                     }
                 }
             }

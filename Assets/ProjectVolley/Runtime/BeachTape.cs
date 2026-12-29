@@ -25,7 +25,7 @@ namespace ProjectVolley
             public int receiver,blocker,cameraMode;
             public float moveYaw,manualYaw,follow;
             public Vector3 intent,assist;
-            public bool trimActive,preparing;
+            public bool trimActive,preparing,manualView;
             public Vector3 goal;
             public Quaternion spin;
             public NetState net;
@@ -127,7 +127,7 @@ namespace ProjectVolley
                 spin=g.Ball.Rotation,net=g.Ball.Net,action=g.Event,last=g.Rules.LastPlayer,actor=g.LastActor,
                 hits=g.Hits,touches=g.Rules.Touches,angular=g.Ball.Spin,actors=new Actor[4],
                 receiver=g.Receiver,blocker=g.Blocker,goal=g.Goal,cameraMode=g.CameraMode,
-                moveYaw=g.MoveYaw,manualYaw=g.Players[0].controlYaw,follow=g.LookAssist,
+                moveYaw=g.MoveYaw,manualYaw=g.Players[0].controlYaw,follow=g.LookAssist,manualView=g.ManualView,
                 intent=g.Intent,assist=g.AssistedMove,trimActive=g.Steer,preparing=g.VisualReady(g.Players[0])};
             for(int i=0;i<4;i++)
             {
