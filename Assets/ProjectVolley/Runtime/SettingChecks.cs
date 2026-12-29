@@ -18,6 +18,12 @@ namespace ProjectVolley
                 float early = 0, middle = 0, priorPalm = 0, cushionBottom = 0;
                 float releaseSpeed = 0;
                 var wrist = t.Body.Root.Find("Right hand");
+                var chest = t.Body.Root.Find("Raglan jersey");
+                var shoulder = t.Body.Root.Find("Right upper arm");
+                var elbow = t.Body.Root.Find("Right forearm");
+                float Bend() => Vector3.Angle(elbow.position-shoulder.position,wrist.position-elbow.position);
+                var neck = t.Body.Root.Find("Neck");
+                var skull = t.Body.Root.Find("Head");
                 var finger = wrist.Find("Right middle 1").Find("Right middle 2");
                 Quaternion loadedWrist = Quaternion.identity, loadedFinger = Quaternion.identity;
                 bool pin = false;
@@ -25,6 +31,8 @@ namespace ProjectVolley
                 {
                     bool press = n == (lead ?? (easy ? 30 : 20)) && active;
                     var lastPalm = t.last.r1;
+                    var priorSocket = chest.InverseTransformPoint(shoulder.position);
+                    float priorBend = Bend();
                     t.Tick(new MotionInput {
                         Move = move && drill == Drill.LowSet && n <= 120 ? Vector2.up : Vector2.zero,
                         Sprint = drill == Drill.LowSet,
@@ -33,6 +41,21 @@ namespace ProjectVolley
                         Pass = press && !fast, RightClick = press && fast,
                         SetTarget = n == 10 ? number : 0
                     });
+                    if (jump && t.Report.passed && !t.Player.Grounded && t.Clock-t.Report.contactTime<.16f)
+                    {
+                        // Check the final pressed pose, including the airborne
+                        // mass correction, rather than the intermediate reach.
+                        var socket=chest.InverseTransformPoint(shoulder.position);
+                        if (socket.y>.483f+.115f || socket.y-priorSocket.y>.012f)
+                            throw new InvalidOperationException($"Set shoulder lift {drill}: {priorSocket:F4} to {socket:F4}");
+                        if (Mathf.Abs(Bend()-priorBend)>17)
+                            throw new InvalidOperationException($"Set elbow snap {drill}: {priorBend:F1} to {Bend():F1}");
+                        var collar=chest.TransformPoint(Vector3.up*.526f);
+                        var baseOfHead=skull.TransformPoint(new Vector3(0,-.068f,-.025f));
+                        if (Vector3.Distance(neck.position,collar)>.0001f ||
+                            Vector3.Distance(neck.TransformPoint(Vector3.up),baseOfHead)>.0001f)
+                            throw new InvalidOperationException($"Set neck detached {drill} at {t.Clock:F3}");
+                    }
                     if (t.Report.passed && t.Ball.Velocity.y<0 && t.Ball.Position.y >= 2.94f &&
                         t.Ball.Position.y < 3.01f && Mathf.Abs(t.Ball.Position.x+3.95f)<.35f) pin=true;
                     if (drill==Drill.LowSet && t.Report.passed && t.Clock-t.Report.contactTime<Dt*.5f)

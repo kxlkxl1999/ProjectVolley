@@ -127,7 +127,8 @@ namespace ProjectVolley
                 if (!pressing && age>.19f) pressureActive=false;
             }
             float since=Clock-Report.contactTime;
-            Body.PressFingers(pressureShift,!Player.Grounded,Ease(since,0,.052f)*Ease(since,.18f,.074f));
+            Body.PressFingers(pressureShift,!Player.Grounded,Ease(since,0,.052f)*Ease(since,.18f,.074f),
+                cushionTicks>1);
         }
 
         private void ReleaseOverhead()
@@ -145,7 +146,10 @@ namespace ProjectVolley
             {
                 r.maxSupportGap=Mathf.Max(r.maxSupportGap,priorGap);
                 r.supportPulses++;
-                Ball.Strike(Ball.Position,CushionSpeed(--cushionTicks),Ball.Spin);
+                var speed=CushionSpeed(--cushionTicks);
+                if (!Player.Grounded)
+                    Body.FlightRecoil(Ball.Velocity-speed,Ball.Position-r.surfaceNormal*VolleyBall.Radius,0);
+                Ball.Strike(Ball.Position,speed,Ball.Spin);
             }
             if (cushionTicks==0)
             {
@@ -157,7 +161,7 @@ namespace ProjectVolley
 
     public sealed partial class AthleteView
     {
-        internal void PressFingers(Vector3[] shift,bool flying,float protraction)
+        internal void PressFingers(Vector3[] shift,bool flying,float protraction,bool holding)
         {
             Vector3 centre=flying ? BodyCentre() : Vector3.zero;
             for (int i=0;i<2;i++)
@@ -176,9 +180,27 @@ namespace ProjectVolley
                 float travel=reach-.054f*(1-Mathf.Exp(-reach/.054f));
                 float slide=.058f*(1-Mathf.Exp(-travel/.058f))*protraction;
                 shoulder+=arm.normalized*Mathf.Max(slide,Mathf.Clamp(arm.magnitude-.642f,0,.024f));
-                wrist=shoulder+Vector3.ClampMagnitude(wrist-shoulder,.648f);
+                // The overhead reach and fingertip drive share one shoulder
+                // girdle. Budget their combined travel in the chest frame.
+                // Extend at the elbow before moving a loaded fingertip.
+                var offset=Quaternion.Inverse(trunk.localRotation)*(shoulder-trunk.localPosition);
+                float excess=Mathf.Max(0,offset.y-(.483f+.092f));
+                offset.y+=.018f*(1-Mathf.Exp(-excess/.018f))-excess;
+                offset=Vector3.MoveTowards(lastFrame.shoulders[i],offset,1.02f*TrainingTrial.Dt);
+                shoulder=trunk.localPosition+trunk.localRotation*offset;
+                // Near full reach a few extra millimetres can snap the
+                // elbow straight. Limit the half-angle of the two links,
+                // keeping a little shoulder travel until the pads unload.
+                float half=Mathf.Acos(Mathf.Clamp01(lastFrame.spans[i].magnitude/.630f));
+                float opening=(holding ? 760 : 620)*Mathf.Deg2Rad*TrainingTrial.Dt;
+                float limit=.630f*Mathf.Cos(Mathf.Max(.116f,half-opening));
+                var axis=wrist-shoulder;
+                if (holding) shoulder+=axis.normalized*Mathf.Clamp(axis.magnitude-limit,0,.004f);
+                offset=Quaternion.Inverse(trunk.localRotation)*(shoulder-trunk.localPosition);
+                int side=2*i-1;
+                shoulder=MoveShoulder(l,side,offset.y-.483f,offset.z,.201f-side*offset.x);
+                wrist=shoulder+Vector3.ClampMagnitude(wrist-shoulder,limit);
                 var elbow=BendArm(shoulder,wrist,l.fore.localPosition,l.fore.localPosition-source,1);
-                l.shoulder.localPosition=shoulder;
                 PlaceArm(l,shoulder,elbow,wrist);
                 l.hand.localPosition=wrist;
                 FinishArm(i,false);

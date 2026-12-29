@@ -458,6 +458,53 @@ namespace ProjectVolley
 
     public sealed partial class AthleteView
     {
+        // A long step may clear both ankles but still put a bent knee into
+        // the other thigh. Check the two leg chains in three dimensions.
+        // Rotate the knee around the hip-ankle axis so neither footprint
+        // nor either bone length changes.
+        internal void ClearSandKnees(float weight)
+        {
+            var lh=limbs[0].thigh.localPosition;
+            var rh=limbs[1].thigh.localPosition;
+            var lk=limbs[0].calf.localPosition;
+            var rk=limbs[1].calf.localPosition;
+            var la=limbs[0].shoe.localPosition+limbs[0].shoe.localRotation*Vector3.up*.097f;
+            var ra=limbs[1].shoe.localPosition+limbs[1].shoe.localRotation*Vector3.up*.097f;
+            float Gap(Vector3 a,Vector3 b,Vector3 c,Vector3 d)
+            {
+                var u=b-a;
+                var v=d-c;
+                var w=a-c;
+                float x=Vector3.Dot(u,u),y=Vector3.Dot(v,v),z=Vector3.Dot(u,v);
+                float p=Vector3.Dot(u,w),q=Vector3.Dot(v,w);
+                float s=Mathf.Clamp01((z*q-y*p)/Mathf.Max(1e-9f,x*y-z*z));
+                float t=Mathf.Clamp01((z*s+q)/y);
+                s=Mathf.Clamp01((z*t-p)/x);
+                return (w+s*u-t*v).magnitude;
+            }
+            var lm=Vector3.Lerp(lh,lk,.54f);
+            var rm=Vector3.Lerp(rh,rk,.54f);
+            float thighs=Mathf.Min(Gap(lm,lk,rh,rk),Gap(rm,rk,lh,lk));
+            float shins=Gap(lk,la,rk,ra);
+            float open=weight*GaitMotion.Margin(Mathf.Max(.198f-thighs,.15f-shins),.026f);
+            if (open<=0) return;
+            void Guide(int i,Vector3 hip,Vector3 knee,Vector3 ankle)
+            {
+                var axis=(ankle-hip).normalized;
+                var centre=.5f*(hip+ankle);
+                var pole=knee-centre;
+                var outwards=hips.localRotation*Vector3.right*(2*i-1);
+                float lever=Vector3.Dot(Vector3.Cross(axis,pole),outwards);
+                float turn=Mathf.Clamp(open*lever/(lever*lever+.004f),-.27f,.27f);
+                pole=Quaternion.AngleAxis(turn*Mathf.Rad2Deg,axis)*pole;
+                Segment(limbs[i].thigh,hip,centre+pole);
+                Segment(limbs[i].calf,centre+pole,ankle);
+                beachKnees[i]=root.TransformDirection(pole);
+            }
+            Guide(0,lh,lk,la);
+            Guide(1,rh,rk,ra);
+        }
+
         internal int jumpFoot = -1;
         private float jumpWait;
         private GaitMotion.Shoe jumpStride;

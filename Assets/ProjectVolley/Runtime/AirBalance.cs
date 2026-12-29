@@ -2,6 +2,18 @@ using UnityEngine;
 
 namespace ProjectVolley
 {
+    internal sealed partial class TrainingTrial
+    {
+        internal float AttackSide => IsAttack && strikingLeft ? -1 : 1;
+        internal bool SingleReach => IsSet && settingForm==SettingForm.Single;
+        internal bool PowerReach => powerStroke.Active;
+        // A late swing can pass through its full reach after the feed has
+        // already gone by. Ease into the actual command's clock on input.
+        internal float AirSwing => IsAttack && swingStart>=0 ?
+            Mathf.Lerp(-Remaining,Clock-swingStart-AttackLead-Dt,Ease(Clock-Report.clickTime,0,.066f)) :
+            -Remaining;
+    }
+
     public sealed partial class AthleteView
     {
         // The animation describes relative limb motion. During a jump it
@@ -12,7 +24,7 @@ namespace ProjectVolley
         private sealed class FlightFrame
         {
             internal readonly Vector3[] radius = new Vector3[16];
-            internal Vector3 accumulated;
+            internal Vector3 accumulated, externalMoment;
             internal void Read(AthleteView body,Vector3 centre,Quaternion axes)
             {
                 radius[0]=axes*(body.hips.localPosition-centre);
@@ -36,33 +48,84 @@ namespace ProjectVolley
                 .139f,.022f,.014f,.05f,.0725f,.03f,.0075f,
                 .139f,.022f,.014f,.05f,.0725f,.03f,.0075f};
 
-            // Integrated r x v and diagonal inertia about the moving COM
-            // in the launch frame. The world-space root translation cancels.
-            internal Vector3 Difference(FlightFrame previous,Vector3 desired)
+            // Integrated r x v about the moving COM in the launch frame.
+            // The existing beach solver uses the diagonal approximation.
+            // In the gym use the full tensor: a reach well to one side
+            // couples the pitch, roll and yaw of the airborne body.
+            internal Vector3 Difference(FlightFrame previous,Vector3 desired,bool coupled=false)
             {
                 var swept=Vector3.zero;
                 var inertia=Vector3.zero;
+                var products=Vector3.zero;
                 for (int j=0;j<radius.Length;j++)
                 {
                     Vector3 r=radius[j],p=previous.radius[j],m=.5f*(p+r);
                     swept+=Mass[j]*Vector3.Cross(p,r);
                     inertia+=Mass[j]*(m.sqrMagnitude*Vector3.one-Vector3.Scale(m,m));
+                    if (coupled) products-=Mass[j]*new Vector3(m.y*m.z,m.z*m.x,m.x*m.y);
                 }
                 var delta=TrainingTrial.Dt*desired-swept;
-                var offset=new Vector3(delta.x/inertia.x,delta.y/inertia.y,delta.z/inertia.z);
-                return Vector3.ClampMagnitude(offset*Mathf.Rad2Deg,TrainingTrial.Dt*215);
+                if (!coupled)
+                {
+                    var diagonal=new Vector3(delta.x/inertia.x,delta.y/inertia.y,delta.z/inertia.z);
+                    return Vector3.ClampMagnitude(diagonal*Mathf.Rad2Deg,TrainingTrial.Dt*215);
+                }
+                var x=new Vector3(inertia.x,products.z,products.y);
+                var y=new Vector3(products.z,inertia.y,products.x);
+                var z=new Vector3(products.y,products.x,inertia.z);
+                var yz=Vector3.Cross(y,z);
+                var offset=(delta.x*yz+delta.y*Vector3.Cross(z,x)+delta.z*Vector3.Cross(x,y))/
+                    Mathf.Max(1e-8f,Vector3.Dot(x,yz));
+                return Vector3.ClampMagnitude(offset*Mathf.Rad2Deg,TrainingTrial.Dt*270);
             }
         }
 
         private FlightFrame priorFlight=new FlightFrame(),currentFlight=new FlightFrame();
         private int flightStamp=-1;
+        private Vector3 jumpCentre,jumpOffset,jumpRecoil,jumpMoment;
+
+        internal void FlightRecoil(Vector3 change,Vector3 point,float tail)
+        {
+            // Same nominal 77 kg player as the beach rig. Change is the
+            // ball's incoming minus outgoing velocity at this contact.
+            const float ballToBody=.27f/77f;
+            var kick=change*ballToBody;
+            jumpRecoil+=kick;
+            jumpOffset+=kick*tail;
+            jumpMoment+=Quaternion.Inverse(launchPose.facing)*Vector3.Cross(point-root.TransformPoint(BodyCentre()),kick);
+        }
+
+        private void SettleFlightCentre()
+        {
+            var residual=jumpCentre-BodyCentre();
+            if (residual.sqrMagnitude<1e-12f) return;
+            // The arms and their sockets keep the calibrated swept path.
+            // Translate the other 65% of the body mass as one assembly.
+            const float movingMass=.25f+.08f+2*(.05f+.0725f+.03f+.0075f);
+            var shift=Vector3.ClampMagnitude(residual/movingMass,.004f);
+            var remainder=residual-movingMass*shift;
+            if (remainder.sqrMagnitude>1e-12f) TranslatePose(remainder,false);
+            hips.localPosition+=shift;
+            trunk.localPosition+=shift;
+            head.localPosition+=shift;
+            neckBone.localPosition+=shift;
+            var chest=Quaternion.Inverse(trunk.localRotation)*shift;
+            for (int i=0;i<2;i++)
+            {
+                var leg=limbs[i];
+                leg.thigh.localPosition+=shift;
+                leg.calf.localPosition+=shift;
+                leg.shoe.localPosition+=shift;
+                nextFrame.shoulders[i]-=chest;
+            }
+        }
 
         private static void SpinLink(Transform node,Vector3 centre,Quaternion turn)
         {
             node.SetLocalPositionAndRotation(centre+turn*(node.localPosition-centre),turn*node.localRotation);
         }
 
-        private void BalanceInAir(TrainingTrial t,Vector3 centre,float elapsed,float duration,float running,
+        private void BalanceInAir(TrainingTrial t,Vector3 centre,float elapsed,float duration,
             bool loose,bool block)
         {
             if (flightStamp!=t.PoseStep)
@@ -71,37 +134,54 @@ namespace ProjectVolley
                 priorFlight=currentFlight;
                 currentFlight=swap;
                 flightStamp=t.PoseStep;
+                currentFlight.externalMoment=jumpMoment;
             }
             var axes=Quaternion.Inverse(launchPose.facing)*root.rotation;
             currentFlight.Read(this,centre,axes);
-            // A loaded running approach turns the torso back as the knees
-            // rise. A stationary extension starts with a little forward turn.
-            // A foot set ahead of the pelvis gives a different takeoff
-            // moment from a trailing one. Approximate the contribution of
-            // the lower limbs while they fold back under the launch point.
-            float sole=.5f*(launchPose.links[0].foot.z+launchPose.links[1].foot.z)-launchPose.pelvis.z;
-            float entry=Mathf.Clamp(.014f+.33f*sole,-.105f,.128f);
-            // The take-off impulse for the overhead reach includes the
-            // forward rotation of both raised arms. Share it across the
-            // flight instead of pitching the torso just before contact.
-            float initial=loose ? Mathf.Lerp(.042f,-.04f,running) :
-                block || t.IsSet ? .12f : t.ServeJump ? Mathf.Clamp(entry,-.042f,.012f) : entry;
-            float through=-t.Remaining;
-            float target=loose ? initial : Mathf.Lerp(initial,block || t.IsSet ? -.072f : -.012f,
-                Ramp(through,-.008f,.016f));
-            var increment=currentFlight.Difference(priorFlight,Vector3.right*target);
-            var turn=priorFlight.accumulated+increment*Ramp(elapsed,0,.027f);
-            // Accumulation is relative to an unturned pose at the instant
-            // of the scheduled strike. Do not change the reach test or wait
-            // for contact to finish a swing.
+            // Reference angular momentum per unit mass (m²/s). A trailing
+            // plant loads the hips differently from a stationary extension.
+            // Use the actual lateral plant to counterbalance moving blocks.
+            var plant=.5f*(launchPose.links[0].foot+launchPose.links[1].foot)-launchPose.pelvis;
+            float through=t.AirSwing;
+            var drive=Vector3.right*Mathf.Clamp(.035f+.21f*plant.z,-.1f,.065f);
+            var finish=drive;
+            if (block || t.IsSet)
+            {
+                // Spread the overhead extension over the time available
+                // between takeoff, the reach window and the landing.
+                float rise=Mathf.Clamp(elapsed-through,.19f,.55f);
+                float fall=Mathf.Clamp(duration-rise,.18f,.6f);
+                float travel=block ? Mathf.Clamp(.024f+.23f*plant.z,.028f,.045f) : t.SingleReach ? .048f : .041f;
+                drive=Vector3.right*(travel/rise);
+                drive.z=-.44f*plant.x;
+                drive.y=-.12f*drive.z;
+                finish=Vector3.right*((block ? -.029f : -.022f)/fall);
+            }
+            else if (!loose)
+            {
+                // The off arm and the windup change sides together. Only
+                // a committed power stroke continues into the full sweep.
+                float entry=Mathf.Clamp(.33f*plant.z,-.125f,.08f);
+                float side=t.AttackSide;
+                drive=t.ServeJump ? new Vector3(.05f+entry,.022f,.026f) :
+                    new Vector3(.057f+entry,.017f*side,.066f*side);
+                finish=t.ServeJump ? new Vector3(.04f,-.003f,-.014f) :
+                    t.PowerReach ? new Vector3(.066f,-.009f*side,-.045f*side) :
+                    new Vector3(0,0,-.030f*side);
+            }
+            var target=Vector3.Lerp(drive,finish,Ramp(through,-.008f,.016f));
+            var increment=currentFlight.Difference(priorFlight,target+currentFlight.externalMoment,coupled:true);
+            var turn=priorFlight.accumulated+increment*Ramp(elapsed,0,.021f);
+            // The pose is calibrated at full reach. Reset the reference
+            // only inside the zero-weight part of that window.
             if (!loose && Mathf.Abs(through)<TrainingTrial.Dt*.75f) turn=Vector3.zero;
             turn.x=Mathf.Clamp(turn.x,-15,15);
-            turn.y=Mathf.Clamp(turn.y,-9,9);
+            turn.y=Mathf.Clamp(turn.y,-17,17);
             turn.z=Mathf.Clamp(turn.z,-8,8);
             currentFlight.accumulated=turn;
-            float freedom=Ramp(duration-elapsed,.021f,.23f);
-            if (!loose) freedom*=Ramp(Mathf.Abs(through),.035f,.151f);
-            var angles=Vector3.Scale(turn,new Vector3(.83f,.54f,.65f))*freedom;
+            float freedom=Ramp(duration-elapsed,.016f,loose ? .20f : .176f);
+            if (!loose) freedom*=Ramp(Mathf.Abs(through),.023f,.096f);
+            var angles=Vector3.Scale(turn,new Vector3(.94f,.86f,.92f))*freedom;
             var q=Quaternion.Inverse(axes)*Quaternion.Euler(angles)*axes;
             SpinLink(hips,centre,q);
             SpinLink(trunk,centre,q);

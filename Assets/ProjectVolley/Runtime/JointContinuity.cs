@@ -14,6 +14,7 @@ namespace ProjectVolley
             internal readonly Quaternion[] hands = new Quaternion[2];
             internal readonly Vector3[] forearms = new Vector3[2];
             internal readonly Vector3[] spans = new Vector3[2];
+            internal readonly Vector3[] shoulders = new Vector3[2];
             internal Quaternion neck;
         }
 
@@ -130,6 +131,7 @@ namespace ProjectVolley
             var v = wrist-elbow;
             nextFrame.forearms[index] = v.normalized;
             nextFrame.spans[index] = wrist-shoulder;
+            nextFrame.shoulders[index] = Quaternion.Inverse(trunk.localRotation)*(shoulder-trunk.localPosition);
             var hinge = Hinge(u.normalized,v.normalized,arm.fore.localRotation*Vector3.forward,
                 lastFrame.elbows[index],1060,first);
             nextFrame.elbows[index] = hinge;

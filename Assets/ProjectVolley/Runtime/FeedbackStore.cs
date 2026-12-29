@@ -124,7 +124,7 @@ namespace ProjectVolley
             }
         }
 
-        private static void WritePcm(Stream file, float[] samples, int channels, int rate)
+        internal static void WritePcm(Stream file, float[] samples, int channels, int rate)
         {
             using var w = new BinaryWriter(file, Encoding.ASCII, true);
             int size = checked(samples.Length * 2);

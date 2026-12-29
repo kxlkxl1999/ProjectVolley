@@ -48,8 +48,7 @@ namespace ProjectVolley
         {
             if(hitNet && Mathf.Abs(ball.x)>=4) Rules.Fault(Rules.LastPlayer,"触及标志杆外球网");
             if(HitAntenna(from,ball)) Rules.Fault(Rules.LastPlayer,"触标志杆");
-            if(Mathf.Abs(ball.z)<.26f && Mathf.Abs(Mathf.Abs(ball.x)-4.8f)<.25f && ball.y<2.65f)
-                Rules.Fault(Rules.LastPlayer,"触网柱");
+            if(Ball.HitPost) Rules.Fault(Rules.LastPlayer,"触网柱");
             if(Rules.RallyOver) return false;
 
             int side=Side(ball.z);

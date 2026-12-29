@@ -72,9 +72,13 @@ namespace ProjectVolley
                         break;
                     case HandShape.Platform:
                         bool inside = side < 0;
-                        bend = (inside ? 28 : 24) + 2*pulse;
-                        curl = inside ? 100 : 58;
-                        tip = inside ? 78 : 41;
+                        // Let the inside fist close first. The outer fingers
+                        // still need room to pass around the raised knuckles
+                        // when the wrists meet, and unfold first on release.
+                        float wrap=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.84f,1,weight));
+                        bend = (inside ? 28 : 12+4*wrap) + 2*pulse;
+                        curl = inside ? 100 : 49+3*wrap;
+                        tip = inside ? 78 : 37+2*wrap;
                         bias = .5f; spread = .03f; open = 20;
                         opposition = 75; press = 5; thumbTip = 6;
                         break;

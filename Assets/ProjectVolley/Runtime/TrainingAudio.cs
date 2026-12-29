@@ -91,7 +91,10 @@ namespace ProjectVolley
                 if (clip) UnityEngine.Object.Destroy(clip);
         }
 
-        private sealed class Contact
+        internal AudioClip NetSound => net;
+        internal AudioClip PlatformSound => pass;
+
+        internal sealed class Contact
         {
             private readonly float[] samples;
             private readonly System.Random random;

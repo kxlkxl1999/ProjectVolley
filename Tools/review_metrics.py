@@ -38,6 +38,12 @@ def main():
         "forcecross_sanity": [],
     })
 
+    if (beach.parent / "reception/compare.csv").is_file():
+        cases["beach_reception_review"] = [beach.parent / "reception"]
+        cases["beach_view_review"] = [beach, beach.parent / "reception"]
+    if (beach.parent / "sounds.csv").is_file():
+        cases["beach_audio_review"] = [beach.parent, "--mix", out / "listening"]
+
     def check(name):
         with (out / (name + ".txt")).open("w", encoding="utf8") as log:
             p = subprocess.run([sys.executable, "-B", tools / (name + ".py"), *cases[name]],

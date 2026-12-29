@@ -200,6 +200,14 @@ namespace ProjectVolley
             Transform left = Bone("Left hand"), right = Bone("Right hand");
             Transform lThumb = Bone("Left thumb 3"), rThumb = Bone("Right thumb 3");
             var shoulder = Bone("Left shoulder");
+            // The left trailing heel is off the floor halfway through a
+            // rightward recovery. The shin must end at the rotated socket.
+            body.Pose(Vector3.zero,0,Vector3.zero,true,.3f,1,0,false,
+                lateralPlant:1,stepRecovery:.24f);
+            var ankle = Bone("Court shoe").TransformPoint(Vector3.up*.097f);
+            var shinEnd = Bone("Calf and knee pad").TransformPoint(Vector3.up);
+            if (Vector3.Distance(ankle,shinEnd)>.0001f)
+                throw new InvalidOperationException($"Trailing ankle detached: shoe={ankle:F5}, shin={shinEnd:F5}");
             float Fan() => Vector3.Distance(Bone("Left index 3").position, Bone("Left little 3").position);
             void Receive(float w, float lateral=0, float pulse=0) =>
                 body.Pose(Vector3.zero,0,Vector3.zero,true,.3f,w,0,false,

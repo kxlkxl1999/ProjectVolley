@@ -5,14 +5,16 @@ using System.Collections.Generic;
 
 namespace ProjectVolley
 {
-    // 60 Hz poses, 120 Hz near contact. Strikes store the sub-step impact.
+    // Keep all four poses at 120 Hz. A fast off-ball turn or a launch can
+    // happen between two display frames. Strikes also store the sub-step impact.
     // Only the current rally keeps its bones in memory. Finished rallies use
     // one temporary, delete-on-close match stream and two seek buffers.
     internal sealed partial class BeachTape : IDisposable
     {
         [Serializable] internal struct Actor
         {
-            public Vector3 feet,velocity,target;
+            public Vector3 feet,velocity,target,shotTarget;
+            public float swingYaw;
             public float yaw,squat,age,setLook;
             public Quaternion gaze;
             public string action;
@@ -27,7 +29,8 @@ namespace ProjectVolley
             public int receiver,blocker,cameraMode;
             public float moveYaw,manualYaw,follow;
             public Vector3 intent,assist;
-            public bool trimActive,preparing,manualView;
+            public bool trimActive,preparing,manualView,lifting,cuttingIn,homeRescue;
+            public float trim,passDrive;
             public Vector3 goal;
             public Quaternion spin;
             public NetState net;
@@ -126,18 +129,21 @@ namespace ProjectVolley
         {
             var q=Current;
             if(g.Tick>0) q.inputs.Add(controls);
-            if(g.Tick%2!=0 && g.Event==null && !g.Rules.RallyOver && !g.NearContact()) return;
             var frame=new Frame{tick=g.Tick,ball=g.Ball.Position,velocity=g.Ball.Velocity,
                 spin=g.Ball.Rotation,net=g.Ball.Net,action=g.Event,last=g.Rules.LastPlayer,actor=g.LastActor,
                 brushes=g.Brushes,impact=g.LastActor>=0 && g.Impact?.tick==g.Tick ? g.Impact : null,
                 hits=g.Hits,touches=g.Rules.Touches,angular=g.Ball.Spin,actors=new Actor[4],
                 receiver=g.Receiver,blocker=g.Blocker,goal=g.Goal,cameraMode=g.CameraMode,
                 moveYaw=g.MoveYaw,manualYaw=g.Players[0].controlYaw,follow=g.LookAssist,manualView=g.ManualView,
-                intent=g.Intent,assist=g.AssistedMove,trimActive=g.Steer,preparing=g.VisualReady(g.Players[0])};
+                intent=g.Intent,assist=g.AssistedMove,trimActive=g.Steer,
+                trim=g.LastActor==0 ? g.AppliedTrim : g.Trim,passDrive=g.LastActor==0 ? g.AppliedDrive : g.PassDrive,
+                preparing=g.VisualReady(g.Players[0]),
+                lifting=g.Lifting,cuttingIn=g.CuttingIn,homeRescue=g.HomeRescue};
             for(int i=0;i<4;i++)
             {
                 var p=g.Players[i];
                 frame.actors[i]=new Actor{feet=p.feet,velocity=p.velocity,target=p.target,yaw=p.yaw,
+                    shotTarget=p.attackTo,swingYaw=p.shotYaw,
                     squat=p.squat,age=g.Clock-p.meet,action=p.action.ToString(),setLook=g.SetLook(i),gaze=gaze[i]};
             }
             if(g.Event!=null && g.LastActor>=0)

@@ -24,7 +24,17 @@ namespace ProjectVolley
             var mouse=InputSystem.AddDevice<Mouse>();
             var keys=new List<Key>();
             bool film=Array.IndexOf(Environment.GetCommandLineArgs(),"-pilotFilm")>=0;
-            int render=0;
+            int render=0,previousTick=0;
+            var mix=new System.Text.StringBuilder("sampleTick,point,tick,actor,cue,gain,pan,pitch\n");
+            if(film)
+            {
+                sandSound.ExportSamples(Path.Combine(folder,"sounds"));
+                sandSound.Log=(tick,actor,cue,gain,pan,pitch)=>
+                {
+                    int time=2*render+Mathf.Clamp(tick-previousTick-1,0,1);
+                    mix.AppendLine(FormattableString.Invariant($"{time},{game.PointNumber},{tick},{actor},{cue},{gain:F5},{pan:F5},{pitch:F5}"));
+                };
+            }
             first=Array.IndexOf(Environment.GetCommandLineArgs(),"-pilotServe")>=0 ? 0 : 2;
             easy=Array.IndexOf(Environment.GetCommandLineArgs(),"-pilotPro")<0;
             Start(false,348);
@@ -84,10 +94,16 @@ namespace ProjectVolley
                         InputSystem.QueueStateEvent(mouse,ms);
                         yield return null;
                         keyboard.MakeCurrent();mouse.MakeCurrent();
+                        previousTick=game.Tick;
                         Update();
                         if(film && (render++ & 1)==0)capture("play"+(render/2).ToString("D4"));
                     }
                 }
+            }
+            if(film)
+            {
+                sandSound.Log=null;
+                File.WriteAllText(Path.Combine(folder,"timeline.csv"),mix.ToString());
             }
             InputSystem.RemoveDevice(mouse);
             InputSystem.RemoveDevice(keyboard);

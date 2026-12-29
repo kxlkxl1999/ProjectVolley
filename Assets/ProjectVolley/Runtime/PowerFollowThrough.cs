@@ -12,12 +12,12 @@ namespace ProjectVolley
             internal float clearanceSide, clearanceWeight;
             internal Vector3 shoulder, arm, bend;
             internal Quaternion hand;
-            internal float duration,acrossRate,extensionRate;
-            internal bool serve;
+            internal float duration,acrossRate,extensionRate,planeYaw;
+            internal bool serve,carry;
             internal bool Active => side != 0;
         }
 
-        internal PowerStroke CapturePower(bool left, bool serve, float towardNet = 0)
+        internal PowerStroke CapturePower(bool left, bool serve, float towardNet = 0,float planeYaw=0)
         {
             var limb = limbs[left ? 0 : 1];
             Vector3 shoulder = limb.upper.localPosition;
@@ -39,7 +39,8 @@ namespace ProjectVolley
                 clearanceWeight = Mathf.SmoothStep(0,1,(.935f-room)/.09f),
                 shoulder = Quaternion.Inverse(trunk.localRotation)*(shoulder-trunk.localPosition),
                 arm = arm,
-                acrossRate = Mathf.Clamp(speed.x,-8,8),
+                planeYaw = planeYaw,
+                acrossRate = Mathf.Clamp((Quaternion.AngleAxis(-planeYaw,Vector3.up)*speed).x,-8,8),
                 extensionRate = Mathf.Clamp((arm.magnitude-prior.magnitude)/TrainingTrial.Dt,0,3.8f),
                 bend = Vector3.ProjectOnPlane(limb.fore.localPosition-shoulder,arm).normalized,
                 hand = limb.hand.localRotation,
@@ -119,7 +120,8 @@ namespace ProjectVolley
             int side=stroke.side;
             // Sweep the radius in the sagittal plane. Interpolating straight
             // from the high hand to the body would collapse the elbow halfway.
-            Vector3 initial = stroke.arm.normalized;
+            var planeTurn=Quaternion.AngleAxis(-stroke.planeYaw,Vector3.up);
+            Vector3 initial = planeTurn*stroke.arm.normalized;
             float start = Mathf.Atan2(initial.z,initial.y);
             float sweep = 1-Mathf.Pow(1-phase,1.52f);
             if (stroke.serve) sweep += .38f*phase*Mathf.Pow(1-phase,8);
@@ -128,13 +130,17 @@ namespace ProjectVolley
             // A ball leaving straight ahead cannot stop the hand's
             // lateral velocity. Carry the incoming tangent across the
             // shoulder line before the long follow-through takes over.
-            if (stroke.serve)
+            if (stroke.serve || stroke.carry)
             {
                 float coast=Mathf.Clamp01(1-age/.098f);
                 across+=stroke.acrossRate*age*coast*coast;
             }
             float radial = Mathf.Sqrt(Mathf.Max(0,1-across*across));
             Vector3 axis = new Vector3(across,radial*Mathf.Cos(angle),radial*Mathf.Sin(angle));
+            // Keep the original swing plane through ball separation.
+            // Return to the midline as the upper arm passes the chest.
+            var basis=Quaternion.AngleAxis(stroke.planeYaw*Mathf.SmoothStep(1,0,(phase-.18f)/.58f),Vector3.up);
+            axis=basis*axis;
             float length = Mathf.Lerp(stroke.arm.magnitude,.627f,Mathf.SmoothStep(0,1,phase/.21f));
             if (stroke.serve && stroke.extensionRate>0 && stroke.arm.magnitude<.627f)
             {
@@ -149,7 +155,7 @@ namespace ProjectVolley
             reach = Vector3.Slerp(axis*length,low-shoulder,finish);
 
             // The palm rolls over the ball and the fingers trail the forearm.
-            var plane = Quaternion.LookRotation(axis,Vector3.Cross(axis,Vector3.right));
+            var plane = Quaternion.LookRotation(axis,Vector3.Cross(axis,basis*Vector3.right));
             var roll = plane*Quaternion.Euler(34,0,-side*18);
             // Begin pronating in the first frame of follow-through, while
             // the arm still points above the tape. Ease out of the snap so

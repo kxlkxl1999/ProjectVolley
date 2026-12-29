@@ -56,7 +56,7 @@ namespace ProjectVolley
             root=new GameObject("Beach · doubles");
             root.transform.SetParent(lab.transform,false);
             sea=new BeachScenery(root.transform);
-            sandSound=new BeachSound(root,view,testing);
+            sandSound=new BeachSound(root,view,testing,audio);
             for(int i=0;i<4;i++) rigs[i]=new BeachPose(root.transform,lab.courtShader,i);
             tape=new BeachTape(rigs);
             game.Rigs=rigs; game.PoseStep=Pose;
@@ -79,7 +79,7 @@ namespace ProjectVolley
             audio.Silence();
             tape.Reset(); Capture(false);
         }
-        public void Dispose() {tape.Dispose(); sea.Dispose();}
+        public void Dispose() {tape.Dispose(); sea.Dispose(); sandSound.Dispose();}
         internal void Refocus(bool on)
         {
             if(!on && Playing && !testing){resume=page;page=Page.Paused;}
@@ -144,7 +144,7 @@ namespace ProjectVolley
                 game.Rigs[i].Tick(p.feet,p.velocity,p.yaw,game.Ball.Position,act,age,
                     ready ? game.Goal : p.target,firstPerson && i==0,p.squat,p.jumpAt-game.Clock,
                     i==0 && !game.Auto ? Quaternion.Euler(game.ViewPitch,game.ViewYaw,0)*Vector3.forward : Vector3.zero,
-                    i==game.Receiver && (game.Need==BeachAction.Spike || game.Need==BeachAction.Tip) ? game.Until : -1f);
+                    i==game.Receiver && (game.Need==BeachAction.Spike || game.Need==BeachAction.Tip) ? game.Until : -1f,game.Ball.Velocity.magnitude,p.landAt-game.Clock,ready ? 0 : p.shotYaw,ready ? 0 : p.platformDrive);
             }
         }
         private void Step(MotionInput input)
@@ -154,11 +154,9 @@ namespace ProjectVolley
             bool landed=game.Ball.Landed;
             game.CameraMode=cam;
             game.Step(input);
-            sandSound.Tick(game,speed,landed,cam);
+            sandSound.Tick(game,speed,landed,cam,game.Ball.NetHits>nets);
             UpdateEyes(false);
             tape.Capture(game,eyes,input);
-            if(game.LastActor>=0) audio.Pass();
-            else if(game.Ball.NetHits>nets) audio.Net(game.Ball.Velocity.magnitude);
             if(score.RallyOver)
             {
                 accumulator=0;
@@ -167,10 +165,11 @@ namespace ProjectVolley
         }
         private void CoastStep(bool audible)
         {
+            int nets=game.Ball.NetHits;
             var speed=game.Ball.Velocity;
             bool landed=game.Ball.Landed;
             game.FollowThrough();
-            if(audible) sandSound.Tick(game,speed,landed,cam);
+            if(audible) sandSound.Tick(game,speed,landed,cam,game.Ball.NetHits>nets);
             UpdateEyes(false);
             tape.Capture(game,eyes,default);
         }
@@ -248,7 +247,7 @@ namespace ProjectVolley
         private void LiveView()
         {
             for(int i=0;i<4;i++) rigs[i].SetFirstPerson(cam==0 && i==0);
-            var p=game.Players[0]; float s=game.Forward(0);
+            var p=game.Players[0];
             var b=game.Ball.Position;
             if(page==Page.Lobby)
             {
@@ -282,7 +281,7 @@ namespace ProjectVolley
                 }
                 Look(pos,aim,65);
             }
-            else Look(new Vector3(13,7.65f,-3.1f*s),Vector3.up*1.1f,Mathf.Max(54,Mathf.Atan(10.9f/(14*view.aspect))*Mathf.Rad2Deg*2));
+            else Look(game.SideCamera,Vector3.up*1.1f,Mathf.Max(54,Mathf.Atan(10.9f/(14*view.aspect))*Mathf.Rad2Deg*2));
         }
 
         private void Watch(int index,bool highlight)
@@ -511,13 +510,16 @@ namespace ProjectVolley
             if(k.tabKey.wasPressedThisFrame) {cam=(cam+1)%3;LiveView();}
             if(k.fKey.wasPressedThisFrame)slow=slow==1 ? .35f : 1;
             if(k.uKey.wasPressedThisFrame)hide=!hide;
-            if(k.tKey.wasPressedThisFrame && cam==0)game.ManualView=!game.ManualView;
+            if(k.tKey.wasPressedThisFrame && cam==0)game.SetManualView(!game.ManualView);
             pending.Move=Axes(k);pending.Sprint=k.shiftKey.isPressed;
             pending.JumpDown|=k.spaceKey.wasPressedThisFrame;
             pending.JumpUp|=k.spaceKey.wasReleasedThisFrame;
-            if(!quiet && m!=null)
+            if(m!=null)
             {
-                pending.Mouse+=m.delta.ReadValue();
+                // Locking the cursor can report a recentering delta. A
+                // fresh button edge on this live frame is still intentional.
+                var delta=m.delta.ReadValue();
+                if(!quiet || delta.sqrMagnitude<96*96)pending.Mouse+=delta;
                 pending.Pass|=m.leftButton.wasPressedThisFrame;
                 pending.RightClick|=m.rightButton.wasPressedThisFrame;
                 pending.Held=m.leftButton.isPressed;

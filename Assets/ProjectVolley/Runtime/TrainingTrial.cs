@@ -478,6 +478,12 @@ namespace ProjectVolley
                     else if (IsDive) DiveContact(start, now);
                     else if (IsServe) ServeContact(start, now);
                     else if (!NetTest || Ball.NetHits>0) Contact(start, now);
+                    if (r.passed && !Player.Grounded && !Diving)
+                    {
+                        // A set takes the remaining impulse in ReleaseOverhead.
+                        var launch=cushionTicks>0 ? r.incoming*.22f : r.outgoing;
+                        Body.FlightRecoil(r.incoming-launch,r.surfacePoint,r.contactTailSeconds);
+                    }
                 }
                 else if (!landed && !r.passed && r.passiveTouches>0 &&
                     FirstSurface(start,now,out var brush,out var point))
@@ -633,6 +639,8 @@ namespace ProjectVolley
                 r.outgoing=outSpeed;
                 r.result=IsServe ? "发球失误" : part+"碰球";
             }
+            if (!Player.Grounded && !Diving)
+                Body.FlightRecoil(incoming-outSpeed,p-n*VolleyBall.Radius,(1-elapsed)*Dt);
             if (!afterLanding) r.passiveTouches++;
             r.AddRebound(new ReboundEvent { surface=hit.Region(),otherSurface=other,
                 time=Clock-(1-elapsed)*Dt,point=p,normal=n,surfaceVelocity=surface,

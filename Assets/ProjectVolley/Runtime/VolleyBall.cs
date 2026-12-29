@@ -30,6 +30,7 @@ namespace ProjectVolley
         public bool Landed { get; private set; }
         public Vector3 FirstLanding { get; private set; }
         public int NetHits { get; private set; }
+        internal bool HitPost { get; private set; }
         public float FlightTime => (float)elapsed;
         public float LandTime { get; private set; }
         // A low dig and first floor contact can share a 120 Hz step.
@@ -80,6 +81,7 @@ namespace ProjectVolley
             FirstLanding = Vector3.zero;
             net = default;
             NetHits = 0;
+            HitPost = false;
             Landed = false;
             this.air = air;
             Strike(position, velocity, spin);
@@ -171,7 +173,7 @@ namespace ProjectVolley
         private void RotateSegment(float remaining,float span,bool decay)
         {
             if (span<=0) return;
-            var omega=rolling ? Vector3.Cross(Vector3.up,Velocity)/Radius : Spin;
+            var omega=Spin;
             arcs[arcCount++]=new Arc { pose=Rotation,omega=omega,start=lastStep-remaining,
                 origin=Position,velocity=Velocity,span=span,decay=decay };
             Rotation=Turn(Rotation,omega,span,decay);
@@ -261,6 +263,7 @@ namespace ProjectVolley
                 Position.y > 2.43f + Radius + 0.01f ||
                 Position.y < 1.43f - Radius - 0.01f || Mathf.Abs(Position.x) > 4.8f + Radius + 0.01f))
                 touchingNet = false;
+            float groundedTime=0;
             float remaining = h;
             // After a collision only integrate the unused fraction of the tick.
             for (int i = 0; i < arcs.Length && remaining > 0f; i++)
@@ -294,6 +297,7 @@ namespace ProjectVolley
                 }
                 looseArc=Landed && hit.Kind==Surface.None;
                 float used = remaining * hit.Fraction;
+                if(rolling) groundedTime+=used;
                 RotateSegment(remaining,used,aero);
                 Position += delta * hit.Fraction;
                 Weights(used, aero, out b, out _);
@@ -305,13 +309,21 @@ namespace ProjectVolley
                 Resolve(hit, (float)(elapsed + h - remaining));
             }
 
-            if (rolling)
-            {
-                float speed = Velocity.magnitude;
-                float resistance = Beach ? 3.75f + .68f * speed : 1.3f;
-                Velocity = speed <= resistance * h ? Vector3.zero : Velocity * (1 - resistance * h / speed);
-                Spin = Vector3.Cross(Vector3.up, Velocity) / Radius;
-            }
+            if (rolling && groundedTime>0) Settle(groundedTime);
+        }
+
+        // A low bounce only ends vertical flight. The ball may still skid
+        // for a few frames. Apply the same finite friction impulse to both
+        // translation and rotation before damping the remaining motion.
+        private void Settle(float time)
+        {
+            var spin=Spin;
+            Velocity-=Friction(Velocity,Vector3.up,(Beach ? .61f : .34f)*9.81f*time,ref spin);
+            float speed=Mathf.Max(Velocity.magnitude,Radius*spin.magnitude);
+            float resistance=Beach ? 3.75f+.68f*speed : 1.3f;
+            float retain=speed<=resistance*time ? 0 : 1-resistance*time/speed;
+            Spin=spin*retain;
+            Velocity*=retain;
         }
 
         // While pressed into the cords the ball can slide and fall along
@@ -360,18 +372,28 @@ namespace ProjectVolley
                 Push = Skin + Mathf.Max(0, -gap);
             }
 
-            // Sweep the centre against a rounded box. Each supporting plane gives
+            // Sweep the ball against a box or a circular post. Each supporting plane gives
             // a lower bound on impact time, even if a whole obstacle fits in one tick.
-            public void Box(Vector3 p, Vector3 delta, Vector3 extents, Surface kind)
+            public void Obstacle(Vector3 p, Vector3 delta, Vector3 extents, Surface kind, bool round=false)
             {
                 float t = 0f;
                 for (int i = 0; i < 12 && t <= Fraction; i++)
                 {
                     Vector3 q = p + delta * t;
-                    Vector3 offset = q - new Vector3(
-                        Mathf.Clamp(q.x, -extents.x, extents.x),
-                        Mathf.Clamp(q.y, -extents.y, extents.y),
-                        Mathf.Clamp(q.z, -extents.z, extents.z));
+                    var offset=q;
+                    if(round)
+                    {
+                        var crossSection=new Vector2(q.x,q.z);
+                        var closest=Vector2.ClampMagnitude(crossSection,extents.x);
+                        offset.x-=closest.x;
+                        offset.z-=closest.y;
+                    }
+                    else
+                    {
+                        offset.x-=Mathf.Clamp(q.x,-extents.x,extents.x);
+                        offset.z-=Mathf.Clamp(q.z,-extents.z,extents.z);
+                    }
+                    offset.y-=Mathf.Clamp(q.y,-extents.y,extents.y);
                     float distance = offset.magnitude;
                     if (distance < 1e-7f) return;
                     Vector3 normal = offset / distance;
@@ -415,14 +437,17 @@ namespace ProjectVolley
                 travel += offset-net.Offset(p.x+d.x,p.y+d.y,time+step);
             }
             float halfWidth = Beach ? 4.8f*8/9 : 4.8f;
-            hit.Box(relative - new Vector3(0, 1.92f, 0), travel, new Vector3(halfWidth, 0.44f, 0.004f), Surface.Mesh);
-            hit.Box(relative - new Vector3(0, 2.395f, 0), travel, new Vector3(halfWidth, 0.035f, 0.011f), Surface.Tape);
-            hit.Box(relative - new Vector3(0, 1.455f, 0), travel, new Vector3(halfWidth, 0.025f, 0.009f), Surface.Tape);
+            hit.Obstacle(relative - new Vector3(0, 1.92f, 0), travel, new Vector3(halfWidth, 0.44f, 0.004f), Surface.Mesh);
+            hit.Obstacle(relative - new Vector3(0, 2.395f, 0), travel, new Vector3(halfWidth, 0.035f, 0.011f), Surface.Tape);
+            hit.Obstacle(relative - new Vector3(0, 1.455f, 0), travel, new Vector3(halfWidth, 0.025f, 0.009f), Surface.Tape);
             for (int side = -1; side <= 1; side += 2)
             {
                 float x = (Beach ? 4.8f : 5.2f) * side;
-                hit.Box(p - new Vector3(x, 1.05f, 0), d, new Vector3(0.135f, 1.05f, 0.135f), Surface.Post);
-                hit.Box(p - new Vector3(x, 2.33f, 0), d, new Vector3(0.045f, 0.23f, 0.045f), Surface.Post);
+                float pad=Beach ? .145f : .135f, stem=Beach ? .049f : .045f;
+                float top=Beach ? 2.09f : 2.10f;
+                hit.Obstacle(p-new Vector3(x,top/2,0),d,new Vector3(pad,top/2,pad),Surface.Post,Beach);
+                hit.Obstacle(p-new Vector3(x,(top+2.56f)/2,0),d,
+                    new Vector3(stem,(2.56f-top)/2,stem),Surface.Post,Beach);
             }
             if (net.Active && (hit.Kind == Surface.Mesh || hit.Kind == Surface.Tape))
                 hit.NetRate = Vector3.Dot(d-travel,hit.Normal)/step;
@@ -434,6 +459,7 @@ namespace ProjectVolley
             Vector3 n = hit.Normal;
             Position += n * hit.Push;
             bool floor = hit.Kind == Surface.Floor;
+            if(hit.Kind==Surface.Post && !Landed)HitPost=true;
             bool onNet = hit.Kind == Surface.Mesh || hit.Kind == Surface.Tape;
             if (onNet && !touchingNet)
             {
@@ -528,6 +554,38 @@ namespace ProjectVolley
                 if (!ok) throw new InvalidOperationException("VolleyBall verification failed: " + test);
             }
 
+            var sand=new VolleyBall {Beach=true};
+            float Energy() => sand.Velocity.sqrMagnitude+.6666667f*Radius*Radius*sand.Spin.sqrMagnitude+
+                19.62f*(sand.Position.y-Radius);
+            foreach(float spin in new[]{-40f,0f,28.54f,120f})
+            {
+                sand.Launch(new Vector3(0,Radius+.001f,-5),new Vector3(6,-.75f,0),
+                    new Vector3(0,7,spin),false);
+                float prior=Energy();
+                for(int k=0;k<460;k++)
+                {
+                    sand.Step(Tick);
+                    float current=Energy();
+                    Check(current<=prior+.0002f,"energy added on settling");
+                    prior=current;
+                }
+                Check(sand.Spin.sqrMagnitude==0 && sand.Velocity.sqrMagnitude==0,"sand stops");
+            }
+            foreach(float sign in new[]{-1f,1f})
+            {
+                void Cross(float offset,float y,bool contact)
+                {
+                    sand.Launch(new Vector3(sign*(4.8f+offset),y,-.31f),Vector3.forward*78,Vector3.zero,false);
+                    sand.Step(Tick);
+                    Check(sand.HitPost==contact,"swept post");
+                }
+                Cross(.20f,2.34f,false);
+                Cross(.14f,2.34f,true);
+                Cross(.23f,1.36f,true);
+                Cross(.252f,1.36f,false);
+                Cross(.02f,2.68f,false);
+                Cross(.02f,2.65f,true);
+            }
             Vector3 from = new Vector3(0, 3, 1);
             // Incoming, active strike and a glancing brush can be three
             // different axes in a single tick. Compose them in world order.

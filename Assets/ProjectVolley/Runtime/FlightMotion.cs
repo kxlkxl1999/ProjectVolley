@@ -110,12 +110,15 @@ namespace ProjectVolley
                 launchPose.Read(this,advance);
                 currentFlight.Read(this,BodyCentre(),Quaternion.identity);
                 currentFlight.accumulated=Vector3.zero;
+                jumpRecoil=jumpOffset=jumpMoment=Vector3.zero;
                 if (!t.Player.Pushing) preload.Read(this,advance);
                 haveSupport=true;
                 if (!t.Report.jumpLanded) haveDescent=false;
             }
             else
             {
+                // Final arm articulation redistributes mass after JumpMotion.
+                if (flightStamp==t.PoseStep) SettleFlightCentre();
                 // Multiple presentations of one simulation step must all
                 // measure incoming angular velocity against the same frame.
                 if (descentStamp!=t.PoseStep)
@@ -949,14 +952,19 @@ namespace ProjectVolley
                 // hips. Check the floor only after the COM translation below.
                 LandShoe(i,foot,turn,false);
             }
-            // The motor supplies the ballistic arc. The mass relative to
-            // the root has only a constant velocity in world space. Arm
-            // swings, head turns and heel tucks cannot add acceleration.
+            // The motor supplies the ballistic arc. Only a ball impulse can
+            // change the velocity of the mass relative to the root in air.
             var origin=root.InverseTransformDirection(launchPose.centre);
             var finish=new Vector3(0,block ? 1.048f : t.IsSet ? 1.028f : loose ? 1.024f : 1.008f,.043f);
             var centre=Vector3.Lerp(origin,root.InverseTransformDirection(launchPose.facing*finish),phase);
+            if (flightStamp!=t.PoseStep)
+            {
+                jumpOffset+=jumpRecoil*TrainingTrial.Dt;
+                jumpCentre=centre+root.InverseTransformDirection(jumpOffset);
+            }
+            centre=jumpCentre;
             TranslatePose(centre-BodyCentre(),false);
-            BalanceInAir(t,centre,elapsed,duration,running,loose,block);
+            BalanceInAir(t,centre,elapsed,duration,loose,block);
             // The COM constraint moves the legs with the trunk. Anticipate
             // the remaining distance to the floor while we still have time
             // to extend, then rebalance around those actual sole positions.

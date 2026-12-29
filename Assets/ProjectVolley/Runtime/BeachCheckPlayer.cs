@@ -66,7 +66,7 @@ namespace ProjectVolley
                     if(i%360==0)yield return null;
                 }
                 if(!g.Rules.RallyOver)throw new InvalidOperationException("Manual rally failed");
-                if(g.PointNumber<=6)c.ExportPoint("manual"+g.PointNumber);
+                c.ExportPoint("manual"+g.PointNumber);
                 if(!g.Rules.MatchOver)c.Next();
             }
             Debug.Log($"Beach manual points={g.PointNumber} contacts={contacts} attempts={attempts} serves={serves} passes={receives} sets={sets} spikes={spikes} finished={g.Rules.MatchOver}");
@@ -136,8 +136,9 @@ namespace ProjectVolley
                 c.Step(c.pending);
                 c.pending=default;
             }
+            c.Capture(true);
             yield return Click();
-            Require(c.game.Tossed,"first click");
+            Require(c.game.Tossed,"first click after cursor capture");
             while(c.Playing && c.game.UntilServe>.24f)c.Step(default);
             yield return Click();
             while(c.Playing && !c.score.Live && c.game.Tick<500)c.Step(default);
@@ -173,10 +174,14 @@ namespace ProjectVolley
             {
                 if(!ok)throw new InvalidOperationException("Beach notes: "+key);
             }
+            int sequence=0;
             void Voice()
             {
+                // Four distinguishable synthetic notes. File counts alone
+                // cannot tell a duplicated take from four independent ones.
                 var tone=new float[1600];
-                tone[0]=.25f;
+                int n=++sequence;
+                tone[61*n]=n/8f;
                 d.AddVoice(new FeedbackStore.Voice(tone,1,16000));
             }
             c.Start(true,348);
@@ -242,6 +247,18 @@ namespace ProjectVolley
             c.Close();
             list.Open(d.folder);
             Check(list.Selected.voiceCount==4 && Directory.GetFiles(d.folder,"*.jsonl.gz").Length==4,"append from saved");
+            int seen=0;
+            foreach(var saved in list.Records)
+            {
+                if(saved.trialId!=one.id || string.IsNullOrEmpty(saved.audioFile))continue;
+                int n=saved.voiceNumber;
+                var bytes=File.ReadAllBytes(Path.Combine(d.folder,saved.audioFile));
+                Check(n>=1 && n<=4 && (seen&(1<<n))==0 && bytes.Length==3244 &&
+                    BitConverter.ToInt16(bytes,44+2*61*n)==Mathf.RoundToInt(n/8f*32767) &&
+                    Path.ChangeExtension(saved.audioFile,"jsonl.gz")==saved.trajectoryFile,"voice payload order");
+                seen|=1<<n;
+            }
+            Check(seen==30,"distinct voices");
             yield return Press(Key.Enter);
             Check(c.InArchive && c.Visible && c.point.id==one.id,"reload after teardown");
             Check(Mathf.Abs(c.cursor-observedHit.time)<.00001f &&
@@ -290,6 +307,20 @@ namespace ProjectVolley
                 File.WriteAllBytes(Path.Combine(folder,key+".png"),photo.EncodeToPNG());
                 RenderTexture.active=null;
             }
+            void SaveSmall(string key)
+            {
+                lab.view.Render();
+                var small=RenderTexture.GetTemporary(768,432,0,RenderTextureFormat.ARGB32);
+                Graphics.Blit(screen,small);
+                RenderTexture.active=small;
+                var buf=new Texture2D(768,432,TextureFormat.RGB24,false);
+                buf.ReadPixels(new Rect(0,0,768,432),0,0);
+                buf.Apply();
+                File.WriteAllBytes(Path.Combine(folder,key+".jpg"),buf.EncodeToJPG(90));
+                UnityEngine.Object.Destroy(buf);
+                RenderTexture.active=null;
+                RenderTexture.ReleaseTemporary(small);
+            }
             bool film=Array.IndexOf(args,"-beachFilm")>=0;
             bool scout=Array.IndexOf(args,"-beachScout")>=0;
             // One low-resolution contact sheet source per live action plus
@@ -307,17 +338,7 @@ namespace ProjectVolley
                     court.cursor=t*BeachMatch.Dt;
                     court.RenderReview();
                     yield return null;
-                    lab.view.Render();
-                    var small=RenderTexture.GetTemporary(768,432,0,RenderTextureFormat.ARGB32);
-                    Graphics.Blit(screen,small);
-                    RenderTexture.active=small;
-                    var buf=new Texture2D(768,432,TextureFormat.RGB24,false);
-                    buf.ReadPixels(new Rect(0,0,768,432),0,0);
-                    buf.Apply();
-                    File.WriteAllBytes(Path.Combine(folder,$"r{index+1:00}-{t:0000}.jpg"),buf.EncodeToJPG(90));
-                    UnityEngine.Object.Destroy(buf);
-                    RenderTexture.active=null;
-                    RenderTexture.ReleaseTemporary(small);
+                    SaveSmall($"r{index+1:00}-{t:0000}");
                 }
                 // Pair the wide view with both sides at the *actual* instant
                 // of contact. File keys use the ending physics tick.
@@ -335,6 +356,69 @@ namespace ProjectVolley
                         court.Look(pos,aim,47);
                         yield return null;
                         CaptureShot($"contact/r{index+1:00}-{frame.tick:0000}-{frame.actor}-{(side>0?"R":"L")}");
+                    }
+                }
+                // Record the legs even when a dive misses the ball. Fix each
+                // camera in court space so a sliding foot stays measurable.
+                Directory.CreateDirectory(Path.Combine(folder,"support"));
+                var frames=court.point.frames;
+                int[] after={0,0,0,0};
+                int turnAt=0,turnActor=0,closeAt=0,closeActor=0;
+                float fastest=0,closest=1.3f;
+                for(int j=1;j<frames.Count;j++)
+                {
+                    var f=frames[j];
+                    for(int id=0;id<4;id++)
+                    {
+                        var a=f.actors[id];
+                        if(a.action=="Dive" && a.age>=0 && f.tick>=after[id])
+                        {
+                            after[id]=f.tick+168;
+                            yield return Support(j,id,"dive");
+                        }
+                        if(id%2==0)
+                        {
+                            float gap=Vector3.Distance(a.feet,f.actors[id+1].feet);
+                            if(gap<closest){closest=gap;closeActor=id;closeAt=j;}
+                        }
+                        if(a.action!="Ready" || a.feet.y>0 || f.tick>court.point.decision)continue;
+                        var before=frames[Mathf.Max(0,j-12)].actors[id];
+                        float yaw=Mathf.Abs(Mathf.DeltaAngle(before.yaw,a.yaw));
+                        if(yaw>fastest){fastest=yaw;turnAt=j;turnActor=id;}
+                    }
+                }
+                if(closest<1.3f)yield return Support(closeAt,closeActor,"pair");
+                if(fastest>15)yield return Support(turnAt,turnActor,"turn");
+
+                IEnumerator Support(int mark,int id,string scene)
+                {
+                    var f=frames[mark];
+                    int at=f.tick;
+                    var a=f.actors[id];
+                    var origin=a.feet;
+                    var forward=BeachMatch.Face(a.yaw);
+                    if(scene=="pair")
+                    {
+                        var other=f.actors[id+1].feet;
+                        forward=BeachMatch.Flat(other-origin).normalized;
+                        origin=(origin+other)/2;
+                    }
+                    var centre=BeachMatch.Flat(origin)+Vector3.up*.65f;
+                    if(scene=="dive")centre+=forward*.29f;
+                    var right=Vector3.Cross(Vector3.up,forward);
+                    for(int side=0;side<2;side++)
+                    {
+                        var offset=side==0 ? right*2.8f+forward*.36f : -forward*2.5f-right*.86f;
+                        if((centre+offset).z*origin.z<0)offset=-offset;
+                        for(int offsetTick=-24;offsetTick<=24;offsetTick+=4)
+                        {
+                            int t=at+offsetTick;
+                            if(t<0 || t>frames[frames.Count-1].tick)continue;
+                            court.cursor=t*BeachMatch.Dt;court.RenderReview();
+                            court.Look(centre+offset+Vector3.up*(side==0 ? .035f : .42f),centre,53);
+                            yield return null;
+                            SaveSmall($"support/r{index+1:00}-{scene}-{id}-{at:0000}-{side}-{t:0000}");
+                        }
                     }
                 }
             }
@@ -365,7 +449,7 @@ namespace ProjectVolley
                         yield return null;
                         CaptureShot("frame"+(serial++).ToString("D4"));
                     }
-                    Debug.Log($"Beach film lens={type} count={serial}");
+                    Debug.Log($"Beach film point={court.point.number} tick={hit.tick} lens={type} count={serial}");
                 }
             }
             var c=lab.OpenBeach();
@@ -380,14 +464,51 @@ namespace ProjectVolley
             CaptureShot("lobby");
             c.auditDirectory=Path.Combine(folder,"audit");
             Directory.CreateDirectory(c.auditDirectory);
+            if(Array.IndexOf(args,"-beachStandard")>=0)
+            {
+                c.quick=false;
+                int seed=348;
+                string value=Environment.GetEnvironmentVariable("VOLLEY_STANDARD_SEED");
+                if(!string.IsNullOrEmpty(value))seed=int.Parse(value);
+                c.Start(true,seed);
+                var rules=g.Rules;
+                int total=0;
+                while(!rules.MatchOver && g.PointNumber<=240)
+                {
+                    int before=rules.Points(0)+rules.Points(1);
+                    for(int tick=0;tick<120*100 && !rules.RallyOver;tick++)c.Step(default);
+                    if(!rules.RallyOver || rules.Points(0)+rules.Points(1)!=before+1)
+                        throw new InvalidOperationException("Standard point did not award one point");
+                    int decided=g.Tick,count=g.Hits;
+                    c.ExportPoint("match"+g.PointNumber.ToString("D3"));
+                    if(g.Tick!=decided+TailTicks || count!=g.Hits ||
+                        rules.Points(0)+rules.Points(1)!=before+1)
+                        throw new InvalidOperationException("Standard tail");
+                    total+=count;
+                    if(rules.SetOver)Debug.Log($"Beach standard set={rules.SetNumber} {rules.Points(0)}-{rules.Points(1)}");
+                    if(!rules.MatchOver)c.Next();
+                    yield return null;
+                }
+                if(!rules.MatchOver || rules.Sets(rules.MatchWinner)!=2)
+                    throw new InvalidOperationException("Standard match unfinished");
+                Debug.Log($"Beach standard PASS seed={seed} points={g.PointNumber} contacts={total} sets={rules.Sets(0)}-{rules.Sets(1)}");
+                c.Close();
+                Application.Quit(0);
+                yield break;
+            }
             yield return c.CheckSteering();
+            if(scout)yield return c.CheckReception(folder);
             c.Lobby();
             c.Start(true,348);
             int hits=0,attacks=0,longest=0,serves=0;
             int steps=0,landings=0,drops=0,rebounds=0;
+            if(scout)c.sandSound.ExportSamples(Path.Combine(folder,"sounds"));
             var cues=new System.Text.StringBuilder("point,tick,actor,cue,gain,pan,pitch\n");
+            var sounds=new System.Text.StringBuilder(cues.ToString());
             c.sandSound.Log=(tick,id,cue,gain,pan,pitch)=>
             {
+                sounds.AppendLine(FormattableString.Invariant($"{g.PointNumber},{tick},{id},{cue},{gain:F5},{pan:F5},{pitch:F5}"));
+                if(cue>=8)return;
                 if(cue<4)steps++;
                 if(cue==6)landings++;
                 if(cue==7)drops++;
@@ -396,7 +517,7 @@ namespace ProjectVolley
             var r=g.Rules;
             var debug=new System.Text.StringBuilder();
             int previous=0;
-            for(int point=0;point<18;point++)
+            for(int point=0;point<48;point++)
             {
                 for(int i=0;i<120*75 && !r.RallyOver;i++)
                 {
@@ -501,6 +622,7 @@ namespace ProjectVolley
             if(film && serial==0)throw new InvalidOperationException("Missing setter");
             c.sandSound.Log=null;
             File.WriteAllText(Path.Combine(folder,"sand.csv"),cues.ToString());
+            File.WriteAllText(Path.Combine(folder,"sounds.csv"),sounds.ToString());
             Debug.Log($"Beach sand steps={steps} landings={landings} drops={drops} rebounds={rebounds} postTicks={TailTicks}");
             if(steps==0 || landings==0 || drops==0 || rebounds==0)throw new InvalidOperationException("Sand or follow-through");
             bool ok=r.MatchOver && attacks>0 && longest>=4 && serves==g.PointNumber;

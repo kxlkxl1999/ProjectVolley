@@ -66,6 +66,8 @@ def inspect(path):
     contacts = [samples[i]["state"] for i in header["marks"]]
     assert len(contacts) == end["hits"]
     measured, secondary = [], []
+    body_brushes = 0
+    primary = None
     for j, row in enumerate(samples):
         s = row["state"]
         strokes = s.get("brushes") or []
@@ -79,9 +81,19 @@ def inspect(path):
             hit = s["impact"]
             assert hit["player"] == s["actor"]
             measured.append(measure_impact(hit, s["tick"]))
+            primary = hit
             last = hit["fraction"]
         for stroke in strokes:
-            assert stroke["block"] and stroke["player"] == s["last"]
+            assert primary and stroke["player"] == s["last"] == primary["player"]
+            if stroke["block"]:
+                assert primary["block"] and stroke["hand"] in (0, 1)
+            else:
+                # Only the head or torso in the same first reception motion.
+                assert not primary["block"] and primary["hand"] in (0, 1)
+                assert s["touches"] == 1 and stroke["hand"] == -1
+                dt = s["tick"] + stroke["fraction"] - primary["tick"] - primary["fraction"]
+                assert 0 <= dt <= .06 * report["physicsHz"] + .001
+                body_brushes += 1
             assert abs(stroke["startFraction"]-last) < .0002
             secondary.append(measure_impact(stroke, s["tick"]))
             last = stroke["fraction"]
@@ -129,7 +141,8 @@ def inspect(path):
             drift = max(drift, abs(angle(yaw-s.get("moveYaw", 180 if report["swapped"] else 0))))
             assert not any(s.get("assist", {}).values())
     return {"name": path.stem.split(".")[0], "winner": report["winner"], "reason": report["reason"],
-            "sweeps": len(measured), "block_brushes": len(secondary),
+            "sweeps": len(measured), "block_brushes": len(secondary) - body_brushes,
+            "body_brushes": body_brushes,
             "max_gap_mm": round(max((x[0] for x in measured+secondary), default=0), 4),
             "max_overlap_mm": round(max((-x[0] for x in measured+secondary), default=0), 4),
             "closing_vs_preimpact": sum(x[1]<0 for x in measured),

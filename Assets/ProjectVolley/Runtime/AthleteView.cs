@@ -274,7 +274,10 @@ namespace ProjectVolley
                     foot = Vector3.Lerp(foot,extended,straight);
                     lift += straight * .23f;
                 }
-                Vector3 ankle = foot + Vector3.up*.097f;
+                // The socket turns with the shoe. A lifted trailing heel
+                // must carry the end of the shin around the same pivot.
+                var shoeTurn = Quaternion.Euler(lift*(58+105*sprint),side*9,0);
+                Vector3 ankle = foot + shoeTurn*Vector3.up*.097f;
                 Vector3 axis = ankle-hip;
                 // Use the same knee plane while opening the stance and
                 // collecting the outside shoe. A change of pole used to
@@ -285,8 +288,7 @@ namespace ProjectVolley
                 Vector3 knee = (hip+ankle)*.5f + bend*Mathf.Sqrt(Mathf.Max(.001f,.427f*.427f-axis.sqrMagnitude*.25f));
                 Segment(limb.thigh,hip,knee);
                 Segment(limb.calf,knee,ankle);
-                limb.shoe.localPosition = foot;
-                limb.shoe.localRotation = Quaternion.Euler(lift*(58+105*sprint),side*9,0);
+                limb.shoe.SetLocalPositionAndRotation(foot,shoeTurn);
 
                 Vector3 shoulder = MoveShoulder(limb,side,shrug-.009f*stride,protract-.018f*stride,.032f*reach);
                 float swing = -stride*.22f;

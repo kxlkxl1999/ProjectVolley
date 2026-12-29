@@ -1133,7 +1133,7 @@ namespace ProjectVolley
         internal void ResetStrikeSocket() => strikeSocketOffset=Vector3.zero;
 
         internal void AttackReach(bool left,float weight,Vector3 aim,bool tip,float pulse,Vector3 planned,
-            float drop)
+            float drop,float palmPitch=0,float shotYaw=0)
         {
             // RaiseArms starts at the neutral collar. Here the shoulder is
             // already retracted by the draw, so carry that offset into the
@@ -1172,10 +1172,20 @@ namespace ProjectVolley
                 // The pitch is relative to the wide-reach roll above.
                 float pitch = Mathf.Clamp(Mathf.Atan2(drop-.032f,.125f)*Mathf.Rad2Deg,-20,24);
                 pitch -= 12*Mathf.SmoothStep(1,0,(drop-.007f)/.05f);
-                PresentHand(left ? 0 : 1,(pitch-8*wide)*open,-4*side*wide*open);
+                PresentHand(left ? 0 : 1,(palmPitch+pitch-8*wide)*open,-4*side*wide*open);
                 // On a wide reach keep the fingers long while the palm
                 // arrives. Let them close over the ball during the snap.
-                if (wide>0) arm.grip.Pose(HandShape.Spike,weight,pulse-.30f*open*wide);
+                if (wide>0 || palmPitch!=0) arm.grip.Pose(HandShape.Spike,weight,pulse-.30f*open*wide-(palmPitch==0 ? 0 : .30f)*open);
+            }
+            if(shotYaw!=0)
+            {
+                // Rotate about the palm, keeping the ball contact and the
+                // elbow solver in the same frame.
+                var palm=arm.hand.localPosition+root.InverseTransformDirection(palmOffset[1]);
+                arm.hand.localRotation=Quaternion.AngleAxis(shotYaw*weight,Vector3.up)*arm.hand.localRotation;
+                var gap=arm.hand.localRotation*Vector3.forward*palmOffset[1].magnitude;
+                palmOffset[1]=root.TransformDirection(gap);
+                arm.hand.localPosition=palm-gap;
             }
             var rest = trunk.localPosition+trunk.localRotation*new Vector3(side*.201f,.483f,0);
             var wrist = arm.hand.localPosition;

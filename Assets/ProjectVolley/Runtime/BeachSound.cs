@@ -1,30 +1,59 @@
 using System;
+using System.IO;
 using UnityEngine;
 
 namespace ProjectVolley
 {
-    // Sand cues use foot contacts from the gait solver. Keep pitch and pan
-    // local to each player, independent of the indoor court and the ball.
-    internal sealed class BeachSound
+    public sealed partial class AthleteView
     {
-        private readonly AudioClip[] clips=new AudioClip[8];
-        private readonly AudioSource[] sources=new AudioSource[5];
+        internal float SandClearance()
+        {
+            float Gap(int i)
+            {
+                var foot=limbs[i].shoe;
+                return foot.position.y-SoleHeight(i,foot.rotation);
+            }
+            return Mathf.Min(Gap(0),Gap(1));
+        }
+
+        internal float SandHip => hips.position.y;
+    }
+
+    // 0-3 steps, 4-5 braking, 6 landing, 7 bounce. The hands have their
+    // own resonances. A simultaneous heel strike must not repitch the ball.
+    internal sealed class BeachSound : IDisposable
+    {
+        internal const int Slide=8,Set=9,Spike=10,Serve=11,Poke=12,Block=13,Body=14,Pass=15,Net=16;
+        private readonly AudioClip[] clips=new AudioClip[Net+1];
+        private readonly AudioSource[] sources=new AudioSource[16];
         private readonly float[] priorSpeed=new float[4],fall=new float[4],last=new float[5];
+        private readonly float[] brakeUntil=new float[4],slideSpeed=new float[4];
         private readonly int[] variants=new int[4];
+        private readonly bool[] sliding=new bool[4];
+        private int next;
         private readonly bool testing;
         private readonly Camera camera;
         internal Action<int,int,int,float,float,float> Log;
         private readonly System.Random random=new System.Random(182);
 
-        internal BeachSound(GameObject root,Camera camera,bool testing)
+        internal BeachSound(GameObject root,Camera camera,bool testing,TrainingAudio audio)
         {
             this.testing=testing;
             this.camera=camera;
-            for(int i=0;i<clips.Length;i++)
+            for(int i=0;i<Slide;i++)
             {
                 clips[i]=Resources.Load<AudioClip>("Volley/Sand/"+i);
                 if(testing && !clips[i])throw new InvalidOperationException("Missing beach sound "+i);
             }
+            clips[Slide]=SlideOverSand();
+            clips[Set]=Fingers();
+            clips[Spike]=Leather("Palm",162,.052,1.26f,.78,89);
+            clips[Serve]=Leather("Service",181,.042,.91,.76,173);
+            clips[Poke]=Leather("Knuckles",224,.026,.42,.41,101);
+            clips[Block]=Leather("Block",181,.037,.59,.68,163);
+            clips[Body]=Leather("Glance",132,.036,.21,.61,131);
+            clips[Pass]=audio.PlatformSound;
+            clips[Net]=audio.NetSound;
             for(int i=0;i<sources.Length;i++)
             {
                 var source=sources[i]=root.AddComponent<AudioSource>();
@@ -34,40 +63,149 @@ namespace ProjectVolley
                 source.bypassReverbZones=true;
             }
         }
+
+        private static AudioClip Fingers()
+        {
+            // Arrival on two hands, a few milliseconds apart. The fingers
+            // damp the low resonance before the wrists release the ball.
+            var c=new TrainingAudio.Contact(.152,311);
+            c.Noise(0,.011,.43,.66);
+            c.Noise(.006,.018,.29,.58);
+            c.Noise(.018,.014,.55,.44);
+            c.Thump(.005,224,68,.018,.32);
+            c.Thump(.009,483,82,.013,.16);
+            c.Thump(.017,715,133,.011,.08);
+            return c.Clip("Fingers",.42);
+        }
+
+        private static AudioClip Leather(string name,double hz,double decay,double snap,double skin,int seed)
+        {
+            var c=new TrainingAudio.Contact(.23,seed);
+            // A short palm slap contains several broad modes and rushing
+            // air. Let the shell ring underneath with less energy than the
+            // attack, especially when the hand is open.
+            c.Noise(0,.009,.95,1.28*snap);
+            c.Noise(.002,.024,.31,.78*skin);
+            c.Noise(.006,.014,.62,.52*snap);
+            c.Noise(.012,.045,.12,.31*snap);
+            c.Thump(.001,hz,89,decay,.76*skin);
+            c.Thump(.001,1.54*hz,41,.028,.35*skin);
+            c.Thump(.003,2.73*hz,135,.018,.32*skin);
+            c.Thump(.002,4.21*hz,213,.010,.27*snap);
+            c.Thump(.007,6.7*hz,167,.010,.14*snap);
+            return c.Clip(name,.55);
+        }
+
+        // Broad contact is a sequence of grain displacements. Layer the
+        // existing sand recordings with staggered onsets and a fading tail.
+        private AudioClip SlideOverSand()
+        {
+            if(!clips[4] || !clips[5] || !clips[6])return null;
+            int rate=clips[4].frequency;
+            var samples=new float[rate*3/4];
+            void Scatter(int index,float when,float speed,float gain)
+            {
+                var c=clips[index];
+                var data=new float[c.samples];
+                if(!c.GetData(data,0))return;
+                int start=(int)(when*rate);
+                for(int i=start;i<samples.Length;i++)
+                {
+                    float f=(i-start)*speed*c.frequency/rate;
+                    int k=(int)f;
+                    if(k>=data.Length-1)break;
+                    samples[i]+=gain*Mathf.Lerp(data[k],data[k+1],f-k);
+                }
+            }
+            Scatter(6,0,.92f,.52f);
+            Scatter(4,.018f,1.04f,.60f);
+            Scatter(5,.101f,.87f,.42f);
+            Scatter(4,.203f,.79f,.21f);
+            float peak=.001f;
+            for(int i=0;i<samples.Length;i++)
+            {
+                samples[i]*=Mathf.Clamp01((samples.Length-i-1)/512f);
+                peak=Mathf.Max(peak,Mathf.Abs(samples[i]));
+            }
+            for(int i=0;i<samples.Length;i++)samples[i]*=.65f/peak;
+            var clip=AudioClip.Create("Sand slide",samples.Length,1,rate,false);
+            clip.SetData(samples,0);
+            return clip;
+        }
+
         internal void Reset()
         {
-            for(int i=0;i<sources.Length;i++)
+            foreach(var source in sources)source.Stop();
+            for(int i=0;i<5;i++)
             {
-                sources[i].Stop();
                 last[i]=-1;
-                if(i<4)fall[i]=priorSpeed[i]=0;
+                if(i==4)break;
+                fall[i]=priorSpeed[i]=slideSpeed[i]=0;
+                brakeUntil[i]=-1;
+                sliding[i]=false;
             }
         }
 
-        internal void Tick(BeachMatch g,Vector3 ballSpeed,bool landed,int cam)
+        internal void Tick(BeachMatch g,Vector3 ballSpeed,bool landed,int cam,bool net)
         {
+            if(g.LastActor>=0 && g.Impact!=null)
+            {
+                var contact=g.Impact;
+                float impulse=(contact.outgoing-contact.incoming).magnitude;
+                int cue=g.Event switch {
+                    "发球"=>Serve,"扣球"=>Spike,"轻拍"=>Poke,"拦网"=>Block,
+                    "二传" when g.Players[contact.player].action==BeachAction.Set=>Set,
+                    "一传" or "二传" or "扑救"=>Pass,_=>Body
+                };
+                float touch=Mathf.InverseLerp(1,23,impulse);
+                float volume=cue==Set ? .54f : cue==Body ? .62f : cue==Poke ? .60f : 1;
+                Emit(g,contact.player,cue,contact.point,volume*Mathf.Lerp(.32f,1.05f,touch),cam);
+            }
+            if(net)Emit(g,4,Net,g.Ball.Position,Mathf.Lerp(.36f,1.25f,ballSpeed.magnitude/20),cam);
+
             for(int i=0;i<4;i++)
             {
                 var p=g.Players[i];
+                var rig=g.Rigs[i];
                 float speed=BeachMatch.Flat(p.velocity).magnitude;
                 float previous=priorSpeed[i];
                 priorSpeed[i]=speed;
-                if(p.Air) {fall[i]=Mathf.Max(fall[i],-p.velocity.y);continue;}
+                if(p.Air)
+                {
+                    fall[i]=Mathf.Max(fall[i],-p.velocity.y);
+                    brakeUntil[i]=-1;
+                    continue;
+                }
                 float drop=fall[i]; fall[i]=0;
                 if(drop>1)
                 {
                     Emit(g,i,6,p.feet,Mathf.Lerp(.17f,.33f,drop/4),cam);
                     continue;
                 }
-                if(g.Clock-last[i]<.137f || p.action==BeachAction.Dive && g.Clock>p.meet-.145f)continue;
-                bool brake=previous>2.6f && speed<=2.6f && previous-speed>.055f;
-                if(!brake && (!g.Rigs[i].Planted || Mathf.Max(speed,previous)<.47f))continue;
+                if(p.action==BeachAction.Dive && g.Clock>p.meet-.145f)
+                {
+                    brakeUntil[i]=-1;
+                    slideSpeed[i]=Mathf.Max(slideSpeed[i],speed);
+                    // A missed ball can still end in a slide. Trigger from
+                    // contact with sand, not from the button or the hit.
+                    if(!sliding[i] && rig.Body.SandHip<.41f &&
+                        (Mathf.Min(rig.LeftHand.y,rig.RightHand.y)<.079f || rig.Body.SandHip<.214f))
+                    {
+                        sliding[i]=true;
+                        Emit(g,i,Slide,p.feet,Mathf.Lerp(.15f,.40f,slideSpeed[i]/5),cam);
+                    }
+                    continue;
+                }
+                sliding[i]=false;slideSpeed[i]=0;
+                if(g.Clock-last[i]<.137f)continue;
+                if(previous>2.6f && speed<=2.6f && previous-speed>.055f)brakeUntil[i]=g.Clock+.104f;
+                bool brake=g.Clock<brakeUntil[i];
+                if(!brake && (!rig.Planted || Mathf.Max(speed,previous)<.47f))continue;
+                if(brake && rig.Body.SandClearance()>.018f)continue;
+                brakeUntil[i]=-1;
                 int n=++variants[i];
-                int index=brake ? 4+n%2 : (n+i)%4;
-                Emit(g,i,index,p.feet,brake ? .165f : Mathf.Lerp(.064f,.162f,speed/5.6f),cam);
+                Emit(g,i,brake ? 4+n%2 : (n+i)%4,p.feet,brake ? .165f : Mathf.Lerp(.064f,.162f,speed/5.6f),cam);
             }
-            // A fault can end play without the ball touching the ground.
-            // Only an actual downward impact should kick up sand.
             if(g.Ball.Landed && (!landed || ballSpeed.y<-.75f && g.Ball.Velocity.y>=0) &&
                 g.Clock-last[4]>.085f)
                 Emit(g,4,7,g.Ball.Position,Mathf.Lerp(.066f,.30f,Mathf.Abs(ballSpeed.y)/10),cam);
@@ -76,23 +214,48 @@ namespace ProjectVolley
         private void Emit(BeachMatch g,int id,int cue,Vector3 pos,float level,int cam)
         {
             if(!clips[cue])return;
-            last[id]=g.Clock;
-            Vector3 delta=pos-g.Players[0].feet;
+            if(cue<=Slide)last[id]=g.Clock;
+            bool ball=cue>Slide;
+            var delta=pos-g.Players[0].feet;
+            if(ball)delta.y-=1.57f;
             float range=delta.magnitude;
-            float pan=Vector3.Dot(camera.transform.right,delta.normalized)*.66f;
+            var right=cam==0 ? Quaternion.Euler(0,g.ViewYaw,0)*Vector3.right : camera.transform.right;
+            float pan=Vector3.Dot(right,delta.normalized)*.66f;
             if(cam==2)
             {
-                pan=Mathf.Clamp(-pos.z*.074f,-.77f,.77f);
-                level*=.49f;
+                // Align stereo with the same screen right used for WASD,
+                // including the change of end between sets.
+                pan=Mathf.Clamp(Vector3.Dot(g.SideRight,pos)*.074f,-.77f,.77f);
+                level*=ball ? .69f : .49f;
             }
+            else if(ball)level/=1+.080f*range+.003f*range*range;
             else level/=1+.26f*range+.016f*range*range;
-            float pitch=.89f+.18f*(float)random.NextDouble();
+            float pitch=(ball ? .948f : .89f)+(ball ? .104f : .18f)*(float)random.NextDouble();
             Log?.Invoke(g.Tick,id,cue,level,pan,pitch);
             if(testing)return;
-            var source=sources[id];
+            var source=sources[next];
+            next=(next+1)%sources.Length;
             source.panStereo=pan;
             source.pitch=pitch;
             source.PlayOneShot(clips[cue],level);
+        }
+
+        internal void ExportSamples(string folder)
+        {
+            Directory.CreateDirectory(folder);
+            for(int i=0;i<clips.Length;i++)
+            {
+                var c=clips[i];
+                var data=new float[c.samples*c.channels];
+                if(!c.GetData(data,0))throw new InvalidDataException("Sound read failed "+i);
+                using var stream=File.Create(Path.Combine(folder,i+".wav"));
+                FeedbackStore.WritePcm(stream,data,c.channels,c.frequency);
+            }
+        }
+
+        public void Dispose()
+        {
+            for(int i=Slide;i<Pass;i++)if(clips[i])UnityEngine.Object.Destroy(clips[i]);
         }
     }
 }

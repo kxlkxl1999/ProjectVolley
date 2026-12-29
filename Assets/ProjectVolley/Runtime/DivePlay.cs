@@ -119,7 +119,7 @@ namespace ProjectVolley
             float turnOut = split ? SaveBlend(afterReach,.009f,.029f) : 0;
             float spread = split ? Mathf.Max(brace,SaveBlend(afterReach,.009f,.121f)) : brace;
             float foldArms = split ? Mathf.Max(brace,SaveBlend(afterReach,.009f,.205f)) : brace;
-            float pushUp = SaveBlend(afterReach,.31f,.47f);
+            float pushUp = beach ? SaveBlend(afterReach,.91f,1.12f) : SaveBlend(afterReach,.31f,.47f);
 
             var neckOffset = head.localPosition - trunk.localPosition -
                 trunk.localRotation * Vector3.up * .545f - head.localRotation * new Vector3(0, .189f, .018f);
@@ -140,6 +140,9 @@ namespace ProjectVolley
             // A lateral running stride can leave the pelvis turned well
             // away from the ready stance. Carry its yaw through the plant
             // before the knees follow the new direction of support.
+            if (beach && afterReach<0)
+                hips.localRotation=Quaternion.Slerp(Quaternion.Inverse(root.rotation)*beachPelvis,hips.localRotation,
+                    SaveBlend(afterReach+meetTime,0,.205f));
             if (roll && afterReach<0)
                 hips.localRotation=Quaternion.Slerp(saveBase.hips,hips.localRotation,
                     SaveBlend(afterReach+meetTime,0,.146f));
@@ -353,6 +356,7 @@ namespace ProjectVolley
                 if (!roll) handTarget.y = Mathf.Lerp(wrist.y,support.y,catchFall);
                 wrist = Vector3.Lerp(limb.hand.localPosition, handTarget, weight);
                 if (roll) wrist=PostPalm(afterReach,reaching,wrist,handRotation);
+                if (beach) wrist=PlantBeachHand(i,wrist,afterReach,rise,stepThrough);
                 // The leading leg steps through first. Transfer support to the
                 // other palm and sweep this forearm outside the incoming knee.
                 float stepClear = stepThrough ? SaveBlend(rise,.42f,.81f)*SaveBlend(weight,.07f,.47f) : 0;
@@ -631,7 +635,7 @@ namespace ProjectVolley
                 limb.shoe.localPosition = sole;
                 limb.shoe.localRotation = shoe;
                 foot = sole + shoe * Vector3.up * .097f;
-                if ((shortReach || flat || beach) && afterReach<.018f)
+                if ((shortReach || flat) && afterReach<.018f)
                 {
                     GuideShin(i,hip,afterReach,heading,ref foot);
                     limb.shoe.localPosition=foot-shoe*Vector3.up*.097f;
@@ -665,10 +669,10 @@ namespace ProjectVolley
                 float swing = roll && reaching ? SaveBlend(afterReach,.536f,.639f)*
                     (1-SaveBlend(afterReach,.678f,.804f)) : 0;
                 float kneeHeight = .092f+.093f*swing;
-                var knee = SaveJoint(hip, foot, bend, .427f, kneeHeight,.068f);
-                // Both floor tangents can be valid on a turning stride.
-                // Resolve this before using the knee to balance the trunk.
-                if (beach) knee=BeachDiveKnee(i,hip,foot,knee);
+                // The free arc raises the pelvis above this provisional
+                // pose. Settle the knees on the sand after balancing it.
+                var knee = SaveJoint(hip, foot, bend, .427f,
+                    beach && afterReach<.018f ? -1 : kneeHeight,.068f);
                 if (roll)
                 {
                     // Once unloaded the shoe follows the bent knee around
@@ -700,7 +704,202 @@ namespace ProjectVolley
                 Segment(limb.thigh, hip, knee);
                 Segment(limb.calf, knee, foot);
             }
-            SaveBalance(motion,afterReach,heading,hand);
+            if(!beach) SaveBalance(motion,afterReach,heading,hand);
+        }
+
+        // Begin with the last measured vertical velocity. Even a completely
+        // unloaded leg cannot make the centre fall faster than free flight.
+        private const float DiveBrace=.060f,DiveCatch=.304f;
+        private float beachLoad,beachContact,beachMid;
+        private Vector3 beachSteer;
+        private Quaternion beachPelvis;
+        internal float BeachDiveLead()
+        {
+            float v=chaseVelocity.y;
+            float drop=Mathf.Max(0,BodyCentre().y-DiveCatch);
+            return Mathf.Max(.324f,(v+Mathf.Sqrt(v*v+19.62f*drop))/9.81f-DiveBrace+.021f);
+        }
+
+        private void PlanBeachSupport(Vector3 line,float lead)
+        {
+            // Leave time to load the incoming foot in a long running
+            // stride, even if the other foot has already rolled clear.
+            int last=saveFeet[0].leave-saveFeet[0].down>saveFeet[1].leave-saveFeet[1].down ? 0 : 1;
+            var contact=saveFeet[last];
+            if(contact.leave<contact.down+.074f)
+            {
+                contact.leave=contact.down+.074f;
+                contact.unload=Mathf.Clamp(lead-contact.leave+.021f,.124f,.237f);
+                saveFeet[last]=contact;
+            }
+            // A running player may still be between strides. Integrate
+            // only the intervals where a foot is actually on the sand.
+            float beachDown=lead;
+            foreach(var leg in saveFeet)
+                if(leg.down<leg.leave) beachDown=Mathf.Min(beachDown,leg.down);
+            float beachPush=Mathf.Max(saveFeet[0].leave,saveFeet[1].leave);
+            float total=lead+DiveBrace;
+            float drop=saveCentre.y+departSpeed*total-4.905f*total*total-DiveCatch;
+            float lift=BeachLift(total,out beachContact,out float moment);
+            beachLoad=Mathf.Max(0,-drop/lift);
+
+            // Use the same support intervals to redirect the entry stride.
+            // A force proportional to (midpoint - time) has zero net impulse
+            // but changes the launch position. Bound it on a short plant.
+            beachMid=total-lift/beachContact;
+            var reach=.143f*line-BeachMatch.Flat(saveCentre+chaseVelocity*beachMid);
+            float duration=beachPush-beachDown;
+            beachSteer=Vector3.ClampMagnitude(reach,1.75f*duration*duration)/
+                Mathf.Max(.00001f,beachMid*lift-moment);
+        }
+
+        internal bool BeachDiveSupport(float time)
+        {
+            float t=time+meetTime;
+            foreach(var leg in saveFeet)
+                if(t>=leg.down && t<=leg.leave) return true;
+            return false;
+        }
+
+        // Integrals of (time - s) and s * (time - s) over each contact.
+        // Between feet and after toe-off both are linear in time.
+        private float BeachLift(float time,out float impulse,out float moment)
+        {
+            float lift=0;
+            impulse=moment=0;
+            foreach(var leg in saveFeet)
+            {
+                float support=Mathf.Max(0,Mathf.Min(time,leg.leave)-leg.down);
+                float mid=leg.down+.5f*support;
+                lift+=support*(time-mid);
+                moment+=support*(mid*(time-mid)-support*support/12);
+                impulse+=support;
+            }
+            return lift;
+        }
+
+        internal void BalanceBeachDive(float time)
+        {
+            if(time>.254f)
+            {
+                AlignBeachAnkles(true,time);
+                return;
+            }
+            float age=meetTime+time;
+            float t=Mathf.Min(age,meetTime+DiveBrace);
+            float lift=BeachLift(t,out float load,out float moment);
+            float height=saveCentre.y+departSpeed*t-4.905f*t*t+beachLoad*lift;
+            if(time>DiveBrace)
+            {
+                // The palms contact first. Keep the incoming speed and let
+                // the elbows flex as the chest and thighs load the sand.
+                float incoming=9.81f*t-departSpeed-beachLoad*load;
+                const float settled=.19f;
+                float absorb=2*(height-settled)/Mathf.Max(.1f,incoming);
+                float remaining=1-Mathf.Clamp01((time-DiveBrace)/absorb);
+                height=settled+(height-settled)*remaining*remaining;
+            }
+
+            // Steer through the last step only. Once the feet have cleared
+            // the sand the motor carries the mass, not an animated lean.
+            var offset=saveCentre+chaseVelocity*(t-lift/beachContact)+beachSteer*(beachMid*lift-moment);
+            offset.y=height;
+            var goal=Vector3.Lerp(root.InverseTransformDirection(offset),BodyCentre(),Ramp(time,.135f,.254f));
+            for(int j=0;j<6;j++)
+            {
+                if(j==2)AlignBeachAnkles(true,time);
+                var delta=goal-BodyCentre();
+                if(j>=2 && delta.sqrMagnitude<1e-10f)break;
+                MoveSaveMass(time,delta);
+            }
+        }
+
+        // Post after the slide. The palm on the stepping side clears the
+        // knee first, the other stays planted while the chest lifts.
+        private Vector3 PlantBeachHand(int i,Vector3 wrist,float time,float rise,bool lead)
+        {
+            if(time<.66f) return wrist;
+            int bit=1<<i;
+            if((posted&bit)==0)
+            {
+                floorPalm[i]=root.TransformPoint(wrist);
+                posted|=bit;
+            }
+            var mark=root.InverseTransformPoint(floorPalm[i]);
+            return Vector3.Lerp(mark,wrist,Ramp(rise,lead ? .34f : .53f,lead ? .64f : .85f));
+        }
+
+        // A turning hip can drag a trailing shin through the stepping leg.
+        // Keep both links in the outside half-plane of the moving pelvis.
+        // The knee still lies on the circle set by both bone lengths.
+        private Vector3 BeachLegSpace(Vector3 hip,Vector3 ankle,Vector3 knee,Vector3 outward)
+        {
+            var axis=ankle-hip;
+            var centre=(ankle+hip)*.5f;
+            var lateral=Vector3.ProjectOnPlane(outward,axis);
+            float need=.088f-Vector3.Dot(centre-hips.localPosition,outward);
+            if(lateral.sqrMagnitude<.0001f || Vector3.Dot(knee-centre,lateral)>=need) return knee;
+            float r2=Mathf.Max(0,.427f*.427f-axis.sqrMagnitude*.25f);
+            float x=Mathf.Clamp(need/lateral.magnitude,-Mathf.Sqrt(r2),Mathf.Sqrt(r2));
+            var tangent=Vector3.Cross(lateral,axis).normalized;
+            var side=tangent*Mathf.Sign(Vector3.Dot(knee-centre,tangent));
+            return centre+lateral.normalized*x+side*Mathf.Sqrt(Mathf.Max(0,r2-x*x));
+        }
+
+        private Vector3 SeparateBeachLeg(int i,Vector3 hip,ref Vector3 ankle,Vector3 knee,Quaternion turn,float recover)
+        {
+            var leg=limbs[i];
+            var outward=(2*i-1)*BeachMatch.Flat(hips.localRotation*Vector3.right).normalized;
+            float gap=Vector3.Dot(ankle-hips.localPosition,outward);
+            float spread=Ramp(recover+meetTime,0,.088f);
+            if(gap<.083f)
+            {
+                var bend=knee-.5f*(hip+ankle);
+                ankle=hip+Vector3.ClampMagnitude(ankle+outward*((.083f-gap)*spread)-hip,.853f);
+                leg.shoe.localPosition=ankle-turn*Vector3.up*.097f;
+                knee=SaveJoint(hip,ankle,bend,.427f,.092f,.012f);
+            }
+            var foot=saveFeet[i];
+            float since=meetTime+recover;
+            if(foot.down<foot.leave && since<foot.leave+.093f)
+            {
+                float down=Ramp(since,foot.down-.046f,foot.down)*Ramp(since,foot.leave+.093f,foot.leave);
+                var pivot=turn*Vector3.up*.097f;
+                float floor=SoleHeight(i,turn)+pivot.y;
+                if(down>0 && ankle.y>floor)
+                {
+                    var pole=knee-.5f*(hip+ankle);
+                    float height=Mathf.Lerp(ankle.y,floor,down)-hip.y;
+                    float length=Mathf.Sqrt(Mathf.Max(0,.842f*.842f-height*height));
+                    ankle=hip+Vector3.up*height+Vector3.ClampMagnitude(BeachMatch.Flat(ankle-hip),length);
+                    leg.shoe.localPosition=ankle-pivot;
+                    knee=SaveJoint(hip,ankle,pole,.427f,.092f,.012f);
+                }
+            }
+            // A reversing stride can bring the ankle almost up to the
+            // hip. Trail the heel lower until it has cleared the pelvis.
+            if(recover<0)
+            {
+                float close=.57f-(ankle-hip).magnitude;
+                if(close>0 && since>.009f)
+                {
+                    var pivot=turn*Vector3.up*.097f;
+                    float room=Mathf.Max(0,ankle.y-pivot.y-SoleHeight(i,turn)-.037f);
+                    float lower=.72f*close*close/(close+.068f)*Ramp(since,.009f,.137f)*Ramp(recover,0,-.065f);
+                    var bend=knee-.5f*(hip+ankle);
+                    ankle.y-=room*lower/Mathf.Sqrt(.0001f+room*room+lower*lower);
+                    leg.shoe.localPosition=ankle-pivot;
+                    knee=SaveJoint(hip,ankle,bend,.427f,.092f,.012f);
+                }
+            }
+            knee=BeachDiveKnee(i,hip,ankle,knee);
+            var clear=BeachLegSpace(hip,ankle,knee,outward);
+            if(clear!=knee)
+            {
+                var mid=.5f*(hip+ankle);
+                knee=mid+Vector3.Slerp(knee-mid,clear-mid,spread);
+            }
+            return knee;
         }
 
         private void TranslatePose(Vector3 offset, bool keepHands)
@@ -708,6 +907,7 @@ namespace ProjectVolley
             hips.localPosition += offset;
             trunk.localPosition += offset;
             head.localPosition += offset;
+            neckBone.localPosition += offset;
             foreach (var limb in limbs)
             {
                 limb.shoulder.localPosition += offset;

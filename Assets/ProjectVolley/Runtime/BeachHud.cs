@@ -166,7 +166,7 @@ namespace ProjectVolley
             else if(game.Players[0].action==BeachAction.Dive && game.Clock-game.Players[0].meet<.45f)
             {
                 a="扑救中";
-                b="已向前扑出，准备撑地起身";
+                b="收住惯性，准备撑地起身";
             }
             else if(game.Players[0].action==BeachAction.Block && game.Players[0].landAt>game.Clock)
             {
@@ -178,16 +178,34 @@ namespace ProjectVolley
                 a=LastPlay+"   ·   已满三触";
                 b="观察对方接球，准备防守";
             }
+            else if(game.CuttingIn)
+            {
+                bool active=game.Players[0].turn==game.Hits;
+                a=active ? "接应中" : "来球经过你身前";
+                b=active ? "注意队友的位置" : "左键迎球，或让开给队友接";
+            }
+            else if(game.Receiver==0 && game.Need==BeachAction.Dive && game.Until>-.065f &&
+                (game.DiveAir || game.DiveBehind || game.DiveTight))
+            {
+                a=game.DiveAir ? "落地后再扑救" : game.DiveTight ? "注意球网" : "来球在身后";
+                b=game.DiveAir ? "先稳住脚步" : game.DiveTight ? "离网太近，避免向前扑" : "先转身朝向来球，再按左键";
+            }
+            else if(game.HomeRescue)
+            {
+                a=score.Touches==2 ? "我方还有一触" : "我方球还没落地";
+                b=game.Players[0].turn==game.Hits ? "注意球的落点" : "左键救球    ·    Shift + 方向 + 左键扑救";
+            }
             else if(game.Receiver==0 && game.Until>-.1f && game.Blocker!=0)
             {
                 var gap=Quaternion.Euler(0,-game.MoveYaw,0)*(game.Spot-game.Players[0].feet);
-                bool far=Mathf.Max(Mathf.Abs(gap.x),Mathf.Abs(gap.z))>.27f;
+                bool far=!game.Players[0].Air && Mathf.Max(Mathf.Abs(gap.x),Mathf.Abs(gap.z))>.27f;
                 string move=(gap.x<-.24f?"左":gap.x>.24f?"右":"")+(gap.z>.24f?"前":gap.z<-.24f?"后":"");
                 bool attack=game.Need==BeachAction.Spike;
                 string action=attack?"进攻":game.Need==BeachAction.Set?"二传":game.Need==BeachAction.Dive?"扑救":"一传";
                 bool close=game.Until<(easy ? .35f : attack ? .28f : .22f);
                 a=far && !close ? "往"+move+"移动   ·   "+action : close?"左键   "+action : "准备"+action;
-                if(game.Players[0].turn==game.Hits) a=action+"中";
+                bool engaged=game.Players[0].turn==game.Hits;
+                if(engaged)a=action+"中";
                 if(attack && game.Until<.78f && game.Players[0].turn!=game.Hits)
                 {
                     var p=game.Players[0];
@@ -198,7 +216,8 @@ namespace ProjectVolley
                 }
                 b=far && close ? "还要往"+move+"移动" :
                     attack ? (game.Players[0].Air ? "左键扣球或右键轻拍" : "松开空格起跳，空中左键扣球或右键轻拍") :
-                    game.Need==BeachAction.Set ? "站到球下，点左键传给队友" : "左键迎球    ·    Shift + 方向 + 左键扑救";
+                    game.Need==BeachAction.Set ? "站到球下，点左键传给队友" :
+                    !easy && score.LastTeam!=0 && !far ? "左键迎球    ·    前推送力，后拉卸力" : "左键迎球    ·    Shift + 方向 + 左键扑救";
             }
             else
             {

@@ -9,7 +9,22 @@ namespace ProjectVolley
         internal float ViewYaw, ViewPitch, LookAssist, MoveYaw;
         internal Vector3 AssistedMove, Intent;
         internal int CameraMode;
-        internal bool ManualView;
+        internal Vector3 SideCamera => new Vector3(13,7.65f,-3.1f*Forward(0));
+        internal Vector3 SideRight => Vector3.Cross(SideCamera,Vector3.up).normalized;
+        internal bool ManualView {get; private set;}
+
+        internal void SetManualView(bool manual)
+        {
+            if(ManualView==manual)return;
+            ManualView=manual;
+            if(!manual)return;
+            // T means "let me look from here". Hand the current bearing
+            // to the player, even midway through an assisted overhead turn.
+            Players[0].controlYaw=yawTarget=ViewYaw;
+            Pitch=pitchTarget=ViewPitch;
+            yawRate=pitchRate=eyeTurn=eyeLift=LookAssist=0;
+            lastLook=-10;
+        }
         private float yawTarget,pitchTarget,yawRate,pitchRate,eyeTurn,eyeLift;
         private float suppressLook,lastLook,releaseYaw,releasePitch;
         private bool walking;
@@ -24,6 +39,28 @@ namespace ProjectVolley
             lastLookHits=-1;
             AssistedMove=Intent=Vector3.zero;
         }
+        // Anticipate a player moving through a teammate's passing lane.
+        // This only changes the prompt. It never claims the ball, changes
+        // the view or adds a step on behalf of the player.
+        internal bool CuttingIn
+        {
+            get
+            {
+                if(!Rules.Live || GoalTeam!=0 || Receiver!=1 || Rules.LastTeam==0 ||
+                    Blocker==0 || Until>.47f || Until<-.08f)return false;
+                var p=Players[0];
+                var path=Flat(Ball.Velocity-p.velocity);
+                var delta=Flat(Ball.Position-p.feet);
+                float t=Mathf.Clamp(-Vector3.Dot(delta,path)/Mathf.Max(.01f,path.sqrMagnitude),0,.32f);
+                var future=Ball.Position+VolleyBall.FeedTravel(Ball.Velocity,t,true);
+                return future.y<2.1f && future.y>0 &&
+                    Flat(future-p.feet-p.velocity*t).sqrMagnitude<.63f*.63f;
+            }
+        }
+        internal bool HomeRescue => Rules.Live && GoalTeam==0 && Receiver==0 && Until<-.065f &&
+            Rules.LastTeam==0 && Rules.Touches<3 && Rules.LastPlayer!=0 &&
+            Ball.Position.z*Forward(0)<0 && Ball.Velocity.y<0;
+
         private bool LocalPlay(Runner p)
         {
             if(!Rules.Live || Receiver!=0 || GoalTeam!=0 || Until<-.055f)return false;
@@ -69,17 +106,24 @@ namespace ProjectVolley
                 }
             }
             walking=move;
-            if(Steer)Trim=Mathf.Clamp(Trim+input.Mouse.x/370,-1,1);
+            if(Steer)
+            {
+                Trim=Mathf.Clamp(Trim+input.Mouse.x/370,-1,1);
+                if(taking && !block && Rules.LastTeam!=0 && (Need==BeachAction.Pass || Need==BeachAction.Dive))
+                    PassDrive=Mathf.Clamp(PassDrive+input.Mouse.y/285,-1,1);
+            }
             else
             {
                 yawTarget=Mathf.DeltaAngle(0,yawTarget+.105f*input.Mouse.x);
                 pitchTarget=Mathf.Clamp(pitchTarget-.092f*input.Mouse.y,-81,76);
             }
+            if(p.turn==Hits && p.action==BeachAction.Pass)
+                p.platformDrive=Mathf.MoveTowards(p.platformDrive,PassDrive,Dt*16);
             p.controlYaw=Mathf.SmoothDampAngle(p.controlYaw,yawTarget,ref yawRate,.029f,750,Dt);
             Pitch=Mathf.SmoothDamp(Pitch,pitchTarget,ref pitchRate,.029f,650,Dt);
             // First person and behind share the mouse heading. The side camera
             // uses screen-relative movement and leaves the athlete facing court.
-            MoveYaw=CameraMode==2 ? Mathf.Atan2(-13,3.1f*Forward(0))*Mathf.Rad2Deg : p.controlYaw;
+            MoveYaw=CameraMode==2 ? Mathf.Atan2(-SideCamera.x,-SideCamera.z)*Mathf.Rad2Deg : p.controlYaw;
         }
 
         private Vector3 Movement(Runner p,MotionInput input)
@@ -104,7 +148,8 @@ namespace ProjectVolley
             bool serve=Serving && Rules.Server==0 && Tossed;
             bool block=p.action==BeachAction.Block && blocking && p.Air;
             float left=serve ? UntilServe : Until;
-            float window=serve ? .89f : Mathf.Clamp((arrival-hitAt)/3f,.15f,.46f);
+            bool overhead=Need==BeachAction.Set || Need==BeachAction.Spike;
+            float window=serve ? .89f : Mathf.Clamp((arrival-hitAt)/3f,.15f,overhead ? .56f : .46f);
             bool local=serve || block || LocalPlay(p);
             bool finish=Rules.RallyOver && Tossed && !ManualView;
             bool active=!ManualView && local && (block || left<window) && Clock>=suppressLook;
@@ -118,7 +163,10 @@ namespace ProjectVolley
             bool tail=!ManualView && Clock-lastLook<(Rules.LastPlayer==0 ? .24f : .14f) && Clock>=suppressLook &&
                 (Hits==lastLookHits || Rules.LastPlayer==0);
             float influence=active || tail || finish ? 1 : 0;
-            LookAssist=Mathf.MoveTowards(LookAssist,influence,Dt*(influence>0 ? 8 : 5.6f));
+            // Ease into overhead play over a longer portion of the last
+            // third. Body and camera have time to turn without snapping.
+            float engage=overhead && !block && !serve && !finish ? 4.5f : 8;
+            LookAssist=Mathf.MoveTowards(LookAssist,influence,Dt*(influence>0 ? engage : 5.6f));
             var rel=Ball.Position-eye;
             // A self-initiated toss begins just below the eyes. Lead the
             // rising arc in pitch to account for neck/camera inertia while
@@ -128,9 +176,25 @@ namespace ProjectVolley
                 float lead=Mathf.Min(.12f,Ball.Velocity.y/10.5f);
                 rel+=VolleyBall.FeedTravel(Ball.Velocity,lead,true);
             }
+            // On a low pass the ball dives through the bottom of the
+            // frame more quickly than a reactive neck can follow. Lead
+            // pitch only. The walking direction and free mouse stay intact.
+            var ahead=rel;
+            bool low=active && !serve && !block && (Need==BeachAction.Pass || Need==BeachAction.Dive) &&
+                Ball.Velocity.y<0 && Until>0;
+            bool rising=tail && Rules.LastPlayer==0 && Ball.Velocity.y>0 &&
+                (LastAction=="一传" || LastAction=="扑救") && !finish;
+            if(rising)
+                ahead+=VolleyBall.FeedTravel(Ball.Velocity,.053f,true)-p.velocity*.053f;
+            if(low)
+            {
+                float lead=Mathf.Min(.089f,Until);
+                ahead+=VolleyBall.FeedTravel(Ball.Velocity,lead,true)-p.velocity*lead;
+            }
             float flat=Flat(rel).magnitude;
             float horizontal=Mathf.Atan2(rel.x,rel.z)*Mathf.Rad2Deg;
-            float vertical=Mathf.Clamp(Mathf.Atan2(-rel.y,Mathf.Max(.08f,flat))*Mathf.Rad2Deg*.92f,-80,66);
+            float vertical=Mathf.Clamp(Mathf.Atan2(-ahead.y,Mathf.Max(.08f,Flat(ahead).magnitude))*Mathf.Rad2Deg*.92f,-80,66);
+            if(low)vertical=Mathf.Min(vertical,35);
             float manualDelta=Mathf.DeltaAngle(p.controlYaw,horizontal);
             if(active || finish)
             {
@@ -174,10 +238,17 @@ namespace ProjectVolley
             {
                 float target=Mathf.LerpAngle(p.controlYaw,releaseYaw,w);
                 ViewYaw=Mathf.SmoothDampAngle(ViewYaw,target,ref eyeTurn,
-                    active && p.setLook>.7f ? .072f : .112f,finish ? 210 : 340,Dt);
+                    active && p.setLook>.7f ? .072f : .112f,finish ? 210 : active && overhead ? 226 : 265,Dt);
             }
+            // Lift the eyes first if the incoming ball is high behind the
+            // shoulder. Starting both axes with the same slow blend delays
+            // seeing it, then combines two peak rates while turning to set.
+            bool high=active && overhead && !serve && !block;
+            float pitchMix=high ? Mathf.SmoothStep(0,1,LookAssist*2.75f) : w;
             if(!finish && direct){ViewPitch=Pitch;eyeLift=0;}
-            else ViewPitch=Mathf.SmoothDamp(ViewPitch,Mathf.Lerp(Pitch,releasePitch,w),ref eyeLift,active && serve ? .078f : .105f,active && serve ? 410 : 325,Dt);
+            else ViewPitch=Mathf.SmoothDamp(ViewPitch,Mathf.Lerp(Pitch,releasePitch,pitchMix),ref eyeLift,
+                active && serve ? .078f : low || rising ? .079f : high ? .089f : .105f,
+                active && serve ? 356 : rising ? 319 : low ? 298 : high ? 292 : active && overhead ? 260 : 268,Dt);
         }
     }
 }
