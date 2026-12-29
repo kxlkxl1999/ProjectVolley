@@ -148,7 +148,7 @@ namespace ProjectVolley
             }
             else if(game.Receiver==0 && game.Until>-.1f && game.Blocker!=0)
             {
-                var gap=(game.Spot-game.Players[0].feet)*game.Forward(0);
+                var gap=Quaternion.Euler(0,-game.MoveYaw,0)*(game.Spot-game.Players[0].feet);
                 bool far=Mathf.Max(Mathf.Abs(gap.x),Mathf.Abs(gap.z))>.53f;
                 string move=(gap.x<-.46f?"左":gap.x>.46f?"右":"")+(gap.z>.46f?"前":gap.z<-.46f?"后":"");
                 bool attack=game.Need==BeachAction.Spike;

@@ -22,7 +22,10 @@ namespace ProjectVolley
             public int tick,hits,last,touches,actor;
             public Vector3 ball,velocity,angular;
             public Actor[] actors;
-            public int receiver,blocker;
+            public int receiver,blocker,cameraMode;
+            public float moveYaw,manualYaw,follow;
+            public Vector3 intent,assist;
+            public bool trimActive,preparing;
             public Vector3 goal;
             public Quaternion spin;
             public NetState net;
@@ -123,7 +126,9 @@ namespace ProjectVolley
             var frame=new Frame{tick=g.Tick,ball=g.Ball.Position,velocity=g.Ball.Velocity,
                 spin=g.Ball.Rotation,net=g.Ball.Net,action=g.Event,last=g.Rules.LastPlayer,actor=g.LastActor,
                 hits=g.Hits,touches=g.Rules.Touches,angular=g.Ball.Spin,actors=new Actor[4],
-                receiver=g.Receiver,blocker=g.Blocker,goal=g.Goal};
+                receiver=g.Receiver,blocker=g.Blocker,goal=g.Goal,cameraMode=g.CameraMode,
+                moveYaw=g.MoveYaw,manualYaw=g.Players[0].controlYaw,follow=g.LookAssist,
+                intent=g.Intent,assist=g.AssistedMove,trimActive=g.Steer,preparing=g.VisualReady(g.Players[0])};
             for(int i=0;i<4;i++)
             {
                 var p=g.Players[i];

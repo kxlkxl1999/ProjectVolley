@@ -66,6 +66,7 @@ namespace ProjectVolley
                     if(i%360==0)yield return null;
                 }
                 if(!g.Rules.RallyOver)throw new InvalidOperationException("Manual rally failed");
+                if(g.PointNumber<=6)c.ExportPoint("manual"+g.PointNumber);
                 if(!g.Rules.MatchOver)c.Next();
             }
             Debug.Log($"Beach manual points={g.PointNumber} contacts={contacts} attempts={attempts} serves={serves} passes={receives} sets={sets} spikes={spikes} finished={g.Rules.MatchOver}");
@@ -317,6 +318,10 @@ namespace ProjectVolley
             var g=c.game;
             yield return null;
             CaptureShot("lobby");
+            c.auditDirectory=Path.Combine(folder,"audit");
+            Directory.CreateDirectory(c.auditDirectory);
+            yield return c.CheckSteering();
+            c.Lobby();
             c.Start(true,348);
             int hits=0,attacks=0,longest=0,serves=0;
             int steps=0,landings=0,drops=0,rebounds=0;
@@ -383,6 +388,7 @@ namespace ProjectVolley
                     c.tape.Current.decision!=decided || c.tape.Current.frames[c.tape.Current.frames.Count-1].tick!=g.Tick)
                     throw new InvalidOperationException("Post-point motion changed the decision");
                 c.PresentLive();
+                c.ExportPoint("auto"+(point+1));
                 Vector3 end=c.rigs[1].LeftHand;
                 previous=r.Points(0)+r.Points(1);
                 c.Watch(point,true);

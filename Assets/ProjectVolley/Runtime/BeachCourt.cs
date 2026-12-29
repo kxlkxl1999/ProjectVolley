@@ -137,8 +137,11 @@ namespace ProjectVolley
             for(int i=0;i<4;i++)
             {
                 var p=game.Players[i];
-                rigs[i].Tick(p.feet,p.velocity,p.yaw,game.Ball.Position,p.action,game.Clock-p.meet,
-                    p.target,cam==0 && i==0,p.squat);
+                bool ready=game.VisualReady(p);
+                var act=ready ? game.Need : p.action;
+                float age=ready ? -Mathf.Max(act==BeachAction.Spike ? .135f : .062f,game.Until) : game.Clock-p.meet;
+                rigs[i].Tick(p.feet,p.velocity,p.yaw,game.Ball.Position,act,age,
+                    ready ? game.Goal : p.target,cam==0 && i==0,p.squat,p.jumpAt-game.Clock);
             }
         }
         private void Step(MotionInput input)
@@ -146,6 +149,7 @@ namespace ProjectVolley
             int nets=game.Ball.NetHits;
             var speed=game.Ball.Velocity;
             bool landed=game.Ball.Landed;
+            game.CameraMode=cam;
             game.Step(input);
             sandSound.Tick(game,speed,landed,cam);
             UpdateEyes(false);
@@ -196,14 +200,20 @@ namespace ProjectVolley
         {
             float face=game.Forward(0)>0 ? 0 : 180;
             if(snap) {behindYaw=face;behindSpeed=0;}
-            float orbit=game.SetLook(0)>0 ? game.Players[0].yaw : face;
+            if(!game.Auto)game.UpdatePlayerEye(EyePoint(0,game.Players[0].yaw));
+            float orbit=!game.Auto && !score.RallyOver ? game.ViewYaw : game.SetLook(0)>0 ? game.Players[0].yaw : face;
             behindYaw=Mathf.SmoothDampAngle(behindYaw,orbit,ref behindSpeed,.145f,248,BeachMatch.Dt);
             for(int i=0;i<4;i++)
             {
                 var p=game.Players[i];
-                float pitch=i==0 ? game.Pitch : 0, heading=p.yaw;
+                if(i==0 && !game.Auto)
+                {
+                    eyes[i]=Quaternion.Euler(game.ViewPitch,game.ViewYaw,0);
+                    continue;
+                }
+                float pitch=0, heading=p.yaw;
                 float weight=1;
-                if(game.Tracking || score.RallyOver || i!=0)
+                if(game.Tossed || score.RallyOver || i!=0)
                 {
                     var rel=game.Ball.Position-EyePoint(i,p.yaw);
                     float flat=BeachMatch.Flat(rel).magnitude;
@@ -247,10 +257,11 @@ namespace ProjectVolley
                 float weight=game.SetLook(0);
                 // Orbit on a constant radius. A straight position blend would
                 // fly through the player on a wide turn.
-                var forward=BeachMatch.Face(behindYaw);
+                var forward=BeachMatch.Face(game.Auto || score.RallyOver ? behindYaw : game.ViewYaw);
                 var pos=foot+3.35f*Vector3.up-4.45f*forward;
                 var aim=foot+4*forward+(1.37f+.24f*b.y)*Vector3.up;
-                aim.x+=.42f*(1-weight)*(b.x-p.feet.x);
+                if(game.Auto) aim.x+=.42f*(1-weight)*(b.x-p.feet.x);
+                else aim.y=1.8f-3.4f*Mathf.Sin(game.ViewPitch*Mathf.Deg2Rad);
                 if(score.RallyOver && game.Tossed)
                 {
                     float follow=Mathf.SmoothStep(0,1,(game.Tick-tape.Current.decision)*BeachMatch.Dt/.48f);

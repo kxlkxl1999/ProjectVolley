@@ -36,6 +36,7 @@ namespace ProjectVolley
         internal readonly VolleyBall Ball=new VolleyBall { Beach=true };
         internal readonly Runner[] Players={ new Runner(0), new Runner(1), new Runner(2), new Runner(3) };
         internal bool Easy=true, Auto;
+        internal Vector3? AuditServe;
         internal int Tick, PointNumber, Hits, Receiver, Blocker=-1, GoalTeam;
         internal float Clock => Tick*Dt;
         internal bool Tossed;
@@ -106,6 +107,7 @@ namespace ProjectVolley
                 float depth=i==Rules.Server ? 8.72f : i/2==Rules.ServingTeam ? 3.15f : 4.65f;
                 Players[i].Reset(new Vector3(Lane(i)*1.78f,0,-depth*s),s>0 ? 0 : 180);
             }
+            ResetControl();
             var p=Players[Rules.Server];
             p.action=BeachAction.Hold;
             Goal=Spot=p.feet;
@@ -223,7 +225,8 @@ namespace ProjectVolley
 
         private void FacePlay(Runner p)
         {
-            bool approach=p.id==Receiver && Need==BeachAction.Set && Until<.96f && Until>-.11f;
+            bool approach=p.id==Receiver && Need==BeachAction.Set && Until<.96f && Until>-.11f &&
+                (Bot(p.id) || Flat(Spot-p.feet).magnitude<.88f+Mathf.Max(0,Until)*4.7f);
             bool hold=Clock<p.setHold;
             bool present=approach || hold;
             // Keep the ball in sight while moving under it. Finish squaring
@@ -238,7 +241,7 @@ namespace ProjectVolley
             else
             {
                 p.yawSpeed=0;
-                p.yaw=Bot(p.id) ? Mathf.MoveTowardsAngle(p.yaw,p.controlYaw,Dt*310) : p.controlYaw;
+                p.yaw=Mathf.MoveTowardsAngle(p.yaw,p.controlYaw,Dt*(Bot(p.id) ? 310 : 420));
             }
         }
 
@@ -277,7 +280,7 @@ namespace ProjectVolley
             PoseStep?.Invoke();
             if (tossing)
             {
-                if(Clock>5) Rules.Fault(server,"发球超时");
+                if(Tick>600) Rules.Fault(server,"发球超时");
                 else if(Tossed)
                 {
                     var p=Players[server];
@@ -292,23 +295,7 @@ namespace ProjectVolley
                 return;
             }
             var ball=Ball.Position;
-            if (nets!=Ball.NetHits && Mathf.Abs(ball.x)>=4) Rules.Fault(Rules.LastPlayer,"触及标志杆外球网");
-            if (Mathf.Abs(ball.z)<.16f && Mathf.Abs(Mathf.Abs(ball.x)-4)<.109f && ball.y<3.335f && ball.y>1.4f)
-                Rules.Fault(Rules.LastPlayer,"触标志杆");
-            if (Mathf.Abs(ball.z)<.26f && Mathf.Abs(Mathf.Abs(ball.x)-4.8f)<.25f && ball.y<2.65f)
-                Rules.Fault(Rules.LastPlayer,"触网柱");
-            int newSide=Side(ball.z);
-            if (newSide!=sideOfBall)
-            {
-                float u=Mathf.InverseLerp(from.z,ball.z,0);
-                var crossing=Vector3.Lerp(from,ball,u);
-                if (Mathf.Abs(crossing.x)>4) Rules.Fault(Rules.LastPlayer,"从标志杆外过网");
-                else if (crossing.y<1.44f) Rules.Fault(Rules.LastPlayer,"从网下穿过");
-                sideOfBall=newSide;
-                Crossed=true;
-                if(!Rules.RallyOver && GoalTeam!=newSide) Plan(newSide);
-            }
-            if(Rules.RallyOver) return;
+            if(!CheckCourt(from,ball,nets!=Ball.NetHits)) return;
             if (nets!=Ball.NetHits)
             {
                 Event="触网";
@@ -487,18 +474,11 @@ namespace ProjectVolley
                 Mathf.Clamp(Mathf.Atan2((Ball.Position.x-p.feet.x)*s,Mathf.Max(1,Mathf.Abs(Ball.Position.z-p.feet.z)))*Mathf.Rad2Deg,-46,46);
             p.controlYaw=(s>0 ? 0 : 180)+turn;
         }
-        internal bool Tracking => Tossed && (Serving || Rules.Live);
         private float holdingRelease;
         private void Human(Runner p,MotionInput input)
         {
             float s=Forward(0);
-            if(!Tracking && (Rules.Server!=0 || !Tossed))
-            {
-                p.controlYaw=Mathf.Clamp(Mathf.DeltaAngle(s>0 ? 0 : 180,p.controlYaw)+.105f*input.Mouse.x,-65,65)+(s>0 ? 0 : 180);
-                Pitch=Mathf.Clamp(Pitch-input.Mouse.y*.092f,-57,70);
-            }
-            else if(!Easy && (Serving ? UntilServe<.39f : Until<.44f && GoalTeam==0 || Blocker==0))
-                Trim=Mathf.Clamp(Trim+input.Mouse.x/370,-1,1);
+            ReadLook(p,input);
             if (input.JumpDown && !p.Air && p.landAt<Clock-.09f)
             {
                 holdStart=Clock; charging=true;
@@ -517,13 +497,7 @@ namespace ProjectVolley
                     charging=false;
                 }
             }
-            var intent=(Face(p.controlYaw)*input.Move.y+Right(p.controlYaw)*input.Move.x).normalized*(input.Sprint ? 5.65f : 3.72f);
-            if(Tracking && Easy && Receiver==0 && Until<.65f && Until>.035f && !p.Air)
-            {
-                var small=Flat(Spot-p.feet);
-                if(small.magnitude<1.36f && (intent.sqrMagnitude<.01f || Vector3.Dot(intent,small)>0))
-                    intent=Approach(p,Spot,3.8f);
-            }
+            var intent=Movement(p,input);
             if(p.recover>Clock && p.meet<=Clock) intent=Vector3.zero;
             Drive(p,intent);
             if(!Rules.Live) return;
@@ -557,7 +531,9 @@ namespace ProjectVolley
                 at=dt+Clock;
             }
             float lead=High(act) ? .21f : act==BeachAction.Dive ? .26f : .15f;
-            float when=Mathf.Clamp(at,Clock+(Easy ? .012f : .061f),Clock+lead+(Easy ? .31f : .082f));
+            bool prepared=VisualReady(p) && (Need==act || High(Need) && High(act));
+            float windup=prepared ? .038f : act==BeachAction.Dive ? .135f : High(act) ? .122f : .091f;
+            float when=Mathf.Clamp(at,Clock+Mathf.Max(windup,Easy ? .028f : .061f),Clock+lead+(Easy ? .31f : .082f));
             Prepare(p,act,when,target);
         }
 
@@ -690,7 +666,8 @@ namespace ProjectVolley
             if (serve)
             {
                 Vector3 mark=p.Air ? p.takeoff : p.feet;
-                if(!Rules.Serve(id,mark.z*Forward(team)>-8.14f || Mathf.Abs(mark.x)>3.9f,Clock)) return;
+                if(!Rules.Serve(id,mark.z*Forward(team)>-8.14f || Mathf.Abs(mark.x)>3.9f,Tick/120f)) return;
+                if(!ServicePositions(id))return;
             }
             else if(!Rules.Touch(id,block)) return;
             float s=Forward(team);
@@ -739,6 +716,9 @@ namespace ProjectVolley
                 bool set=Rules.Touches==2;
                 bool dig=p.action==BeachAction.Dive;
                 dest=PartnerTarget(id,set,dig,steer,out time);
+                // A controllable high first pass gives the partner time to get
+                // under it. Only set the initial velocity, never steer in flight.
+                if(!set && !dig && Bot(id))time=Mathf.Max(time,1.91f);
                 float jitter=dig ? .47f : .115f;
                 dest+=new Vector3(Range(-jitter,jitter),0,Range(-jitter,jitter));
                 if(set && p.action==BeachAction.Set)
@@ -769,7 +749,7 @@ namespace ProjectVolley
                     time+=.027f;
                 }
             }
-            var v=VolleyBall.Aim(b,dest,time,true);
+            var v=serve && AuditServe.HasValue ? AuditServe.Value : VolleyBall.Aim(b,dest,time,true);
             Ball.Strike(b,v,Vector3.right*(s*spin));
             p.target=b;
             Announce(p,description,impact);

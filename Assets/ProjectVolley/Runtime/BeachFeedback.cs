@@ -51,14 +51,22 @@ namespace ProjectVolley
             }
             if(Watching) paused=true;
             Capture(false);
+            var r=Describe(p,v);
+            OpenDialog(p,v,r);
+        }
+        private BeachReport Describe(BeachTape.Point p,BeachView v)
+        {
             var stamp=ReleaseInfo.Current;
-            var r=new BeachReport{
+            return new BeachReport{
                 trialId=p.id,build=Application.version,buildId=stamp.buildId,modified=stamp.modified,
                 sourceCommit=stamp.sourceCommit,codeSha256=stamp.codeSha256,physicsHz=120,
                 randomSeed=p.seed,round=p.set,number=p.number,us=p.us,them=p.them,server=p.server,
                 winner=p.winner,reason=p.reason,swapped=p.swapped,decisionTick=p.decision,highlight=p.highlight,quick=p.quick,
                 auto=p.auto,mode=p.easy ? "Easy" : "Pro",feedbackPhase=v.phase,view=v.camera,beachView=v,
                 title=$"沙排  {v.time:0.000} s  ·  {v.camera}",result=$"{p.us}–{p.them}  {p.reason}"};
+        }
+        private void OpenDialog(BeachTape.Point p,BeachView v,BeachReport r)
+        {
             string who=v.lens==2 || v.lens==4 ? " · "+Names[v.focus] : "";
             string summary=$"第 {p.set} 局    {r.result}    /    {v.phase}   {v.time:0.000} s    /    {v.camera}{who}\n已定位这一刻。保存时会附上整球球路和四名球员的完整动作。";
             lab.Dialog.Open(new FeedbackDialog.Target(p.id,$"沙排第 {p.number} 球",summary,
