@@ -36,8 +36,17 @@ namespace ProjectVolley
         private bool isRightAction, leftReach, twoHands, stretch, attackLocked;
         private const float ClosingStep = 0.70f;
         private float approachPeak, peakTime, stepBlend, standingLoad, drawDistance, drawStanding;
-        private bool waitingForPlant, shuffle, standingPlant;
+        private bool waitingForPlant, autoPlant, shuffle, standingPlant;
         private const int PlantTicks = 10;
+        // Count down to the nominal hit. The prompt leaves 450 ms for
+        // input before the usual braking step, including the key-down tick.
+        private const int AttackPromptTicks = 102, AttackPlantTicks = 48;
+        private int AttackTicksLeft => Mathf.RoundToInt(Remaining / Dt);
+        private bool CanTimeAttack => Easy && IsAttack && Tracking && Report.jumps==0 &&
+            Player.Grounded && !Player.Pushing && plantTicks==0;
+        internal bool PressForAttack => CanTimeAttack && !waitingForPlant &&
+            AttackTicksLeft<=AttackPromptTicks && AttackTicksLeft>=AttackPlantTicks &&
+            CanReachTouch(netFeedPoint,Remaining);
         private int plantTicks;
         private float attackSupportZ;
         private float blockLean, blockRecovery, blockReady;
@@ -56,7 +65,7 @@ namespace ProjectVolley
             planAttack = false;
             blockLift = handWeight = 0;
             approachPeak = stepBlend = standingLoad = 0;
-            waitingForPlant = shuffle = standingPlant = false;
+            waitingForPlant = autoPlant = shuffle = standingPlant = false;
             strikingLeft = false;
             plantTicks = 0;
             attackSupportZ = float.NegativeInfinity;
@@ -123,9 +132,8 @@ namespace ProjectVolley
 
         internal void ClearLostPress()
         {
-            // A lost key-up during a pause cancels an uncommitted jump. After
-            // release, the motor owns the remaining steps of an attack plant.
-            if (plantTicks > 0 && IsAttack) return;
+            // A tap already accepted by Easy no longer needs a held key.
+            if (IsAttack && (autoPlant || plantTicks > 0)) return;
             waitingForPlant = false;
             if (Player.Charging) Player.CancelCharge();
         }
@@ -145,20 +153,22 @@ namespace ProjectVolley
                 (distance < ClosingStep || (input.JumpDown || waitingForPlant || plantTicks > 0) && distance < 1.38f);
             if (advancing && stepBlend == 0) shuffle = Mathf.Sin(Player.Stride) < -0.1f;
             stepBlend = Mathf.MoveTowards(stepBlend, advancing || planted ? 1 : 0, 10f * Dt);
-            // Release commits to a physical plant. A tap and a long hold
-            // both drive the full attack jump. The last two ground contacts
-            // brake the run as the hips drop, even if W was already released.
+            // Tick advanced the clock before consuming this input. Use the
+            // same interval the player just saw, independent of the overlay.
             if (input.JumpDown && plantTicks == 0) waitingForPlant = true;
+            int lead = AttackTicksLeft + 1;
+            if (waitingForPlant && CanTimeAttack && lead<=AttackPromptTicks && lead>=AttackPlantTicks)
+                autoPlant = true;
             // A standing hitter has no penultimate stride. Shift the hips
             // back and start the arm swing while the jump key is held.
             bool stationary = Player.Speed < .7f && stepBlend <= .01f && input.Move.sqrMagnitude < .01f;
             if (plantTicks == 0)
                 standingLoad = Mathf.MoveTowards(standingLoad,stationary && waitingForPlant ? 1 : 0,7*Dt);
-            bool commit = waitingForPlant && input.JumpUp;
+            bool commit = waitingForPlant && (autoPlant ? lead<=AttackPlantTicks : input.JumpUp);
             input.JumpDown = input.JumpUp = false;
             if (commit)
             {
-                waitingForPlant = false;
+                waitingForPlant = autoPlant = false;
                 standingPlant = stationary;
                 plantTicks = PlantTicks;
                 input.JumpDown = true;
@@ -343,7 +353,7 @@ namespace ProjectVolley
                 adjustment = r.mouseAdjustment = Vector2.zero;
             }
             attackLocked = locked && IsAttack;
-            // Releasing jump commits the final step. Accept a swing tapped
+            // The plant commits the final step. Accept a swing tapped
             // during that step, keeping mouse control free until take-off.
             bool planting = IsAttack && Tracking && plantTicks>0 && Remaining<=AttackBuffer;
             if (!locked && !planting) return;
@@ -672,6 +682,14 @@ namespace ProjectVolley
                 if (Remaining < 0.08f) return "起跳偏晚 · R 重试";
                 if (IsAttack)
                 {
+                    if (Easy)
+                    {
+                        if (plantTicks>0) return "蹬地起跳 · 空中左扣右吊";
+                        if (autoPlant) return "准备蹬地 · 空中左扣右吊";
+                        if (PressForAttack) return "现在点按空格起跳 · 空中左扣右吊";
+                        if (AttackTicksLeft<AttackPlantTicks) return "起跳偏晚 · R 重试";
+                        return "按住 Shift + W 助跑 · 准备点按空格";
+                    }
                     if (Remaining > 1.58f) return "球一抛出，准备按住 Shift + W 助跑";
                     if (Remaining > 0.83f) return "按住 Shift + W · 左、右、左三步上步";
                     if (plantTicks > 0) return "最后一步下沉 · 准备挥臂";
@@ -704,6 +722,7 @@ namespace ProjectVolley
         public static void VerifyNet(TrainingTrial t)
         {
             VerifyApproach(t);
+            VerifyAttackPress(t);
             VerifyAttackAndBlock(t);
             VerifySwingTiming(t);
             VerifyAttackDrive(t);
@@ -773,6 +792,49 @@ namespace ProjectVolley
 
         // Reuse the live trial: an isolated second jump would clear the
         // old swing time and miss the stale chest rotation after ball down.
+        private static void VerifyAttackPress(TrainingTrial t)
+        {
+            // React to the first eligible tick. Test a tap, an immediate
+            // down/up pair, and holding through take-off without a key-up.
+            foreach (int ms in new[] { 0,180,250,350 })
+            foreach (Drill drill in new[] { Drill.Spike,Drill.BackAttack })
+            {
+                t.Begin(drill,true,0);
+                int cue = -1, delay = Mathf.RoundToInt(ms*.001f/Dt);
+                for (int n=t.AttackTicksLeft;n>=-40 && !t.Report.contacted;n--)
+                {
+                    if (cue<0 && t.PressForAttack) cue=n;
+                    int age = cue-n-delay;
+                    if (cue>=0 && t.PressForAttack!=(age<=0))
+                        throw new InvalidOperationException($"Attack prompt {drill}/{ms} flickered at {n}");
+                    var input=AttackExample(n,false,true);
+                    input.JumpDown=cue>=0 && age==0;
+                    input.JumpUp=cue>=0 && ms!=250 && age==(ms==0 ? 0 : 2);
+                    if (age>2 && ms!=250) t.ClearLostPress();
+                    t.Tick(input);
+                }
+                var r=t.Report;
+                Debug.Log($"Attack cue {drill} reaction={ms}ms lead={cue} ticks jump={r.jumpTime:F3} {r.action}");
+                if (cue<AttackPlantTicks+delay || r.jumps!=1 || r.presses!=1 || !r.passed ||
+                    r.action!="扣球" || r.passiveTouches!=0 || r.jumpHeight<.80f ||
+                    Mathf.Abs(r.predictedTime-r.jumpTime-(AttackPlantTicks-PlantTicks-1)*Dt)>.001f)
+                    throw new InvalidOperationException($"Easy attack timing {drill}/{ms}: cue={cue} {r.result}");
+            }
+            foreach (bool easy in new[] {true,false})
+            {
+                t.Begin(Drill.Spike,easy,0);
+                for (int n=t.AttackTicksLeft;n>=-25;n--)
+                {
+                    var input=AttackExample(n,false,easy);
+                    input.JumpUp=input.Pass=false;
+                    if (!easy && t.PressForAttack) throw new InvalidOperationException("Pro attack cue");
+                    t.Tick(input);
+                }
+                if (t.Report.passed || t.Report.presses!=0 || t.Report.jumps!=(easy ? 1 : 0))
+                    throw new InvalidOperationException($"Uncommanded swing or jump {easy}");
+            }
+        }
+
         private static void VerifyEmptyJump(TrainingTrial t)
         {
             t.Begin(Drill.Spike,false,.2f);

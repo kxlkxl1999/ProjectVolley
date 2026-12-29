@@ -90,7 +90,7 @@ namespace ProjectVolley
                 Button(Setup,"R     结束本场，重新选赛制");
             }
             if(easy) Button(GuideButton,lab.Guide.Label,lab.Guide.Enabled);
-            Text(new Rect(84,428,420,30),"WASD 移动  ·  Shift 加速  ·  空格松开起跳",17,Paper);
+            Text(new Rect(84,428,420,30),easy ? "WASD 移动  ·  Shift 加速  ·  进攻深绿按空格" : "WASD 移动  ·  Shift 加速  ·  空格松开起跳",17,Paper);
             Text(new Rect(84,457,420,30),"左键接、传、扣  ·  右键轻拍  ·  按住左键拦网",17,Paper);
             Text(new Rect(84,486,420,30),start?"左键抛球，再点左键挥臂    /    L  沙排反馈":"",16,Gold);
             Button(Begin,start?"开始比赛      Enter":"继续比赛      Enter",true,true);
@@ -252,7 +252,7 @@ namespace ProjectVolley
                 bool set=game.Need==BeachAction.Set;
                 bool dive=game.Need==BeachAction.Dive;
                 float tolerance=set ? .19f : attack ? .30f : .27f;
-                bool far=!p.Air && gap.sqrMagnitude>tolerance*tolerance && !(easy && game.PlayableNow);
+                bool far=!p.Air && gap.sqrMagnitude>tolerance*tolerance && !(easy && game.StandardPosition);
                 float axis=Mathf.Max(.095f,.42f*Mathf.Max(Mathf.Abs(gap.x),Mathf.Abs(gap.z)));
                 // A long run-up used to hide the final lateral step.
                 // Keep it visible while the airborne line can still be set.
@@ -267,6 +267,21 @@ namespace ProjectVolley
                     a=p.action==BeachAction.Tip ? "轻拍中" : p.action==BeachAction.Spike ? "扣球中" : action+"中";
                     b=far && !attack ? "还要"+step : attack ? "看对方防守，落地后准备回位" :
                         set || score.LastTeam==0 ? "传球后保护队友" : "接起后拉开准备进攻";
+                }
+                else if(attack && game.PressForAttack)
+                {
+                    a="现在按空格起跳";
+                    b="点按即可，起跳后左键扣球、右键轻拍";
+                }
+                else if(attack && game.Gathering)
+                {
+                    a="正在起跳准备";
+                    b="左键扣球、右键轻拍，无需再按空格";
+                }
+                else if(attack && easy && !game.Charging && game.Until>=.78f && !p.Air && game.PlayableNow)
+                {
+                    a="站位合适，准备进攻";
+                    b="等待起跳提示，再按空格";
                 }
                 else if(attack && game.Until<.78f)
                 {
@@ -324,10 +339,11 @@ namespace ProjectVolley
                 else
                 {
                     float depth=Mathf.Abs(game.Players[0].feet.z);
-                    bool front=!game.Crossed && score.LastTeam==1 && !score.LastServe &&
+                    bool front=!game.Crossed && score.LastTeam==1 && !score.LastServe && !score.LastBlock &&
                         (game.Blocker==0 || depth<2.2f);
                     a=front ? depth>=1.18f ? "拦网需要再靠近球网" :
-                        game.Players[0].Air ? "按住左键拦网" : "松开空格起跳，按住左键拦网" : "对方组织进攻";
+                        game.Players[0].landAt>game.Clock ? "按住左键拦网" :
+                        game.Charging ? "松开空格起跳，按住左键拦网" : "点按空格起跳，按住左键拦网" : "对方组织进攻";
                     b=front ? "左键伸手，松开收手" : "观察球路，准备接球或拦网";
                 }
             }

@@ -472,6 +472,21 @@ namespace ProjectVolley
                     if (committed) travel = Mathf.Min(t,plant)+air*(player.Pushing ? .70f : .48f);
                 }
                 feet += velocity*travel;
+                // A hitter already running down the approach lane can keep
+                // the current direction until the closing stride. Braking
+                // immediately would hide the cue until too late to react.
+                if (CanTimeAttack && Applied.Move.y>.2f && Mathf.Abs(Applied.Move.x)<.45f &&
+                    ToPlant>0 && ToPlant<3.4f)
+                {
+                    float forward = Vector3.Dot(velocity,player.Forward);
+                    float limit = Applied.Move.y*(Applied.Sprint ? profile.sprintSpeed : profile.forwardSpeed);
+                    // Only extrapolate the closing strides of this run-up.
+                    float run = Mathf.Clamp(Remaining-(AttackPlantTicks-PlantTicks)*Dt,0,Mathf.Min(t,.65f));
+                    float ramp = Mathf.Clamp((limit-forward)/Mathf.Max(.01f,profile.acceleration),0,run);
+                    float advance = forward*run+profile.acceleration*ramp*(run-.5f*ramp);
+                    if (forward>0)
+                        feet += player.Forward*Mathf.Max(0,Mathf.Min(ToPlant,advance)-forward*travel);
+                }
                 if (AdjustmentStep && !committed && !player.Charging)
                 {
                     var offset = AdjustmentMark-feet;

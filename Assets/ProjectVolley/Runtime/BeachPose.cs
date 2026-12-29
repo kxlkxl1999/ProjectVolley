@@ -1366,13 +1366,18 @@ namespace ProjectVolley
             }
             float swing=Ramp(age,tip ? -.143f : -.108f,-.019f)*Ramp(age,.287f,.096f);
             // The hand keeps rotating through impact even if the ball misses.
-            float angle=age*(tip ? 4.6f : serve ? 12.8f*servePace : 12.8f);
+            // Ease into a slower arm during the forward phase, keeping the same
+            // contact pose and the player's own full-power swing.
+            float delivery=serve ? servePace : Mathf.Lerp(1,servePace,Ramp(age,-.123f,-.037f));
+            float angle=age*(tip ? 4.6f : 12.8f)*delivery;
             float pulse=Ramp(age,-.041f,.059f);
             var socket=trunk.localPosition+trunk.localRotation*new Vector3(.201f,.483f,0);
             // The leading finger pads reach beyond the palm centre while
             // rolling over the ball. Leave clearance for that part of the arc.
             var line=Quaternion.AngleAxis(shotYaw,Vector3.up);
-            var aim=target-socket-line*new Vector3(0,tip ? .107f : serve ? .044f : .012f,tip ? .134f : serve ? .136f : .149f);
+            bool lob=tip && servePace<.99f;
+            var aim=target-socket-line*new Vector3(0,lob ? .141f : tip ? .107f : serve ? .044f : .012f,
+                lob ? .102f : tip ? .134f : serve ? .136f : .149f);
             aim.x=Mathf.Clamp(aim.x-(tip ? 0 : serve ? -.0078f : .016f),-.52f,.451f);
             aim.y=Mathf.Clamp(aim.y,.03f,.91f);
             aim.z=Mathf.Clamp(aim.z,-.04f,.663f);
@@ -1381,6 +1386,13 @@ namespace ProjectVolley
             float lead=tip || serve ? shotYaw : Mathf.Clamp(1.08f*shotYaw-1,-52,52);
             var axis=Quaternion.AngleAxis(lead,Vector3.up)*Vector3.right;
             var path=Quaternion.AngleAxis(angle*Mathf.Rad2Deg,axis)*aim;
+            // A gentle high roll meets the underside on the rising hand.
+            if(lob)
+            {
+                float t=Mathf.Clamp01((Mathf.Abs(age)-.025f)/.06f);
+                float lift=Mathf.Min(Mathf.Abs(age),.025f)+.06f*t*(1-.5f*t);
+                path.y+=Mathf.Sign(age)*lift*2.95f;
+            }
             // At zero reach PrepareHit already owns the drawn shoulder.
             // Adding its offset again causes a step as the reach begins.
             if(swing>0) AttackReach(false,swing,path,tip,pulse,aim,.042f,serve ? -19 : -19.5f,shotYaw);

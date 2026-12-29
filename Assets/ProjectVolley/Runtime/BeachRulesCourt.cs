@@ -58,7 +58,13 @@ namespace ProjectVolley
         private void FloorDecision()
         {
             var mark=Ball.FirstLanding;
-            if(OutsideLane!=0 && Side(mark.z)!=Rules.LastTeam && Mathf.Abs(mark.x)<=4 && Mathf.Abs(mark.z)<=8)
+            float depth=mark.z*Forward(Rules.LastTeam);
+            // The landing step bypasses CheckCourt. Crossed records a legal
+            // route since the last hit, even if the ball drifts back close
+            // to the net. Measure the trailing edge at first contact only.
+            if(OutsideLane==0 && !Crossed && depth>0 && LowerSpace(mark))
+                Rules.Fault(Rules.LastPlayer,depth>VolleyBall.Radius ? "从网下穿过" : "网下球落沙");
+            else if(OutsideLane!=0 && Side(mark.z)!=Rules.LastTeam && Mathf.Abs(mark.x)<=4 && Mathf.Abs(mark.z)<=8)
                 Rules.Fault(Rules.LastPlayer,"从标志杆外落入对场");
             else Rules.Land(mark.x,mark.z);
         }

@@ -48,6 +48,7 @@ namespace ProjectVolley
                 {
                     Prompt(out var a,out var b);
                     prompt=a+"   "+b+"   T "+(game.ManualView ? "全程自由视角" : "触球短跟随");
+                    if(easy && lab.Guide.Visible)prompt+="   "+lab.Guide.Label;
                     if(score.Live && score.LastPlayer>=0)
                         prompt+="   "+LastPlay+(score.LastServe?"":$" 第 {score.Touches} 触");
                 }

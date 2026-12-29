@@ -99,10 +99,14 @@ namespace ProjectVolley
                 float x = mid - 276, y = h / 2 - 124;
                 Text(x,y,558,$"{r.drill}   /   {r.title}        H  收起",22,Mint);
                 Text(x,y+40,560,trial.Item.Feed,17,White);
-                Text(x,y+74,560,trial.Item.Controls,16,White);
+                Text(x,y+74,560,trial.IsAttack && trial.Easy ?
+                    "Shift + W 助跑，点按空格起跳。Y 开关球路辅助。" :
+                    trial.IsAttack ? "Shift + W 助跑，按住空格，末步松开。空中左扣右吊。" :
+                    trial.Item.Controls,16,White);
                 Text(x,y+108,560,trial.Item.Focus,16,Yellow);
                 Text(x,y+146,560,trial.IsSet ? "1 / 2 / 3 / 4 / 6 选位置，7 二次进攻。锁定前右键点地或滚轮切换。" :
                     trial.IsServe ? "跳发可原地或助跑。左键抛球锁定步速，空格起跳，空中左键发球。" :
+                    trial.IsAttack && trial.Easy ? "浅绿看站位，深绿点按空格，自动蓄力蹬地。空中左键扣、右键吊。" :
                     trial.IsAttack ? "末步松开空格，先下沉再全力起跳。助跑速度会影响高度。" :
                     trial.IsDive ? "鱼跃先按空格起扑，空中点左键。极低远球用手背，侧扑用 A 或 D。" :
                     "Shift 助跑，松开空格才起跳。Q 切模式，Pro 在触球前微调。",15,Slate);

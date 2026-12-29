@@ -24,9 +24,12 @@ namespace ProjectVolley
         internal bool Green => line.enabled && ready;
         internal bool Visible => line.enabled;
         bool ready;
-        internal int State => !Visible ? 0 : Green ? 2 : 1;
-        internal string Label => !Enabled ? "Y   球路辅助    关" : Green ?
-            "Y   球路辅助    站位已到" : "Y   球路辅助    绿线表示站位已到";
+        internal bool Dark => line.enabled && jump;
+        private bool jump;
+        internal int State => !Visible ? 0 : Dark ? 3 : Green ? 2 : 1;
+        internal string Label => !Enabled ? "Y   球路辅助    关" : Dark ?
+            "深绿    现在按空格起跳    ·    Y" : Green ?
+            "浅绿    站位合适    ·    Y" : "Y   球路辅助    浅绿站位  深绿按空格";
 
         internal FlightGuide(bool testing)
         {
@@ -63,7 +66,7 @@ namespace ProjectVolley
 
         // Stop at the first landing. This is where the ball would go with
         // no further touches. Re-evaluate from the current flight after a hit.
-        internal void Show(VolleyBall source, TrainingTrial gym, bool sandReady)
+        internal void Show(VolleyBall source, TrainingTrial gym, bool sandReady, bool press=false)
         {
             if(!Enabled || source.Landed || (gym!=null && (!gym.Easy || !gym.Tracking || gym.IsServe ||
                 gym.Drill==Drill.Head || gym.Drill==Drill.Chest)))
@@ -96,7 +99,8 @@ namespace ProjectVolley
             mesh.SetNormals(tangents,0,2*count);
             mesh.SetUVs(0,coords,0,2*count);
             mesh.SetTriangles(indices,0,6*(count-1),0);
-            material.SetFloat("_Ready",ready ? 1 : 0);
+            jump=ready && (gym==null ? press : gym.PressForAttack);
+            material.SetFloat("_Ready",jump ? 2 : ready ? 1 : 0);
             line.enabled=true;
         }
 

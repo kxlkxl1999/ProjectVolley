@@ -77,6 +77,41 @@ namespace ProjectVolley
             }
         }
 
+        // Wait after the cue, then issue a short tap. A second independent
+        // delay precedes the intentional mouse click. No input on release
+        // may start a second jump or turn a tap into a small hop.
+        private void VerifyReactionCues()
+        {
+            foreach(int frames in new[]{11,15,21})
+            foreach(bool tip in new[]{false,true})
+            {
+                ArrangePlayer(BeachAction.Spike,true,.14f,1.23f);
+                var p=Players[0];
+                int prompt=-1;
+                if(!StandardPosition || PressForAttack)
+                    throw new InvalidOperationException("Expected a positioning cue before takeoff");
+                for(int i=0;i<146;i++)
+                {
+                    if(prompt<0 && PressForAttack)prompt=i;
+                    int tap=prompt<0 ? -1 : i-prompt-2*frames;
+                    bool hit=tap==2*frames+8;
+                    if(tap==0 && !PressForAttack)throw new InvalidOperationException("Short jump prompt");
+                    Step(new MotionInput {JumpDown=tap==0,JumpUp=tap==8,Pass=hit && !tip,RightClick=hit && tip});
+                    if(tap>=0 && PressForAttack)throw new InvalidOperationException("Duplicate jump prompt");
+                    if(Rules.RallyOver)break;
+                }
+                if(prompt<0 || !p.Air || p.jumpHeight<.65f || p.turn!=Hits ||
+                    p.action!=(tip ? BeachAction.Tip : BeachAction.Spike))
+                    throw new InvalidOperationException($"Tap reaction {frames} tip={tip} {p.action}");
+            }
+            ArrangePlayer(BeachAction.Spike,false,0,.83f);
+            Step(new MotionInput{JumpDown=true});
+            if(PressForAttack || Gathering || Players[0].landAt>Clock)
+                throw new InvalidOperationException("Pro must still wait for release");
+            ArrangePlayer(BeachAction.Set,true,.46f,.35f);
+            if(StandardPosition)throw new InvalidOperationException("Wide set is not a standard contact");
+        }
+
         private void VerifyMovingSet()
         {
             // A running setter meets the ball on the left middle fingertip.
@@ -220,8 +255,9 @@ namespace ProjectVolley
 
         // Repeat a front-row read from the same set with two
         // different distances between the blocker and the net.
-        internal void StartBandTest(float gap)
+        internal void StartBandTest(float gap,bool strict)
         {
+            StrictNetTest=strict;
             if(!Rules.Serve(0) || !Rules.Touch(2) || !Rules.Touch(3))
                 throw new InvalidOperationException("Invalid block test setup");
             Players[0].Reset(Vector3.back*gap,0);
@@ -305,20 +341,54 @@ namespace ProjectVolley
             Debug.Log("Beach chase verified both teams, both wings and three flight times");
         }
 
+        private void VerifyNetApproach()
+        {
+            foreach(bool swapped in new[]{false,true})
+            foreach(int team in new[]{0,1})
+            foreach(var act in new[]{BeachAction.Block,BeachAction.Spike,BeachAction.Set})
+            {
+                Begin(true,false,0,348,swapped);
+                var p=Players[team*2];
+                float f=Forward(team);
+                p.Reset(Vector3.back*(f*1.76f),f>0 ? 0 : 180);
+                p.action=act;
+                p.meet=2;
+                var run=Vector3.forward*(5.25f*f);
+                p.velocity=run;
+                bool jump=act!=BeachAction.Set;
+                if(jump)Jump(p,.09f,.64f);
+                for(Tick=1;Tick<=180;Tick++)
+                {
+                    float z=p.feet.z;
+                    float speed=p.velocity.z;
+                    bool flying=p.takenOff && p.landAt>Clock;
+                    Drive(p,run);
+                    Move(p);
+                    if(flying && (Mathf.Abs(p.velocity.z-speed)>.001f ||
+                        Mathf.Abs(p.feet.z-z-speed*Dt)>.0001f))
+                        throw new InvalidOperationException("Midair braking on "+act);
+                }
+                float clearance=act==BeachAction.Block ? .65f : jump ? 1.03f : .75f;
+                if(jump && !p.takenOff || p.Air || -p.feet.z*f<clearance || Mathf.Abs(p.velocity.z)>.01f)
+                    throw new InvalidOperationException("Net approach on "+act);
+            }
+        }
+
         private void VerifyBandTest()
         {
             bool prior=Auto;
             Auto=false;
+            foreach(bool strict in new[]{true,false})
             foreach(float gap in new[]{.27f,.97f})
             {
                 Begin(true,false,0,348);
-                StartBandTest(gap);
+                StartBandTest(gap,strict);
                 for(int i=0;i<4;i++)Rigs[i].Reset(Players[i].feet,Players[i].yaw);
                 PoseStep();
                 for(int k=1;k<=82 && Rules.Live;k++)Step(BandInput(k));
                 var n=NetTouch;
-                Debug.Log($"Beach mesh test gap={gap:F3} tick={Tick} hit={n?.player}/{n?.hand}/{n?.probe} action={Players[0].action} result={Rules.Reason}");
-                bool intended=gap<.36f;
+                Debug.Log($"Beach mesh test strict={strict} gap={gap:F3} tick={Tick} hit={n?.player}/{n?.hand}/{n?.probe} action={Players[0].action} result={Rules.Reason}");
+                bool intended=strict && gap<.36f;
                 if((n!=null)!=intended || (intended ? Rules.Winner!=1 || n.player!=0 || n.antenna :
                     !Rules.Live || Players[0].action!=BeachAction.Block))
                     throw new InvalidOperationException("Block vs net at "+gap);
@@ -329,6 +399,7 @@ namespace ProjectVolley
         private void VerifyOrderAndFacing()
         {
             Begin(true,false,0);
+            StrictNetTest=true;
             if(!Rules.Serve(0))throw new InvalidOperationException("Net order setup");
             Tick=26;
             var p=Players[1];
@@ -468,6 +539,37 @@ namespace ProjectVolley
                 Check(Receiver<0 && Blocker<0 && Rules.Live,"let a trapped third ball fall");
             }
 
+            // Replay from the last sample before the centre passed beneath
+            // the net. As in Step, the landing tick goes straight to scoring.
+            void LowLanding(int player,int count,Vector3 start,Vector3 velocity,Vector3 spin,int ticks,float z)
+            {
+                int team=player/2, feeder=2-2*team;
+                Begin(true,true,feeder);
+                Check(Rules.Serve(feeder) && (count==1 || Rules.Touch(player^1)) && Rules.Touch(player),
+                    "low landing setup");
+                sideOfBall=GoalTeam=team;
+                Ball.Launch(start,velocity,spin,true);
+                for(int i=1;i<=ticks;i++)
+                {
+                    var prior=Ball.Position;
+                    Ball.Step(Dt);
+                    if(i<ticks)Check(!Ball.Landed && CheckCourt(prior,Ball.Position,false) &&
+                        Rules.Live && sideOfBall==team && !Crossed,"partial lower ball remains live");
+                }
+                Check(Ball.Landed && Mathf.Abs(Ball.FirstLanding.z-z)<.0005f,"first sand contact under net");
+                FloorDecision();
+                Check(Rules.Winner!=team && Rules.RallyOver &&
+                    Rules.Reason==(Mathf.Abs(z)>VolleyBall.Radius ? "从网下穿过" : "网下球落沙"),
+                    "lower route at first sand contact");
+            }
+            // Beach111 legacy1 t462, A057 t1130 and B081 t1549.
+            LowLanding(0,1,new Vector3(-2.957747f,.206443f,-.009095f),new Vector3(-.82359f,-4.114992f,5.242978f),
+                new Vector3(-4.82196f,-21.52531f,19.80841f),3,.11653f);
+            LowLanding(0,2,new Vector3(.080055f,.385926f,-.011307f),new Vector3(1.024083f,-7.008317f,1.87862f),
+                new Vector3(-2.628725f,9.262217f,-4.593768f),5,.06199f);
+            LowLanding(3,1,new Vector3(-1.592872f,.324014f,.005686f),new Vector3(-.165108f,-9.119122f,-.966191f),
+                new Vector3(3.825295f,-16.20498f,12.57331f),3,-.01726f);
+
             // Crossing the plane above or below the mesh is legal.
             foreach(float side in new[]{-1f,1f})
             {
@@ -510,6 +612,30 @@ namespace ProjectVolley
                 Check(Cross(0,.9f,.045f) && !Crossed && Rules.Live,"under net still playable");
                 Check(!CheckCourt(new Vector3(0,.9f,.045f*f),new Vector3(0,.9f,.16f*f),false) &&
                     Rules.Winner!=side,"ball completely underneath");
+                Serve();
+                Check(Rules.Touch(receiver) && Rules.Touch(server) && Cross(0,.4f,.035f) &&
+                    Rules.Touch(server^1) && CheckCourt(new Vector3(0,.4f,.035f*f),
+                    new Vector3(0,.52f,-.06f*f),false) && Rules.Live && !Crossed,"recover partial lower ball");
+                foreach(bool block in new[]{false,true})
+                {
+                    Serve();
+                    Check(Rules.Touch(receiver) && Rules.Touch(server,block) && Cross(0,2.8f,.16f),
+                        "legal route above tape");
+                    Ball.Launch(new Vector3(0,.11f,.018f*f),Vector3.down*2,Vector3.zero,true);
+                    Ball.Step(Dt);
+                    Check(Ball.Landed,"drift back close to net");
+                    FloorDecision();
+                    Check(Rules.Winner==side && Rules.Reason==(block ? "拦网得分" : "界内落地"),
+                        "legal near-net winner");
+                }
+                Serve();
+                Check(Cross(0,.16f,.094f),"partial lower ball before bounce");
+                Ball.Launch(new Vector3(0,.108f,.094f*f),new Vector3(0,-3,5*f),Vector3.zero,true);
+                Ball.Step(Dt);
+                Check(Ball.Landed && Ball.FirstLanding.z*f<VolleyBall.Radius &&
+                    Ball.Position.z*f>VolleyBall.Radius,"only the bounce clears the plane");
+                FloorDecision();
+                Check(Rules.Winner==1-side && Rules.Reason=="网下球落沙","ignore crossing after sand");
                 Serve();
                 Check(Rules.Touch(receiver) && Rules.Touch(receiver^1),"two touches");
                 sideOfBall=1-side;
@@ -584,8 +710,10 @@ namespace ProjectVolley
             VerifyLimbContact();
             new BeachMatch().VerifyCourtRules();
             new BeachMatch().VerifyOrderAndFacing();
+            new BeachMatch().VerifyNetApproach();
             new BeachMatch().VerifySetTurn();
             new BeachMatch().VerifyPlayerReach();
+            new BeachMatch().VerifyReactionCues();
             new BeachMatch().VerifyMovingSet();
             new BeachMatch {Auto=true}.VerifyTargets();
         }
@@ -638,7 +766,7 @@ namespace ProjectVolley
                     bool blocked=false;
                     // Reconstruct the crossing from consecutive
                     // positions, independently of the live ruling.
-                    bool outsidePath=false;
+                    bool outsidePath=false,lowerPath=false;
                     for(int i=0;i<120*100 && !game.Rules.RallyOver;i++)
                     {
                         var prior=game.Ball.Position;
@@ -646,8 +774,9 @@ namespace ProjectVolley
                         var current=game.Ball.Landed ? game.Ball.FirstLanding : game.Ball.Position;
                         if((prior.z<0)!=(current.z<0))
                         {
-                            float across=prior.x+(current.x-prior.x)*(-prior.z/(current.z-prior.z));
-                            if(Mathf.Abs(across)+VolleyBall.Radius>4)outsidePath=!outsidePath;
+                            var crossing=Vector3.Lerp(prior,current,-prior.z/(current.z-prior.z));
+                            lowerPath=crossing.y<1.43f && Mathf.Abs(crossing.x)<4.8f;
+                            if(!lowerPath && Mathf.Abs(crossing.x)+VolleyBall.Radius>4)outsidePath=!outsidePath;
                         }
                         if(game.LastActor>=0)
                         {
@@ -711,7 +840,7 @@ namespace ProjectVolley
                         if(outsidePath!=(game.OutsideLane!=0) &&
                             Mathf.Abs(mark.z)>.01f && !game.Ball.HitPost)
                             throw new InvalidOperationException($"Beach crossing path at {rallies} {mark:F4}, external={outsidePath}");
-                        int loser=outsidePath || Mathf.Abs(mark.x)>4 || Mathf.Abs(mark.z)>8 || mark.z==0 ?
+                        int loser=outsidePath || lowerPath || Mathf.Abs(mark.x)>4 || Mathf.Abs(mark.z)>8 || mark.z==0 ?
                             actor/2 : ((mark.z<0)!=rules.Swapped ? 0 : 1);
                         if(loser==priorWinner)
                             throw new InvalidOperationException($"Beach landing ownership at point {rallies}, seed {100+j}, rally {game.PointNumber}, t{game.Tick}: {rules.Reason}, actor {actor}, last {rules.LastPlayer}, {seen} contacts, swapped={rules.Swapped} mark={mark:F6}, winner={rules.Winner}, previous={game.Impact?.tick}, outside={game.OutsideLane}");

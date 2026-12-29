@@ -52,8 +52,9 @@ namespace ProjectVolley
         }
         internal NetEntry NetTouch {get;private set;}
 
-        // Rules 11.3 and 11.4. Check the attempted play through
-        // landing. A ball driving the net into someone is exempt.
+        // Only the isolated rules fixture scores body contact with the
+        // mesh. Antenna contact still matters in every match.
+        internal bool StrictNetTest;
         private NetEntry pendingNet;
         private void FindPlayingContact()
         {
@@ -82,6 +83,9 @@ namespace ProjectVolley
                             var v=b[j]-net.Offset(b[j].x,b[j].y);
                             if(!VolleyBall.NetEntry(u,v,r[j],out t,out rod))continue;
                         }
+                        // Ignore the mesh before comparing times so a sleeve
+                        // cannot suppress a later ball or antenna contact.
+                        if(!rod && !StrictNetTest)continue;
                         if(pendingNet!=null && pendingNet.fraction<=t)continue;
                         pendingNet=new NetEntry {tick=Tick,player=id,hand=hand,probe=j,radius=r[j],
                             fraction=t,from=a[j],to=b[j],antenna=rod};

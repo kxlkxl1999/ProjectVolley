@@ -73,6 +73,39 @@ namespace ProjectVolley
             t.Begin(Drill.Front,false,0);
             for(int i=0;i<47;i++)lab.Step(default);
             Capture("pro",0);
+            // Replay the same 350 ms response with Y on and off, including
+            // a short tap and the idle polls that follow it.
+            TrialReport shown=null;
+            foreach (bool enabled in new[] {true,false})
+            {
+                t.Begin(Drill.Spike,true,0);
+                if (!enabled) guide.Toggle();
+                for (int n=Mathf.RoundToInt(t.Remaining/TrainingTrial.Dt);n>=-40 && !t.Report.contacted;n--)
+                {
+                    if (n==116) Capture(enabled ? "attack-ready" : "attack-hidden",enabled ? 2 : 0);
+                    if (n==102) Capture(enabled ? "attack-press" : "attack-press-hidden",enabled ? 3 : 0);
+                    var input=TrainingTrial.AttackExample(n,false,true);
+                    input.JumpDown=n==60;
+                    input.JumpUp=n==58;
+                    if (n<58) t.ClearLostPress();
+                    lab.Step(input);
+                    if (n==60)
+                    {
+                        guide.Show(t.Ball,t,false);
+                        ok &= !guide.Dark;
+                    }
+                }
+                var r=t.Report;
+                ok &= r.passed && r.action=="扣球" && r.jumps==1 && r.presses==1;
+                if (enabled) shown=r;
+                else
+                {
+                    ok &= shown.jumpTime==r.jumpTime && shown.takeoffFeet==r.takeoffFeet &&
+                        shown.contactTime==r.contactTime && shown.contactPoint==r.contactPoint &&
+                        shown.outgoing==r.outgoing;
+                    guide.Toggle();
+                }
+            }
             lab.view.targetTexture=null;
             target.Release();
             UnityEngine.Object.Destroy(target);

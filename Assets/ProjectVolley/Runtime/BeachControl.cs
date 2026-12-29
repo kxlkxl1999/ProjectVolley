@@ -87,6 +87,92 @@ namespace ProjectVolley
         private float PlayLead(BeachAction act) => High(act) ? (Easy ? .58f : .46f) :
             act==BeachAction.Dive ? (Easy ? .57f : .415f) : (Easy ? .64f : .50f);
 
+        // The cue means press NOW. A normal keyboard tap may already have
+        // ended before the legs finish loading. Qualify once at key-down
+        // and time only the takeoff, never the user's decision to swing.
+        private int jumpClaim=-1,queuedStroke;
+        private bool OurSet => !Auto && Easy && Rules.Live && Receiver==0 && GoalTeam==0 &&
+            High(Need) && OutsideLane==0 && Rules.LastTeam==0 && Rules.Touches==2;
+        internal bool Gathering => jumpClaim==Hits && charging && OurSet;
+        private bool AtLaunchMark
+        {
+            get
+            {
+                var p=Players[0];
+                if(!OurSet || Until<.412f || p.recover>Clock || p.landAt>Clock-.13f ||
+                   p.turn==Hits || Goal.y<2.53f)return false;
+                var v=Flat(p.velocity);
+                float stop=Mathf.Min(.5f*v.magnitude/14.8f,Until-.39f);
+                var gap=HittingBase(p)-Flat(p.feet);
+                var remaining=gap-stop*v;
+                // A player can let go of the direction key and plant. Do not
+                // promise a hit after sprinting straight through the mark.
+                float reach=Mathf.Lerp(.21f,.57f,Mathf.InverseLerp(.412f,.73f,Until));
+                return gap.sqrMagnitude<=StepRange*StepRange && remaining.sqrMagnitude<=reach*reach;
+            }
+        }
+        // The early edge leaves about 350 ms to notice the cue and start
+        // a tap before the ordinary gather, plus a shorter late gather.
+        internal bool PressForAttack => !charging && AtLaunchMark && Until<=.96f;
+        private void ReadJump(Runner p,ref MotionInput input)
+        {
+            if(jumpClaim!=-1 && !Gathering)
+            {
+                jumpClaim=-1;
+                queuedStroke=0;
+                charging=false;
+            }
+            if(input.JumpDown && !charging && p.recover<Clock && !p.Air && p.landAt<Clock-.09f)
+            {
+                if(PressForAttack)jumpClaim=Hits;
+                holdStart=Clock;
+                charging=true;
+            }
+            if(!charging)return;
+            float h=Mathf.Clamp01((Clock-holdStart)/.24f);
+            if(Gathering)
+            {
+                if(queuedStroke==0 && (input.Pass || input.RightClick))
+                    queuedStroke=input.RightClick ? 2 : 1;
+                input.Pass=input.RightClick=false;
+                float load=Mathf.Max(h,Mathf.InverseLerp(.72f,.51f,Until));
+                p.squat=.33f+.67f*load;
+                if(Until>.51f)return;
+                Jump(p,Clock+Mathf.Max(.10f,Until-.39f),.71f);
+                charging=false;
+                jumpClaim=-1;
+                input.Pass=queuedStroke==1;
+                input.RightClick=queuedStroke==2;
+                queuedStroke=0;
+                return;
+            }
+            p.squat=.33f+.67f*h;
+            if(!input.JumpUp)return;
+            float rise=Mathf.Lerp(.38f,.75f,h);
+            float delay=Mathf.Lerp(.089f,.154f,h);
+            if(Receiver==0 && High(Need) && Until<.69f && Until>.35f)
+                delay=Mathf.Clamp(Until-Mathf.Sqrt(2*rise/9.81f),delay,Easy ? .23f : .19f);
+            Jump(p,Clock+delay,rise);
+            charging=false;
+        }
+
+        internal bool StandardPosition
+        {
+            get
+            {
+                if(!PlayableNow)return false;
+                if(Need!=BeachAction.Set || Receiver!=0)return true;
+                var p=Players[0];
+                var v=Flat(p.velocity);
+                var stop=v*Mathf.Min(.5f*v.magnitude/14.8f,Mathf.Max(0,Until));
+                var miss=Flat(Spot-p.feet)-stop;
+                // Do not colour a last-ditch fingertip play as a clean set.
+                return Mathf.Abs(Vector3.Dot(miss,Right(p.setYaw)))<=.18f &&
+                    Mathf.Abs(Vector3.Dot(miss,Face(p.setYaw)))<=.19f &&
+                    Mathf.Abs(Mathf.DeltaAngle(p.yaw,p.setYaw))<=30;
+            }
+        }
+
         internal bool PlayableNow
         {
             get
@@ -99,6 +185,7 @@ namespace ProjectVolley
                 float t=block ? blockAt-Clock : Until;
                 bool committed=p.turn==Hits;
                 if(t<0 || !committed && p.recover>Clock)return false;
+                if(!block && OurSet && p.landAt<=Clock && !charging)return AtLaunchMark;
                 if(block || High(Need))
                 {
                     if(!block && committed && !High(p.action))return false;
@@ -290,7 +377,7 @@ namespace ProjectVolley
             // motor permission to steer. Commit with the click or crouch.
             if(input.Move.sqrMagnitude>.01f || p.Air || p.recover>Clock || !Rules.Live || GoalTeam!=0 ||
                 Receiver!=0 || OutsideLane!=0 || Until<=0 || p.landAt>Clock)return Intent;
-            bool approach=High(Need) && charging && Until>.32f && Until<.84f;
+            bool approach=High(Need) && charging && Until>.32f && (Gathering || Until<.84f);
             bool take=(Need==BeachAction.Pass || Need==BeachAction.Set) && Until<StepTime &&
                 (input.Pass || p.turn==Hits && p.action==Need);
             if(!approach && !take)return Intent;

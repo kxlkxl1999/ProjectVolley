@@ -29,7 +29,7 @@ def compare(enabled, disabled):
         a, b = json.loads(left), json.loads(right)
         for inp in a["inputs"]:
             state = inp.pop("Guide")
-            if state not in (0, 1, 2):
+            if state not in (0, 1, 2, 3):
                 raise ValueError(f"unexpected guide state at tick {tick}")
             if not changes or changes[-1][1] != state:
                 changes.append((tick, state))

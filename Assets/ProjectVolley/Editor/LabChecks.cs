@@ -74,10 +74,15 @@ namespace ProjectVolley.Editor
             BeachDiagnostics.Run(lab.courtShader);
         }
 
-        public static void BuildWindows()
+        public static void VerifyTraining()
         {
             EditorSceneManager.OpenScene(Scene);
             Verify();
+        }
+
+        public static void BuildWindows()
+        {
+            VerifyTraining();
             string folder = "Builds/v" + PlayerSettings.bundleVersion;
             Directory.CreateDirectory(folder);
             var report = BuildPipeline.BuildPlayer(new[] { Scene }, folder + "/ProjectVolley.exe",

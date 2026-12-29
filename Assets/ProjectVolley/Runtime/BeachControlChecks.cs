@@ -10,7 +10,7 @@ namespace ProjectVolley
         [Serializable] private sealed class InputRun
         {
             public int seed=0,server=0,number=0,openingDraw=0;
-            public bool easy=true;
+            public bool easy=true,swapped=false;
             public Vector3 velocity=default;
             public MotionInput[] inputs=null;
         }
@@ -102,13 +102,12 @@ namespace ProjectVolley
                     if(score.Winner!=1-team || score.Reason!=(height==0 ? "触网柱" : "触标志杆"))
                         failed("Pole decision "+code);
                 }
-                foreach(float gap in new[]{.27f,.97f})
+                foreach(string code in new[]{"blockNear","blockClear","blockMatch"})
                 {
-                    string code=gap<.36f ? "blockNear" : "blockClear";
                     first=0;
                     easy=false;
                     Start(false,348);
-                    game.StartBandTest(gap);
+                    game.StartBandTest(code=="blockClear" ? .97f : .27f,code!="blockMatch");
                     tape.Reset();
                     ReadyRigs();
                     UpdateEyes(true);
@@ -126,7 +125,8 @@ namespace ProjectVolley
                             shot("chase/"+code+"_"+k.ToString("D3"));
                         }
                     }
-                    if((game.NetTouch!=null)!=(gap<.36f))
+                    if((game.NetTouch!=null)!=(code=="blockNear") ||
+                        code!="blockNear" && !score.Live)
                         failed("Playing contact "+code);
                     for(int k=0;k<9000 && !score.RallyOver;k++)Step(default);
                     if(!score.RallyOver)failed("No result "+code);
@@ -297,7 +297,7 @@ namespace ProjectVolley
                 {
                     var run=JsonUtility.FromJson<InputRun>(File.ReadAllText(file));
                     first=run.server; easy=run.easy;
-                    Start(false,run.seed);
+                    Start(false,run.seed,run.swapped);
                     game.SeekCheckDraw(run.openingDraw);
                     tape.Current.openingDraw=game.OpeningDraw;
                     game.PointNumber=tape.Current.number=run.number;

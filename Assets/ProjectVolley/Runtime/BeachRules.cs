@@ -38,12 +38,12 @@ namespace ProjectVolley
 
         internal BeachRules(bool quick = true, int firstServer = 0) => Reset(quick,firstServer);
 
-        internal void Reset(bool quick = true, int firstServer = 0)
+        internal void Reset(bool quick = true, int firstServer = 0, bool swapped = false)
         {
             CheckPlayer(firstServer);
             Quick = quick;
             opener = firstServer;
-            Swapped = false;
+            Swapped = swapped;
             sets[0] = sets[1] = 0;
             SetNumber = 1;
             MatchWinner = -1;

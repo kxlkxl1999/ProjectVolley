@@ -30,6 +30,7 @@ def samples():
                 yield f"pole{team}{wing}{height}"
     yield "blockNear"
     yield "blockClear"
+    yield "blockMatch"
 
 
 def read(path, stamp):

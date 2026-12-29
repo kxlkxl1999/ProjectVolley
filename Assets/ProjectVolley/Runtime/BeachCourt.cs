@@ -112,11 +112,11 @@ namespace ProjectVolley
             ShowBall(game.Ball.Position,game.Ball.Rotation,game.Ball.Net,game.Ball.Splash);
             LiveView();
         }
-        private void Start(bool auto=false,int? sequence=null)
+        private void Start(bool auto=false,int? sequence=null,bool swapped=false)
         {
             game.Auto=auto;
             matchSeed=sequence ?? unchecked(Environment.TickCount+(++seed)*31);
-            game.Begin(quick,easy,first,matchSeed);
+            game.Begin(quick,easy,first,matchSeed,swapped);
             tape.Reset();
             cam=auto ? 2 : 0; slow=1;
             Next();
@@ -204,7 +204,7 @@ namespace ProjectVolley
             LiveView();
             if(Playing && easy && !game.Auto && (!testing || pilot) && !hide && score.Live &&
                (game.GoalTeam==0 || game.Blocker==0))
-                lab.Guide.Show(game.Ball,null,game.PlayableNow);
+                lab.Guide.Show(game.Ball,null,game.StandardPosition,game.PressForAttack);
             else lab.Guide.Hide();
         }
         private void Look(Vector3 pos,Vector3 at,float fov)
