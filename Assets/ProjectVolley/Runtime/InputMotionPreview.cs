@@ -115,7 +115,9 @@ namespace ProjectVolley
                 // hips when checking whether the floor contact itself slides.
                 float sign = drill.EndsWith("-R",StringComparison.Ordinal) ? 1 : -1;
                 Vector3 centre = trial.Player.Feet + Vector3.right * (trial.IsDive ? 1.83f : .92f)*sign;
-                int filmEnd=first+(count-1)*stride;
+                if(trial.IsServe)
+                centre=trial.Player.Feet+Vector3.forward*(trial.ServeJump ? 1.55f : .16f);
+            int filmEnd=first+(count-1)*stride;
                 int trackEnd=full && take!=null ? Mathf.Max(filmEnd,take.Count-1) : filmEnd;
                 // The taller toss can keep the ball in flight beyond the
                 // original archive. Simulate the tail with neutral inputs.
@@ -252,8 +254,12 @@ namespace ProjectVolley
                     }
                     if (court)
                     {
-                        camera.fieldOfView = 35;
-                        camera.transform.position = centre + new Vector3(0,.29f,-4.25f);
+                        // A baseline serve would put a rear low camera
+                        // outside the hall. Keep a fixed lateral view of
+                        // both shoes through the approach and recovery.
+                        camera.fieldOfView = trial.IsServe ? 41 : 35;
+                        camera.transform.position = centre + (trial.IsServe ?
+                            new Vector3(5.25f,.29f,.84f) : new Vector3(0,.29f,-4.25f));
                         camera.transform.LookAt(centre+Vector3.up*.86f);
                         if (!SaveFrame(camera,id,floor)) throw new InvalidDataException("Empty ground view");
                         camera.transform.position = centre + Vector3.up*5.8f;

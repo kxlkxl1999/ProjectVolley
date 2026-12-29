@@ -38,6 +38,8 @@ def main():
         "forcecross_sanity": [],
     })
 
+    if (root / "boundary").is_dir():
+        cases["beach_boundary_review"] = [root]
     if (beach.parent / "reception/compare.csv").is_file():
         cases["beach_reception_review"] = [beach.parent / "reception"]
         cases["beach_view_review"] = [beach, beach.parent / "reception"]

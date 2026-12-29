@@ -180,6 +180,7 @@ namespace ProjectVolley
         public bool DidPass, DidBounce, DidNet, DidDeflect;
         private Vector3 stance;
         private Vector2 adjustment;
+        private float platformTurn;
         private float bodyYaw, lastLookLock;
         private int count;
         private readonly AthleteProfile profile;
@@ -219,6 +220,7 @@ namespace ProjectVolley
             ResetPressure();
             Clock = -wait;
             adjustment = Vector2.zero;
+            platformTurn=0;
             Drill = next;
             Easy = easy;
             DidPass = DidBounce = DidNet = DidDeflect = false;
@@ -361,6 +363,11 @@ namespace ProjectVolley
             }
             else PassPose();
             if (!ReviewOldGait) PoseGait();
+            if (!IsSet && !IsDive && !IsServe && !IsNet && passType=="双臂垫球" && platformTurn!=0)
+            {
+                float reach=Report.contacted ? touchReach*Ease(Clock-Report.contactTime,.33f,.07f) : PassReach();
+                Body.SteerPlatform(5.6f*platformTurn*reach);
+            }
             if (IsSet && p.Grounded) LoadPlatform();
             if (IsNet || IsServe) Body.MakeRoomForArm();
             if (!Diving) Body.JumpMotion(this);
@@ -369,8 +376,14 @@ namespace ProjectVolley
                 Body.LookAround(BodyLook,p.Pitch,Ease(Clock-lastLookLock,0,.22f));
             if (Report.contacted && p.Grounded && !Diving)
                 Body.AbsorbImpact(Report,Clock-Report.contactTime+Report.contactTailSeconds);
-            Body.FinishArticulation(poseStep);
-            if (cushionTicks>0 || pressureActive) FollowPressure();
+            // The two wrists can still close together after release.
+            bool press=cushionTicks>0 || pressureActive;
+            Body.FinishArticulation(poseStep,press);
+            if (press)
+            {
+                FollowPressure();
+                Body.SettleGrip();
+            }
             Body.RecordSupport(this);
             if (IsDive && !Diving) Body.TrackChase(poseStep);
             ArmPose a=default;
@@ -422,6 +435,8 @@ namespace ProjectVolley
                 adjustment.y = Mathf.Clamp(adjustment.y, -185, 185);
                 r.mouseAdjustment = adjustment / 185;
             }
+            if(!IsNet && !Easy && !r.contacted)
+                platformTurn=Mathf.MoveTowards(platformTurn,r.mouseAdjustment.x,Dt*14);
             int jumps = Player.Jumps;
             Vector3 feet = Player.Feet;
             float speed = Player.Speed;
@@ -668,6 +683,7 @@ namespace ProjectVolley
             float dx = (float)(gaussian * Math.Cos(phi));
             float dz = (float)(gaussian * Math.Sin(phi));
             Vector2 trim = r.mouseAdjustment;
+            if(passType=="双臂垫球")trim.x=platformTurn;
             float inertia = Easy ? 0.08f : 0.21f;
             // Opening the platform to lift a soft feed mainly adds height. A
             // fast ball carries through a firm platform unless the player yields.

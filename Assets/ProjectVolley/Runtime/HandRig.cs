@@ -14,6 +14,47 @@ namespace ProjectVolley
             private readonly int side;
             private readonly Transform[] bones = new Transform[16];
             internal Transform Palm => bones[0];
+
+            // After wrist roll, make a little room at the base of the
+            // thumbs. Use the two real phalange chains, not a fixed hand
+            // width. The forearms and palm centres stay where the athlete
+            // placed them. A close platform can still meet pad to pad.
+            internal static void AlignThumbs(HandRig left,HandRig right)
+            {
+                Vector3 wrists=right.Palm.position-left.Palm.position;
+                if(wrists.sqrMagnitude>.235f*.235f)return;
+                var a=left.bones[1];var b=right.bones[1];
+                var gap=b.position-a.position;
+                if(gap.sqrMagnitude>.165f*.165f)return;
+                var am=left.bones[2].position;var bm=right.bones[2].position;
+                var ai=left.bones[3];var bi=right.bones[3];
+                var at=ai.position+ai.forward*.021f;var bt=bi.position+bi.forward*.021f;
+                var along=at-a.position+bt-b.position;
+                if(along.sqrMagnitude<.076f*.076f)return;
+                var across=Vector3.ProjectOnPlane(gap,along);
+                if(across.sqrMagnitude<.00008f)return;
+                var normal=across.normalized;
+                // Distance along the common direction determines which
+                // section of the other thumb the pad is actually beside.
+                float angle=0;
+                void Pad(Vector3 p,Vector3 q,float width)
+                {
+                    var d=q-p;
+                    float offset=Vector3.Dot(d,normal);
+                    float lateral=Mathf.Max(0,d.sqrMagnitude-offset*offset);
+                    float reach=(p-a.position).magnitude+(q-b.position).magnitude;
+                    float outside=Mathf.Max(0,Mathf.Sqrt(Mathf.Max(0,width*width-.35f*lateral))-offset);
+                    float near=1-Mathf.SmoothStep(0,1,(d.magnitude-.029f)/.028f);
+                    angle=Mathf.Max(angle,near*outside/Mathf.Max(.04f,reach));
+                }
+                Pad(am,bm,.025f);
+                Pad(ai.position,bi.position,.023f);
+                Pad(at,bt,.020f);
+                if(angle<=.00001f)return;
+                angle=Mathf.Min(13,angle*Mathf.Rad2Deg);
+                a.rotation=Quaternion.AngleAxis(angle,Vector3.Cross(at-a.position,-normal))*a.rotation;
+                b.rotation=Quaternion.AngleAxis(angle,Vector3.Cross(bt-b.position, normal))*b.rotation;
+            }
             private static readonly string[] Names = { "thumb", "index", "middle", "ring", "little" };
             private static readonly float[] Fan = { 0, -13, -3, 8, 22 };
 

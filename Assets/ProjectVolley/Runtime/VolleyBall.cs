@@ -31,6 +31,7 @@ namespace ProjectVolley
         public Vector3 FirstLanding { get; private set; }
         public int NetHits { get; private set; }
         internal bool HitPost { get; private set; }
+        internal bool HitRod => net.rod.wing!=0;
         public float FlightTime => (float)elapsed;
         public float LandTime { get; private set; }
         // A low dig and first floor contact can share a 120 Hz step.
@@ -351,7 +352,7 @@ namespace ProjectVolley
             return step;
         }
 
-        private enum Surface { None, Floor, Wall, Mesh, Tape, Post }
+        private enum Surface { None, Floor, Wall, Mesh, Tape, Post, Rod }
 
         private struct Hit
         {
@@ -374,7 +375,8 @@ namespace ProjectVolley
 
             // Sweep the ball against a box or a circular post. Each supporting plane gives
             // a lower bound on impact time, even if a whole obstacle fits in one tick.
-            public void Obstacle(Vector3 p, Vector3 delta, Vector3 extents, Surface kind, bool round=false)
+            public void Obstacle(Vector3 p, Vector3 delta, Vector3 extents, Surface kind, bool round=false,
+                float radius=Radius)
             {
                 float t = 0f;
                 for (int i = 0; i < 12 && t <= Fraction; i++)
@@ -399,7 +401,7 @@ namespace ProjectVolley
                     Vector3 normal = offset / distance;
                     float approach = -Vector3.Dot(normal, delta);
                     if (approach <= 0) return;
-                    float gap = distance - Radius;
+                    float gap = distance - radius;
                     if (gap <= Skin)
                     {
                         Fraction = t;
@@ -411,6 +413,43 @@ namespace ProjectVolley
                     t += gap / approach;
                 }
             }
+        }
+
+        // Reuse the same rounded edges and tape thickness for a
+        // moving hand as for the ball. The body can cross *above*
+        // the tape or below the net without touching the mesh.
+        internal static bool NetEntry(Vector3 a,Vector3 b,float radius,out float at,out bool rod)
+        {
+            var test=new Hit {Fraction=1};
+            var d=b-a;
+            if(Mathf.Abs(a.z)<=radius+Mathf.Abs(d.z)+.012f &&
+                Mathf.Abs(a.x)<=4+radius+Mathf.Abs(d.x)+.005f &&
+                Mathf.Max(a.y,b.y)>=1.43f-radius)
+            {
+                test.Obstacle(a-new Vector3(0,1.92f,0),d,new Vector3(4,.44f,.004f),Surface.Mesh,false,radius);
+                test.Obstacle(a-new Vector3(0,2.395f,0),d,new Vector3(4,.035f,.011f),Surface.Tape,false,radius);
+                test.Obstacle(a-new Vector3(0,1.455f,0),d,new Vector3(4,.025f,.009f),Surface.Tape,false,radius);
+                const float r=BeachMatch.AntennaRadius;
+                if(Mathf.Abs(a.x)+Mathf.Abs(d.x)+radius>=4-r)
+                    test.Obstacle(a-new Vector3(Mathf.Sign(a.x)*4,2.33f,0),d,
+                        new Vector3(r,.9f,r),Surface.Rod,true,radius);
+            }
+            at=test.Fraction;
+            rod=test.Kind==Surface.Rod;
+            return test.Kind!=Surface.None;
+        }
+
+        internal bool FloorBefore(float at) => Landed && (!pendingFloor || firstFloorAt<=at);
+
+        internal void BrushNet(Vector3 centre,Vector3 velocity,float at)
+        {
+            // Never replace a ball's existing pocket with a dead-ball
+            // animation. An independent player touch can tug a free net.
+            if(ridingNet || net.Active || Mathf.Abs(velocity.z)<.2f)return;
+            var normal=velocity.z>0 ? Vector3.back : Vector3.forward;
+            centre.z=0;
+            net.recent=NetState.Pulse.Create(net.time-(1-at)*Tick,centre,normal,
+                Mathf.Min(5.6f,Mathf.Abs(velocity.z)),0,centre.y>2.36f || centre.y<1.48f);
         }
 
         private Hit Sweep(Vector3 p, Vector3 d, float time, float step)
@@ -442,6 +481,11 @@ namespace ProjectVolley
             hit.Obstacle(relative - new Vector3(0, 1.455f, 0), travel, new Vector3(halfWidth, 0.025f, 0.009f), Surface.Tape);
             for (int side = -1; side <= 1; side += 2)
             {
+                if(Beach && !HitRod && p.y+Mathf.Max(d.y,0)>2.43f-Radius)
+                {
+                    const float r=BeachMatch.AntennaRadius;
+                    hit.Obstacle(p-new Vector3(side*4,2.83f,0),d,new Vector3(r,.40f,r),Surface.Rod,true);
+                }
                 float x = (Beach ? 4.8f : 5.2f) * side;
                 float pad=Beach ? .145f : .135f, stem=Beach ? .049f : .045f;
                 float top=Beach ? 2.09f : 2.10f;
@@ -481,6 +525,26 @@ namespace ProjectVolley
 
             float incoming = hit.NetRate-Vector3.Dot(Velocity, n);
             if (incoming <= 0) return;
+            if(hit.Kind==Surface.Rod)
+            {
+                // Upper hits move the flexible free end. A strike near
+                // the fixed base meets a much higher effective mass.
+                // phi is the normalized cantilever deflection. The
+                // 0.22 mass ratio and restitution are tuning parameters.
+                const float mass=.22f;
+                float u=Mathf.Clamp01((Position.y-n.y*Radius-2.43f)/.8f);
+                float phi=.5f*u*u*(3-u);
+                var axis=new Vector2(n.x,n.z);
+                float impulse=1.24f*incoming/(1+phi*phi*axis.sqrMagnitude/mass);
+                var rotation=Spin;
+                Velocity+=impulse*n-Friction(Velocity+incoming*n,n,.105f*impulse,ref rotation);
+                Spin=rotation;
+                net.rod=new NetState.Rod {
+                    start=time, wing=Position.x<0 ? -1 : 1,
+                    rate=-axis*(1.5f/.8f*phi*impulse/mass)
+                };
+                return;
+            }
             float restitution = floor ? (Beach ? .27f : .65f) : hit.Kind == Surface.Mesh ? 0.12f :
                 hit.Kind == Surface.Tape ? 0.38f : 0.48f;
             Vector3 tangent = Velocity + n * (incoming-hit.NetRate);
@@ -584,6 +648,28 @@ namespace ProjectVolley
                 Cross(.23f,1.36f,true);
                 Cross(.252f,1.36f,false);
                 Cross(.02f,2.68f,false);
+                void Rod(float x,float y,float speed,bool contact)
+                {
+                    sand.Launch(new Vector3(sign*(4+x),y,-.123f),Vector3.forward*speed,Vector3.zero,false);
+                    var before=sand.Net;
+                    float energy=Energy();
+                    sand.Step(Tick);
+                    Check(sand.HitRod==contact && !sand.HitPost,"swept beach antenna");
+                    if(!contact)return;
+                    var state=sand.Net;
+                    Check(state.rod.wing==sign && Energy()<energy && sand.NetHits==0,"rod impulse");
+                    Check(sand.Velocity.z<speed && NetState.Lerp(before,state,0).rod.wing==0 &&
+                        NetState.Lerp(before,state,1).rod.wing==sign,"rod replay");
+                    Check(state.rod.Angle(state.rod.start+.002f)>0 &&
+                        state.rod.Angle(state.rod.start+1.5f)==0,"rod damping");
+                }
+                Rod(-.109f,2.87f,34,true);
+                Rod(.111f,2.87f,34,false);
+                Rod(.001f,3.337f,34,false);
+                Rod(0,2.59f,18,true);
+                Check(sand.Velocity.z<0,"rod close to tape");
+                Rod(0,3.15f,18,true);
+                Check(sand.Velocity.z>0,"rod free end");
                 Cross(.02f,2.65f,true);
             }
             Vector3 from = new Vector3(0, 3, 1);

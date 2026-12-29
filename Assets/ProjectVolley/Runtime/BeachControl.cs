@@ -22,12 +22,13 @@ namespace ProjectVolley
             // to the player, even midway through an assisted overhead turn.
             Players[0].controlYaw=yawTarget=ViewYaw;
             Pitch=pitchTarget=ViewPitch;
-            yawRate=pitchRate=eyeTurn=eyeLift=LookAssist=0;
+            yawRate=pitchRate=eyeTurn=eyeLift=LookAssist=lowLook=0;
             lastLook=-10;
         }
         private float yawTarget,pitchTarget,yawRate,pitchRate,eyeTurn,eyeLift;
         private float suppressLook,lastLook,releaseYaw,releasePitch;
-        private bool walking;
+        private float releaseLow,lowLook,manualPitch;
+        private bool walking,keepBearing;
         private int lastLookHits;
         internal bool Steer {get;private set;}
 
@@ -35,7 +36,8 @@ namespace ProjectVolley
         {
             ViewYaw=MoveYaw=yawTarget=Players[0].controlYaw;
             pitchTarget=Pitch=ViewPitch=yawRate=pitchRate=eyeTurn=eyeLift=LookAssist=0;
-            walking=Steer=false; lastLook=suppressLook=-10;
+            walking=keepBearing=Steer=false; lastLook=suppressLook=manualPitch=-10;
+            releaseLow=lowLook=0;
             lastLookHits=-1;
             AssistedMove=Intent=Vector3.zero;
         }
@@ -90,14 +92,21 @@ namespace ProjectVolley
             {
                 // Hand off at the visible bearing. Never unwind the camera
                 // back through an earlier yaw once the player takes over.
-                if(Mathf.Abs(Mathf.DeltaAngle(ViewYaw,p.controlYaw))>.01f)
+                // A vertical look adjusts pitch without dragging the hips
+                // sideways into the camera's previous assisted bearing.
+                keepBearing=manual && !move && Mathf.Abs(input.Mouse.x)<.001f;
+                if(!keepBearing && Mathf.Abs(Mathf.DeltaAngle(ViewYaw,p.controlYaw))>.01f)
                 {
                     yawTarget=p.controlYaw=ViewYaw;
                     yawRate=eyeTurn=0;
                 }
                 if(manual)
                 {
-                    if(Mathf.Abs(ViewPitch-Pitch)>.01f)
+                    // Turning horizontally to meet a low ball should
+                    // not cancel the independent downward head motion.
+                    bool vertical=Mathf.Abs(input.Mouse.y)>Mathf.Abs(input.Mouse.x)*.23f;
+                    if(vertical)manualPitch=Clock+(input.Mouse.y<0 ? .022f : .115f);
+                    if((vertical || lowLook==0) && Mathf.Abs(ViewPitch-Pitch)>.01f)
                     {
                         Pitch=pitchTarget=ViewPitch;
                         pitchRate=eyeLift=0;
@@ -118,12 +127,68 @@ namespace ProjectVolley
                 pitchTarget=Mathf.Clamp(pitchTarget-.092f*input.Mouse.y,-81,76);
             }
             if(p.turn==Hits && p.action==BeachAction.Pass)
+            {
                 p.platformDrive=Mathf.MoveTowards(p.platformDrive,PassDrive,Dt*16);
+                p.platformTurn=Mathf.MoveTowards(p.platformTurn,Trim,Dt*14);
+            }
             p.controlYaw=Mathf.SmoothDampAngle(p.controlYaw,yawTarget,ref yawRate,.029f,750,Dt);
             Pitch=Mathf.SmoothDamp(Pitch,pitchTarget,ref pitchRate,.029f,650,Dt);
             // First person and behind share the mouse heading. The side camera
             // uses screen-relative movement and leaves the athlete facing court.
             MoveYaw=CameraMode==2 ? Mathf.Atan2(-SideCamera.x,-SideCamera.z)*Mathf.Rad2Deg : p.controlYaw;
+        }
+
+        // The forearm platform and the striking shoulder have different
+        // ideal foot positions. Show the *remaining* step, accounting for
+        // momentum the player will actually carry through the plant.
+        private Vector3 HittingBase(Runner p)
+        {
+            var mark=Flat(Goal)-Quaternion.Euler(0,p.yaw,0)*Flat(Offset(BeachAction.Spike));
+            mark.z=-Forward(0)*Mathf.Max(.38f,-Forward(0)*mark.z);
+            return mark;
+        }
+        internal Vector3 GuidanceGap
+        {
+            get
+            {
+                var p=Players[0];
+                bool attack=High(Need);
+                var d=(attack ? HittingBase(p) : Spot)-Flat(p.feet);
+                float left=Mathf.Max(0,Until);
+                var v=Flat(p.velocity);
+                if(attack && (p.Air || p.landAt>Clock || charging || left<.76f))
+                {
+                    if(p.landAt<=Clock)left=Mathf.Min(left,.53f);
+                    float brake=p.Air ? 0 : p.landAt>Clock ? Mathf.Clamp(p.jumpAt-Clock,0,left) : Mathf.Min(.105f,left);
+                    var carry=Vector3.MoveTowards(v,.27f*Intent,19*brake);
+                    d-=(carry+v)*(.5f*brake)+carry*(left-brake);
+                }
+                return Quaternion.Euler(0,-MoveYaw,0)*d;
+            }
+        }
+
+        // Freeze a correction only for an actual unconnected swing. Keep
+        // the point winner and last-touch information separate from it.
+        internal string MissAdvice { get; private set; }
+        private void CheckSwingSpace()
+        {
+            var p=Players[0];
+            if(Auto || !Rules.Live || p.turn!=Hits || !High(p.action) ||
+                Rules.LastTeam!=0 || Rules.Touches!=2 || Receiver!=0 || MissAdvice!=null)return;
+            float age=Clock-p.meet;
+            if(age<0 || age>=Dt+.0001f)return;
+            var local=Quaternion.Euler(0,-p.yaw,0)*(p.target-p.feet);
+            var gap=local-Offset(BeachAction.Spike);
+            string advice;
+            if(Mathf.Abs(gap.x)>Mathf.Max(.38f,Mathf.Abs(gap.z)))
+                advice=gap.x>0 ? "起跳前再向右调整" : "起跳前再向左调整";
+            else if(gap.z>.38f)advice="球在前方，再往前上一步起跳";
+            else if(gap.z<-.36f)advice="跑到球下方了，提前收步起跳";
+            else if(gap.y>.24f)advice=p.velocity.y>0 ? "触球时还在上升，提早起跳" :
+                p.velocity.y<-.25f ? "触球时已经下落，稍晚起跳" : "球在手上方，稍晚挥臂";
+            else if(gap.y<-.29f)advice="球已低于击球点，提早挥臂";
+            else advice="按 V 回看手与球擦过的位置";
+            MissAdvice=(p.action==BeachAction.Tip ? "轻拍挥空" : "扣球挥空")+"    ·    "+advice;
         }
 
         private Vector3 Movement(Runner p,MotionInput input)
@@ -138,6 +203,15 @@ namespace ProjectVolley
                 Vector3 delta=Flat(Spot-p.feet);
                 if(delta.magnitude<=.40f && delta.magnitude>.045f && Flat(p.velocity).magnitude<1.65f)
                     AssistedMove=Vector3.ClampMagnitude(delta*6.7f,1.38f);
+            }
+            // Pressing jump commits to the last step. In Easy, assist a
+            // short plant only during the crouch and only with WASD released.
+            if(Easy && !walking && charging && !p.Air && Rules.Live && Receiver==0 &&
+                GoalTeam==0 && High(Need) && Until>.32f && Until<.81f)
+            {
+                var d=HittingBase(p)-Flat(p.feet);
+                if(d.sqrMagnitude<.44f*.44f && Flat(p.velocity).magnitude<1.6f)
+                    AssistedMove=Vector3.ClampMagnitude(d*4.8f,1.25f);
             }
             return Intent+AssistedMove;
         }
@@ -180,8 +254,11 @@ namespace ProjectVolley
             // frame more quickly than a reactive neck can follow. Lead
             // pitch only. The walking direction and free mouse stay intact.
             var ahead=rel;
-            bool low=active && !serve && !block && (Need==BeachAction.Pass || Need==BeachAction.Dive) &&
-                Ball.Velocity.y<0 && Until>0;
+            bool low=!ManualView && local && !serve && !block && !finish &&
+                (Need==BeachAction.Pass || Need==BeachAction.Dive) &&
+                Ball.Velocity.y<0 && Until>0 && Until<Mathf.Min(window,.26f) &&
+                Clock>=manualPitch && Vector3.Dot(Face(p.controlYaw),rel)>.12f;
+            lowLook=Mathf.MoveTowards(lowLook,low ? 1 : 0,Dt*(low ? 19 : 7.5f));
             bool rising=tail && Rules.LastPlayer==0 && Ball.Velocity.y>0 &&
                 (LastAction=="一传" || LastAction=="扑救") && !finish;
             if(rising)
@@ -194,7 +271,9 @@ namespace ProjectVolley
             float flat=Flat(rel).magnitude;
             float horizontal=Mathf.Atan2(rel.x,rel.z)*Mathf.Rad2Deg;
             float vertical=Mathf.Clamp(Mathf.Atan2(-ahead.y,Mathf.Max(.08f,Flat(ahead).magnitude))*Mathf.Rad2Deg*.92f,-80,66);
-            if(low)vertical=Mathf.Min(vertical,35);
+            if(low)releaseLow=vertical=Mathf.Min(vertical,36);
+            else if(lowLook>0 && Rules.LastPlayer==0)
+                releaseLow=Mathf.Clamp(vertical,-27,36);
             float manualDelta=Mathf.DeltaAngle(p.controlYaw,horizontal);
             if(active || finish)
             {
@@ -221,7 +300,7 @@ namespace ProjectVolley
                     Pitch=Mathf.MoveTowards(Pitch,pitchTarget,Dt*185);
                 }
             }
-            if(LookAssist==0 && Mathf.Abs(Mathf.DeltaAngle(ViewYaw,p.controlYaw))<.08f &&
+            if(LookAssist==0 && lowLook==0 && Mathf.Abs(Mathf.DeltaAngle(ViewYaw,p.controlYaw))<.08f &&
                 Mathf.Abs(ViewPitch-Pitch)<.08f)
             {
                 eyeTurn=eyeLift=0;
@@ -230,7 +309,11 @@ namespace ProjectVolley
             }
             float w=Mathf.SmoothStep(0,1,LookAssist);
             bool direct=Clock<suppressLook;
-            if(!finish && (walking || direct || serve))
+            if(!finish && direct && keepBearing && !walking && !ManualView)
+            {
+                eyeTurn=0;
+            }
+            else if(!finish && (walking || direct || serve))
             {
                 ViewYaw=p.controlYaw; eyeTurn=0;
             }
@@ -245,8 +328,12 @@ namespace ProjectVolley
             // seeing it, then combines two peak rates while turning to set.
             bool high=active && overhead && !serve && !block;
             float pitchMix=high ? Mathf.SmoothStep(0,1,LookAssist*2.75f) : w;
-            if(!finish && direct){ViewPitch=Pitch;eyeLift=0;}
-            else ViewPitch=Mathf.SmoothDamp(ViewPitch,Mathf.Lerp(Pitch,releasePitch,pitchMix),ref eyeLift,
+            float height=Mathf.Lerp(Pitch,releasePitch,pitchMix);
+            if(lowLook>0)height=Mathf.Lerp(height,releaseLow,Mathf.SmoothStep(0,1,lowLook));
+            if(!finish && direct && lowLook<=0)height=Pitch;
+            if(!finish && direct && (ManualView || Clock<manualPitch ||
+                lowLook<=0 && Mathf.Abs(ViewPitch-Pitch)<.06f)){ViewPitch=Pitch;eyeLift=0;}
+            else ViewPitch=Mathf.SmoothDamp(ViewPitch,height,ref eyeLift,
                 active && serve ? .078f : low || rising ? .079f : high ? .089f : .105f,
                 active && serve ? 356 : rising ? 319 : low ? 298 : high ? 292 : active && overhead ? 260 : 268,Dt);
         }

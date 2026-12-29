@@ -464,6 +464,14 @@ namespace ProjectVolley
             CaptureShot("lobby");
             c.auditDirectory=Path.Combine(folder,"audit");
             Directory.CreateDirectory(c.auditDirectory);
+            if(Array.IndexOf(args,"-beachChase")>=0)
+            {
+                yield return c.CheckChase(folder,SaveSmall);
+                Debug.Log("Beach boundary PASS");
+                c.Close();
+                Application.Quit(0);
+                yield break;
+            }
             if(Array.IndexOf(args,"-beachStandard")>=0)
             {
                 c.quick=false;

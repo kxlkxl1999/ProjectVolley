@@ -6,16 +6,13 @@ namespace ProjectVolley
 {
     public sealed partial class AthleteView
     {
-        internal float SandClearance()
+        internal float SandClearance(int i)
         {
-            float Gap(int i)
-            {
-                var foot=limbs[i].shoe;
-                return foot.position.y-SoleHeight(i,foot.rotation);
-            }
-            return Mathf.Min(Gap(0),Gap(1));
+            var foot=limbs[i].shoe;
+            return foot.position.y-SoleHeight(i,foot.rotation);
         }
 
+        internal float SandClearance() => Mathf.Min(SandClearance(0),SandClearance(1));
         internal float SandHip => hips.position.y;
     }
 
@@ -30,9 +27,12 @@ namespace ProjectVolley
         private readonly float[] brakeUntil=new float[4],slideSpeed=new float[4];
         private readonly int[] variants=new int[4];
         private readonly bool[] sliding=new bool[4];
+        private readonly bool[,] lifted=new bool[4,2];
+        private const float ContactGap=.001f;
         private int next;
         private readonly bool testing;
         private readonly Camera camera;
+        private Vector3 eye, right;
         internal Action<int,int,int,float,float,float> Log;
         private readonly System.Random random=new System.Random(182);
 
@@ -136,6 +136,7 @@ namespace ProjectVolley
         internal void Reset()
         {
             foreach(var source in sources)source.Stop();
+            Array.Clear(lifted,0,lifted.Length);
             for(int i=0;i<5;i++)
             {
                 last[i]=-1;
@@ -146,8 +147,31 @@ namespace ProjectVolley
             }
         }
 
-        internal void Tick(BeachMatch g,Vector3 ballSpeed,bool landed,int cam,bool net)
+        // During the final stride the dive pose overrides the gait. A foot
+        // must lift clear before its next contact can sound, even if the
+        // other foot remains planted. Track both through the sound cooldown.
+        private bool DivePlant(int id,AthleteView body)
         {
+            bool planted=false;
+            for(int foot=0;foot<2;foot++)
+            {
+                float gap=body.SandClearance(foot);
+                if(gap>.005f)lifted[id,foot]=true;
+                else if(gap<=ContactGap && lifted[id,foot])
+                {
+                    planted=true;
+                    lifted[id,foot]=false;
+                }
+            }
+            return planted;
+        }
+
+        internal void Tick(BeachMatch g,Vector3 ballSpeed,bool landed,int cam,bool net,Vector3 eye,Quaternion gaze)
+        {
+            // The automatic player follows the ball independently of ViewYaw.
+            // Use the same physics-step eye and orientation as the recorded view.
+            this.eye=eye;
+            right=cam==0 ? gaze*Vector3.right : camera.transform.right;
             if(g.LastActor>=0 && g.Impact!=null)
             {
                 var contact=g.Impact;
@@ -170,6 +194,8 @@ namespace ProjectVolley
                 float speed=BeachMatch.Flat(p.velocity).magnitude;
                 float previous=priorSpeed[i];
                 priorSpeed[i]=speed;
+                bool dive=p.action==BeachAction.Dive;
+                if(!dive || p.Air)lifted[i,0]=lifted[i,1]=false;
                 if(p.Air)
                 {
                     fall[i]=Mathf.Max(fall[i],-p.velocity.y);
@@ -182,7 +208,7 @@ namespace ProjectVolley
                     Emit(g,i,6,p.feet,Mathf.Lerp(.17f,.33f,drop/4),cam);
                     continue;
                 }
-                if(p.action==BeachAction.Dive && g.Clock>p.meet-.145f)
+                if(dive && g.Clock>p.meet-.145f)
                 {
                     brakeUntil[i]=-1;
                     slideSpeed[i]=Mathf.Max(slideSpeed[i],speed);
@@ -197,11 +223,13 @@ namespace ProjectVolley
                     continue;
                 }
                 sliding[i]=false;slideSpeed[i]=0;
+                bool planted=dive ? DivePlant(i,rig.Body) : rig.Planted;
                 if(g.Clock-last[i]<.137f)continue;
                 if(previous>2.6f && speed<=2.6f && previous-speed>.055f)brakeUntil[i]=g.Clock+.104f;
                 bool brake=g.Clock<brakeUntil[i];
-                if(!brake && (!rig.Planted || Mathf.Max(speed,previous)<.47f))continue;
-                if(brake && rig.Body.SandClearance()>.018f)continue;
+                if(!brake && (!planted || Mathf.Max(speed,previous)<.47f))continue;
+                float clearance=brake && !dive ? .018f : ContactGap;
+                if(rig.Body.SandClearance()>clearance)continue;
                 brakeUntil[i]=-1;
                 int n=++variants[i];
                 Emit(g,i,brake ? 4+n%2 : (n+i)%4,p.feet,brake ? .165f : Mathf.Lerp(.064f,.162f,speed/5.6f),cam);
@@ -219,8 +247,9 @@ namespace ProjectVolley
             var delta=pos-g.Players[0].feet;
             if(ball)delta.y-=1.57f;
             float range=delta.magnitude;
-            var right=cam==0 ? Quaternion.Euler(0,g.ViewYaw,0)*Vector3.right : camera.transform.right;
-            float pan=Vector3.Dot(right,delta.normalized)*.66f;
+            // Keep the near-field level of the listener's own steps.
+            var direction=cam==0 ? pos-eye : delta;
+            float pan=Vector3.Dot(right,direction.normalized)*.66f;
             if(cam==2)
             {
                 // Align stereo with the same screen right used for WASD,

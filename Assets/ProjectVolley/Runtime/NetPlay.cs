@@ -461,6 +461,16 @@ namespace ProjectVolley
             // A descending ball reaches the heel of the hand first on a
             // late swing. Carry the whole arm down with it while extending.
             var target = attackAim;
+            // Get the pads behind a falling free ball. Approach an
+            // awkward reach with an open hand under the centre instead
+            // of grazing the inside of the middle fingertip.
+            if(tip)
+            {
+                float open=Mathf.SmoothStep(0,1,(through+.149f)/.094f)*
+                    Mathf.SmoothStep(1,0,(through-.012f)/.176f);
+                target.x+=(leftReach ? -1 : 1)*open*(stretch ? .051f : .031f);
+                target.z-=open*(stretch ? .022f : .009f);
+            }
             if (!tip) target.y -= .026f*Mathf.SmoothStep(0,1,(attackDrop-.014f)/.069f);
             Vector3 aim = Quaternion.AngleAxis(angle * Mathf.Rad2Deg,Vector3.right) * target;
             float pulse = Mathf.SmoothStep(0,1,(through+(tip ? .03f : .041f))/.10f);
@@ -537,6 +547,7 @@ namespace ProjectVolley
                     outgoing.y += OffNetLift(p,outgoing,spin);
                     powerStroke = Body.CapturePower(leftReach,false,Player.Velocity.z);
                 }
+                else spin=FingerRoll(now,hit,p,outgoing);
                 LimitStroke(r,ref outgoing,ref spin);
                 // TrainingTrial.LockView ends this at the first bounce.
                 followThroughUntil = float.PositiveInfinity;
@@ -1218,7 +1229,7 @@ namespace ProjectVolley
         // The last centimetres of an overhead reach come from a shoulder
         // glide. Waiting for the elbow to go straight first gives the two-
         // segment IK an unbounded angular speed at full extension.
-        internal void OverheadExtension(bool releasing)
+        internal void OverheadExtension(bool releasing,float releaseWeight=1)
         {
             for (int i=0;i<2;i++)
             {
@@ -1240,7 +1251,7 @@ namespace ProjectVolley
                     // arc after the touch rather than snapping the hinge.
                     var span = wrist-shoulder;
                     float end = Mathf.Max(0,span.magnitude-.600f);
-                    wrist -= span.normalized*(end-.019f*(1-Mathf.Exp(-end/.019f)));
+                    wrist -= span.normalized*(end-.019f*(1-Mathf.Exp(-end/.019f)))*releaseWeight;
                     arm.hand.localPosition = wrist;
                 }
                 var elbow = BendArm(shoulder,wrist,arm.fore.localPosition,arm.fore.localPosition-shoulder,1);

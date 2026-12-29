@@ -147,6 +147,8 @@ namespace ProjectVolley
             Center(new Rect(320,487,642,56),title+"    ·    "+score.Points(0)+"  —  "+score.Points(1),31,c,true);
             string next=score.MatchOver ? "本场结束" : score.SetOver ? "下一局" : Names[score.NextServer(score.Winner)]+"发球";
             Center(new Rect(320,542,642,38),Verdict+"     /     "+game.Hits+" 次触球     /     "+(score.SideChanged?"换边  ·  ":"")+next,18,Paper);
+            if(game.MissAdvice!=null)
+                Center(new Rect(320,574,642,24),game.MissAdvice,15,Gold,true);
             Button(Review,"V     回放这一球");
             Button(Moment,"H     精彩时刻");
             Button(Continue,score.MatchOver?"返回赛前    Enter":score.SetOver?"下一局    Enter":"下一球    Enter",true,true);
@@ -178,6 +180,12 @@ namespace ProjectVolley
                 a=LastPlay+"   ·   已满三触";
                 b="观察对方接球，准备防守";
             }
+            else if(game.OutsideLane!=0 && score.LastTeam==0 && score.Touches==1)
+            {
+                string wing=game.OutsideLane*game.Forward(0)>0 ? "右" : "左";
+                a=game.Receiver==0 ? "从"+wing+"侧绕杆救球" : "队友正在绕杆救球";
+                b=game.Receiver==0 ? "绕到球后，左键从同侧杆外救回" : "退到同侧边线，准备第三触";
+            }
             else if(game.CuttingIn)
             {
                 bool active=game.Players[0].turn==game.Hits;
@@ -193,37 +201,75 @@ namespace ProjectVolley
             else if(game.HomeRescue)
             {
                 a=score.Touches==2 ? "我方还有一触" : "我方球还没落地";
-                b=game.Players[0].turn==game.Hits ? "注意球的落点" : "左键救球    ·    Shift + 方向 + 左键扑救";
+                b=game.MissAdvice ?? (game.Players[0].turn==game.Hits ? "注意球的落点" : "左键救球    ·    Shift + 方向 + 左键扑救");
             }
             else if(game.Receiver==0 && game.Until>-.1f && game.Blocker!=0)
             {
-                var gap=Quaternion.Euler(0,-game.MoveYaw,0)*(game.Spot-game.Players[0].feet);
-                bool far=!game.Players[0].Air && Mathf.Max(Mathf.Abs(gap.x),Mathf.Abs(gap.z))>.27f;
-                string move=(gap.x<-.24f?"左":gap.x>.24f?"右":"")+(gap.z>.24f?"前":gap.z<-.24f?"后":"");
+                var gap=game.GuidanceGap;
+                var p=game.Players[0];
                 bool attack=game.Need==BeachAction.Spike;
-                string action=attack?"进攻":game.Need==BeachAction.Set?"二传":game.Need==BeachAction.Dive?"扑救":"一传";
+                bool set=game.Need==BeachAction.Set;
+                bool dive=game.Need==BeachAction.Dive;
+                float tolerance=set ? .19f : attack ? .30f : .27f;
+                bool far=!p.Air && gap.sqrMagnitude>tolerance*tolerance;
+                float axis=Mathf.Max(.095f,.42f*Mathf.Max(Mathf.Abs(gap.x),Mathf.Abs(gap.z)));
+                string move=(gap.x< -axis?"左":gap.x>axis?"右":"")+(gap.z>axis?"前":gap.z< -axis?"后":"");
+                string action=attack ? "进攻" : set ? "二传" : dive ? "扑救" :
+                    score.LastTeam!=0 ? "一传" : score.Touches==1 ? "垫传" : "处理球";
                 bool close=game.Until<(easy ? .35f : attack ? .28f : .22f);
-                a=far && !close ? "往"+move+"移动   ·   "+action : close?"左键   "+action : "准备"+action;
-                bool engaged=game.Players[0].turn==game.Hits;
-                if(engaged)a=action+"中";
-                if(attack && game.Until<.78f && game.Players[0].turn!=game.Hits)
+                string step="往"+move+"移动";
+                if(p.turn==game.Hits)
                 {
-                    var p=game.Players[0];
-                    if(game.Charging)a=game.Until>.55f ? "保持蓄力" : "松开空格起跳";
-                    else if(!p.Air && p.landAt>game.Clock)a="起跳中";
-                    else if(!p.Air)a=game.Until>.55f ? "按住空格蓄力" :
-                        game.Until>.29f ? "点按空格小跳" : "左键处理球";
+                    a=p.action==BeachAction.Tip ? "轻拍中" : p.action==BeachAction.Spike ? "扣球中" : action+"中";
+                    b=far && !attack ? "还要"+step : attack ? "看对方防守，落地后准备回位" :
+                        set || score.LastTeam==0 ? "传球后保护队友" : "接起后拉开准备进攻";
                 }
-                b=far && close ? "还要往"+move+"移动" :
-                    attack ? (game.Players[0].Air ? "左键扣球或右键轻拍" : "松开空格起跳，空中左键扣球或右键轻拍") :
-                    game.Need==BeachAction.Set ? "站到球下，点左键传给队友" :
-                    !easy && score.LastTeam!=0 && !far ? "左键迎球    ·    前推送力，后拉卸力" : "左键迎球    ·    Shift + 方向 + 左键扑救";
+                else if(attack && game.Until<.78f)
+                {
+                    if(p.Air)
+                    {
+                        a=close ? "左键扣球   ·   右键轻拍" : "准备挥臂";
+                        b=gap.sqrMagnitude>.61f*.61f ? "球偏远，落地后准备补救" :
+                            close ? "看球出手" : "等球降到挥臂范围";
+                    }
+                    else if(p.landAt>game.Clock){a="起跳中"; b="空中左键扣球，右键轻拍";}
+                    else if(game.Charging)
+                    {
+                        a=far && game.Until>.39f ? step+"   ·   保持蓄力" :
+                            game.Until>.55f ? "保持蓄力" : "松开空格起跳";
+                        b=far ? "保持助跑，靠近球再起跳" : "空中左键扣球，右键轻拍";
+                    }
+                    else
+                    {
+                        a=far && game.Until>.29f ? step+"   ·   准备起跳" :
+                            game.Until>.55f ? "按住空格蓄力" : game.Until>.29f ? "点按空格小跳" : "左键处理球";
+                        b=game.Until<=.29f ? (far ? "还要"+step : "来不及起跳，先垫过网") :
+                            far ? "边助跑边按空格，松开起跳" : "左键扣球，右键轻拍";
+                    }
+                }
+                else
+                {
+                    a=far && !close ? step+"   ·   "+action : close ? "左键   "+action : "准备"+action;
+                    b=far && close ? "还要"+step :
+                        attack ? "边助跑边按空格，松开起跳" :
+                        set ? "站到球下，点左键传给队友" :
+                        !easy && score.LastTeam!=0 && !far ? "左键迎球    ·    前推送力，后拉卸力" :
+                        "左键迎球    ·    Shift + 方向 + 左键扑救";
+                }
             }
             else
             {
                 if(game.GoalTeam==0 && game.Receiver==1)
                 {
                     bool pass=score.LastTeam!=0;
+                    bool scramble=!pass && (game.Need==BeachAction.Dive ||
+                        game.Need==BeachAction.Pass && (score.Touches==2 || game.LastAction=="身体触球"));
+                    if(scramble)
+                    {
+                        a=score.Touches==2 ? "队友救第三球" : "队友调整垫传";
+                        b="让出救球路线，准备接应";
+                        return;
+                    }
                     a=pass ? (score.LastServe?"队友接发":"队友接球") : score.Touches==1?"队友二传":"队友进攻";
                     b=pass ? "往网前移动，准备二传" : score.Touches==1 ? "拉开准备助跑，等队友传球" : "靠近队友身后，保护拦回球";
                 }

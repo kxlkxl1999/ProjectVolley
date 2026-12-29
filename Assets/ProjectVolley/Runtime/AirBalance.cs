@@ -7,6 +7,11 @@ namespace ProjectVolley
         internal float AttackSide => IsAttack && strikingLeft ? -1 : 1;
         internal bool SingleReach => IsSet && settingForm==SettingForm.Single;
         internal bool PowerReach => powerStroke.Active;
+        // Once a distant rescue trails the set by more than 60 ms,
+        // the falling ball has left the calibrated full-reach pose.
+        internal bool LateReach => IsAttack && stretch && swingStart>=0 &&
+            Report.clickTime>=Report.jumpTime && swingStart+AttackLead+Dt-Report.predictedTime>.060f;
+
         // A late swing can pass through its full reach after the feed has
         // already gone by. Ease into the actual command's clock on input.
         internal float AirSwing => IsAttack && swingStart>=0 ?
@@ -169,19 +174,28 @@ namespace ProjectVolley
                     t.PowerReach ? new Vector3(.066f,-.009f*side,-.045f*side) :
                     new Vector3(0,0,-.030f*side);
             }
-            var target=Vector3.Lerp(drive,finish,Ramp(through,-.008f,.016f));
+            // Keep the launch momentum through a late reaching attempt.
+            // The ball may already be below the hand. Only a collision
+            // supplies an impulse. Resume from the actual previous tilt,
+            // including any unwinding towards the original strike time.
+            bool late=t.LateReach;
+            var target=late ? drive : Vector3.Lerp(drive,finish,Ramp(through,-.008f,.016f));
             var increment=currentFlight.Difference(priorFlight,target+currentFlight.externalMoment,coupled:true);
-            var turn=priorFlight.accumulated+increment*Ramp(elapsed,0,.021f);
+            var before=priorFlight.accumulated;
+            var gain=new Vector3(.94f,.86f,.92f);
+            if (late && t.Clock==t.Report.clickTime)
+                before=Vector3.Scale(before,gain)*Ramp(Mathf.Abs(t.Remaining+TrainingTrial.Dt),.023f,.096f);
+            var turn=before+increment*Ramp(elapsed,0,.021f);
             // The pose is calibrated at full reach. Reset the reference
             // only inside the zero-weight part of that window.
-            if (!loose && Mathf.Abs(through)<TrainingTrial.Dt*.75f) turn=Vector3.zero;
+            if (!loose && !late && Mathf.Abs(through)<TrainingTrial.Dt*.75f) turn=Vector3.zero;
             turn.x=Mathf.Clamp(turn.x,-15,15);
             turn.y=Mathf.Clamp(turn.y,-17,17);
             turn.z=Mathf.Clamp(turn.z,-8,8);
             currentFlight.accumulated=turn;
             float freedom=Ramp(duration-elapsed,.016f,loose ? .20f : .176f);
-            if (!loose) freedom*=Ramp(Mathf.Abs(through),.023f,.096f);
-            var angles=Vector3.Scale(turn,new Vector3(.94f,.86f,.92f))*freedom;
+            if (!loose && !late) freedom*=Ramp(Mathf.Abs(through),.023f,.096f);
+            var angles=(late ? turn : Vector3.Scale(turn,gain))*freedom;
             var q=Quaternion.Inverse(axes)*Quaternion.Euler(angles)*axes;
             SpinLink(hips,centre,q);
             SpinLink(trunk,centre,q);

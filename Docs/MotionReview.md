@@ -1,4 +1,4 @@
-# 动作复核 · 0.10.7
+# 动作复核 · 0.10.8
 
 同一组按键和来球，在原版和候选版各跑一次。先看正常速度，再同步看两个机位的慢放。记录每个问题的球次、物理帧、镜头、身体部位、当时的支撑点和预期的下一步。实现和复核分开，复核时先看成片，再查数据和代码。
 
@@ -23,7 +23,7 @@
 先设置 `VOLLEY_TEST_NOTES` 指向本地已有的反馈目录。下面演示左侧翻滚第 21 球。另一份档案需要使用对应的编号和帧范围。输出到新的临时目录，原反馈不导入新版。
 
 ```powershell
-$player = Join-Path $PWD 'Builds/v0.10.7/ProjectVolley.exe'
+$player = Join-Path $PWD 'Builds/v0.10.8/ProjectVolley.exe'
 $out = Join-Path $env:TEMP ('volley-' + [guid]::NewGuid())
 New-Item -ItemType Directory -Path $out | Out-Null
 $cuts = 'DEF-002-L:21:264:126:2,DEF-002-L:21:264:126:2:mirror'
@@ -47,12 +47,16 @@ python Tools/motion_review.py --check-flight "$out/motion/joints.csv"
 
 0.9.4 基准覆盖侧垫、扣球、鱼跃、侧扑、手背、二传、下手发球、跳飘和连续拦网。旧输入 SET-002 第 52 球在 0.9.3 和0.9.5 都未追上新版来球，单独保留为未命中案例。
 
-## 0.10.7 全套脚本复测
+## 0.10.8 全套脚本复测
+
+`Tools/CollectReview.ps1` 采集沙排主样本、网前边界、室内 Pro、Easy、提前、延后、回位、常规多机位和延后多机位。常规镜头覆盖 16 个练习，延后镜头重点看三种进攻、两种跳发和单手二传。个别采样失败仍会跑完其余组，最终返回失败并列出日志。独立第一视角和完整三局两胜另行采集。
+
+`boundary/chase` 下是指定情境。external 为 12 组首次触球后的绕杆回救，pole 为 12 组网柱、杆根及杆尖定向试验，blockNear、blockClear 使用相同按键比较贴网和留距。它们不计入自然比赛的球数和成功率。文件夹由实机参数 `-beachChase` 生成。
 
 在项目根目录运行，使用已经构建的 Windows 版和带 NumPy 的 Python 3。0 号球为离线脚本。下面命令不需要个人录音或反馈。脚本描述操作，球、人体和动作通过训练时的同一条更新路径计算。
 
 ```powershell
-$player = Join-Path $PWD 'Builds/v0.10.7/ProjectVolley.exe'
+$player = Join-Path $PWD 'Builds/v0.10.8/ProjectVolley.exe'
 $out = Join-Path $env:TEMP ('volley-check-' + [guid]::NewGuid())
 New-Item -ItemType Directory -Path $out | Out-Null
 $options = "-volleyCheck -rigPreview `"$out`" -auditSuite -auditGait -auditOnly -auditFull -auditPro -auditIntent -batchmode -force-d3d11 -logFile `"$out/player.log`""

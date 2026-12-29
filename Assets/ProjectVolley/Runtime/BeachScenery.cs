@@ -38,7 +38,7 @@ namespace ProjectVolley
             var net=new GameObject("Beach net").transform;
             net.SetParent(scenery,false);
             net.localScale=new Vector3(NetScale,1,1);
-            cloth=new WovenNet(net,Resources.Load<Shader>("Volley/Gym"));
+            cloth=new WovenNet(net,Resources.Load<Shader>("Volley/Gym"),beach:true);
             var props = new Paint();
             Posts(props);
             Beach(props);

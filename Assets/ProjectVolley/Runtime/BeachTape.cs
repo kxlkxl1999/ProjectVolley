@@ -14,7 +14,7 @@ namespace ProjectVolley
         [Serializable] internal struct Actor
         {
             public Vector3 feet,velocity,target,shotTarget;
-            public float swingYaw;
+            public float swingYaw,platformTurn,platformDrive;
             public float yaw,squat,age,setLook;
             public Quaternion gaze;
             public string action;
@@ -23,6 +23,7 @@ namespace ProjectVolley
         {
             public int tick,hits,last,touches,actor;
             public BeachMatch.ContactEvent impact;
+            public BeachMatch.NetEntry netTouch;
             public BeachMatch.ContactEvent[] brushes;
             public Vector3 ball,velocity,angular;
             public Actor[] actors;
@@ -30,6 +31,7 @@ namespace ProjectVolley
             public float moveYaw,manualYaw,follow;
             public Vector3 intent,assist;
             public bool trimActive,preparing,manualView,lifting,cuttingIn,homeRescue;
+            public int outsideLane;
             public float trim,passDrive;
             public Vector3 goal;
             public Quaternion spin;
@@ -131,6 +133,7 @@ namespace ProjectVolley
             if(g.Tick>0) q.inputs.Add(controls);
             var frame=new Frame{tick=g.Tick,ball=g.Ball.Position,velocity=g.Ball.Velocity,
                 spin=g.Ball.Rotation,net=g.Ball.Net,action=g.Event,last=g.Rules.LastPlayer,actor=g.LastActor,
+                netTouch=g.NetTouch?.tick==g.Tick ? g.NetTouch : null,
                 brushes=g.Brushes,impact=g.LastActor>=0 && g.Impact?.tick==g.Tick ? g.Impact : null,
                 hits=g.Hits,touches=g.Rules.Touches,angular=g.Ball.Spin,actors=new Actor[4],
                 receiver=g.Receiver,blocker=g.Blocker,goal=g.Goal,cameraMode=g.CameraMode,
@@ -138,12 +141,12 @@ namespace ProjectVolley
                 intent=g.Intent,assist=g.AssistedMove,trimActive=g.Steer,
                 trim=g.LastActor==0 ? g.AppliedTrim : g.Trim,passDrive=g.LastActor==0 ? g.AppliedDrive : g.PassDrive,
                 preparing=g.VisualReady(g.Players[0]),
-                lifting=g.Lifting,cuttingIn=g.CuttingIn,homeRescue=g.HomeRescue};
+                lifting=g.Lifting,cuttingIn=g.CuttingIn,homeRescue=g.HomeRescue,outsideLane=g.OutsideLane};
             for(int i=0;i<4;i++)
             {
                 var p=g.Players[i];
                 frame.actors[i]=new Actor{feet=p.feet,velocity=p.velocity,target=p.target,yaw=p.yaw,
-                    shotTarget=p.attackTo,swingYaw=p.shotYaw,
+                    shotTarget=p.attackTo,swingYaw=p.shotYaw,platformTurn=p.platformTurn,platformDrive=p.platformDrive,
                     squat=p.squat,age=g.Clock-p.meet,action=p.action.ToString(),setLook=g.SetLook(i),gaze=gaze[i]};
             }
             if(g.Event!=null && g.LastActor>=0)

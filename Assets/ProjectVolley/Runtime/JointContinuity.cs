@@ -147,7 +147,7 @@ namespace ProjectVolley
         // At full extension the upper arms can brush the temple. Follow a
         // unilateral reach with a small lateral inclination at the neck;
         // the hands, their reach and their elbow planes are unaffected.
-        internal void MakeRoomForArm()
+        internal void MakeRoomForArm(float away=0)
         {
             float inclination=0;
             for (int i=0;i<2;i++)
@@ -160,11 +160,15 @@ namespace ProjectVolley
                 inclination+=(1-2*i)*Mathf.Min(relief,.027f);
             }
             Vector3 pivot=trunk.localPosition+trunk.localRotation*new Vector3(0,.533f,0);
-            var turn=Quaternion.AngleAxis(-inclination*Mathf.Rad2Deg/.184f,trunk.localRotation*Vector3.forward);
+            // Lean away from an approaching hitting shoulder before it
+            // passes the ear. Do not yank the hand off its contact line.
+            var turn=Quaternion.AngleAxis((away-inclination)*Mathf.Rad2Deg/.184f,trunk.localRotation*Vector3.forward);
             head.localPosition=pivot+turn*(head.localPosition-pivot);
         }
 
-        internal void FinishArticulation(int step)
+        internal void SettleGrip() => HandRig.AlignThumbs(limbs[0].grip,limbs[1].grip);
+
+        internal void FinishArticulation(int step,bool deferGrip=false)
         {
             if (frameStep!=step)
             {
@@ -179,6 +183,7 @@ namespace ProjectVolley
                 FinishLeg(i,first);
                 FinishArm(i,first);
             }
+            if(!deferGrip)SettleGrip();
             var gaze = Quaternion.Inverse(trunk.localRotation)*head.localRotation;
             gaze = Quaternion.RotateTowards(Quaternion.identity,gaze,78);
             if (!first)

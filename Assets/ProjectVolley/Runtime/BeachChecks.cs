@@ -69,11 +69,104 @@ namespace ProjectVolley
             }
         }
 
+        // A deterministic shank immediately after first contact. This
+        // fixture enters only through the local Windows test switch. No
+        // synthetic contacts or scores are added to a live match.
+        internal void StartChaseTest(int team,int wing,float flight)
+        {
+            int a=team*2;
+            float f=Forward(team);
+            var at=new Vector3(wing*4.39f,1.04f,-.91f*f);
+            var to=new Vector3(wing*5.56f,.91f,1.42f*f);
+            Players[a].Reset(new Vector3(wing*3.58f,0,-.98f*f),f>0 ? 0 : 180);
+            Players[a+1].Reset(new Vector3(wing*4.47f,0,-1.85f*f),f>0 ? 0 : 180);
+            Players[2-a].Reset(new Vector3(-wing*.72f,0,5*f),f>0 ? 180 : 0);
+            if(!Rules.Serve(2-a) || !Rules.Touch(a))throw new InvalidOperationException("Invalid chase setup");
+            sideOfBall=team;
+            Hits=2;
+            hitAt=0;
+            Tossed=true;
+            Ball.Launch(at,VolleyBall.Aim(at,to,flight,true),Vector3.zero,true);
+            Plan(team);
+        }
+
+        // Begin just after a first defensive contact. Use the same
+        // incoming ball for either team on either edge of the net.
+        internal void StartPoleTest(int team,int wing,int height)
+        {
+            int a=team*2;
+            if(!Rules.Serve(2-a) || !Rules.Touch(a))
+                throw new InvalidOperationException("Invalid post test setup");
+            bool post=height==0;
+            float f=Forward(team);
+            Players[2-a].action=BeachAction.Ready;
+            sideOfBall=GoalTeam=team;
+            Hits=2;
+            hitAt=0;
+            Tossed=true;
+            var from=new Vector3(wing*(post ? 4.765f : 3.976f),
+                post ? 2.318f : height==1 ? 2.648f : 3.142f,-1.2f*f);
+            Ball.Launch(from,Vector3.forward*(13.65f*f),Vector3.zero,true);
+            Plan(team);
+        }
+
+        // Repeat a front-row read from the same set with two
+        // different distances between the blocker and the net.
+        internal void StartBandTest(float gap)
+        {
+            if(!Rules.Serve(0) || !Rules.Touch(2) || !Rules.Touch(3))
+                throw new InvalidOperationException("Invalid block test setup");
+            Players[0].Reset(Vector3.back*gap,0);
+            Hits=3;
+            front=0;
+            sideOfBall=GoalTeam=1;
+            hitAt=0;
+            Tossed=true;
+            var at=new Vector3(.1f,2.12f,1.75f);
+            var to=new Vector3(.1f,2.842f,1.15f);
+            Ball.Launch(at,VolleyBall.Aim(at,to,.87f,true),Vector3.zero,true);
+            Plan(1);
+        }
+        internal static MotionInput BandInput(int k) => new MotionInput {
+            JumpDown=k==1,JumpUp=k==19,Held=k>=21 && k<=92
+        };
+        private void VerifyBandTest()
+        {
+            bool prior=Auto;
+            Auto=false;
+            foreach(float gap in new[]{.27f,.97f})
+            {
+                Begin(true,false,0,348);
+                StartBandTest(gap);
+                for(int i=0;i<4;i++)Rigs[i].Reset(Players[i].feet,Players[i].yaw);
+                PoseStep();
+                for(int k=1;k<=82 && Rules.Live;k++)Step(BandInput(k));
+                var n=NetTouch;
+                Debug.Log($"Beach mesh test gap={gap:F3} tick={Tick} hit={n?.player}/{n?.hand}/{n?.probe} action={Players[0].action} result={Rules.Reason}");
+                bool intended=gap<.36f;
+                if((n!=null)!=intended || (intended ? Rules.Winner!=1 || n.player!=0 || n.antenna :
+                    !Rules.Live || Players[0].action!=BeachAction.Block))
+                    throw new InvalidOperationException("Block vs net at "+gap);
+            }
+            Auto=prior;
+        }
+
         private void VerifyCourtRules()
         {
             void Check(bool ok,string name)
             {
                 if(!ok) throw new InvalidOperationException("Beach court: "+name);
+            }
+            // Crossing the plane above or below the mesh is legal.
+            foreach(float side in new[]{-1f,1f})
+            {
+                bool Mesh(float x,float y,out bool rod) =>
+                    VolleyBall.NetEntry(new Vector3(x,y,.09f*side),new Vector3(x,y,-.09f*side),
+                        .012f,out _,out rod);
+                Check(!Mesh(0,2.46f,out _) && !Mesh(0,1.41f,out _) &&
+                    !Mesh(4.15f,2.20f,out _) && Mesh(0,2.27f,out _) &&
+                    Mesh(0,2.435f,out _) && Mesh(4,2.74f,out var rod) && rod,
+                    "player reach around tape and antenna");
             }
             for(int side=0;side<2;side++)
             {
@@ -111,6 +204,50 @@ namespace ProjectVolley
                 sideOfBall=1-side;
                 Check(!CheckCourt(new Vector3(3.95f,3.7f,.1f*f),new Vector3(3.95f,3.7f,-.1f*f),false) &&
                     Rules.Winner==side,"partial outside second hit");
+                foreach(int wing in new[]{-1,1})
+                {
+                    for(int height=0;height<3;height++)
+                    {
+                        Begin(true,true,receiver);
+                        StartPoleTest(side,wing,height);
+                        for(int n=0;n<16 && Rules.Live;n++)
+                        {
+                            var old=Ball.Position;
+                            Ball.Step(Dt);
+                            CheckCourt(old,Ball.Position,false);
+                        }
+                        Check(Rules.Winner==1-side && Rules.Reason==(height==0 ? "触网柱" : "触标志杆"),
+                            "deflection at post or antenna");
+                    }
+                    void First(bool block=false)
+                    {
+                        Serve();
+                        if(block)Check(Rules.Touch(receiver) && Rules.Touch(server,true),"block setup");
+                        else Check(Rules.Touch(server==0 ? 2 : 0),"first setup");
+                        sideOfBall=Rules.LastTeam;
+                        GoalTeam=sideOfBall;
+                    }
+                    bool Across(float x,bool outwards)
+                    {
+                        float sign=Forward(Rules.LastTeam)*(outwards ? 1 : -1);
+                        return CheckCourt(new Vector3(x,3.72f,-.15f*sign),new Vector3(x,3.72f,.15f*sign),false);
+                    }
+                    First();
+                    Check(Across(wing*5.23f,true) && OutsideLane==wing && Rules.Live &&
+                        GoalTeam==Rules.LastTeam,"outward chase");
+                    Check(Rules.Touch(receiver^1) && Across(wing*3.94f,false) && OutsideLane==0 &&
+                        Rules.Touch(receiver) && Across(wing*1.4f,true),"same-side rescue and third hit");
+                    First();
+                    Check(Across(wing*3.94f,true) && Rules.Touch(receiver^1) && !Across(0,false) &&
+                        Rules.Winner==side,"rescue returned between antennae");
+                    First(true);
+                    Check(Across(wing*5.5f,true) && Rules.Touch(server) && !Across(-wing*5.2f,false) &&
+                        Rules.Winner!=side,"post cannot change sides");
+                    First(true);
+                    Check(Cross(wing*1.1f,4.75f,.021f) &&
+                        CheckCourt(new Vector3(wing*4.96f,3.61f,.005f*f),new Vector3(wing*5.01f,3.6f,-.003f*f),false) &&
+                        Rules.Live && sideOfBall==side && OutsideLane==0,"partial block comes back outside");
+                }
             }
         }
 
@@ -133,6 +270,7 @@ namespace ProjectVolley
                 var game=new BeachMatch {Auto=true,Rigs=new BeachPose[4]};
                 for(int i=0;i<4;i++)game.Rigs[i]=new BeachPose(root.transform,shader,i);
                 game.PoseStep=()=>BeachCourt.PoseRigs(game,false);
+                game.VerifyBandTest();
                 Simulate(game);
             }
             finally {UnityEngine.Object.DestroyImmediate(root);}
@@ -166,9 +304,19 @@ namespace ProjectVolley
                     previousServer[team]=server;
                     int us=rules.Points(0),them=rules.Points(1),actor=-1,touches=0,seen=0;
                     bool blocked=false;
+                    // Reconstruct the crossing from consecutive
+                    // positions, independently of the live ruling.
+                    bool outsidePath=false;
                     for(int i=0;i<120*100 && !game.Rules.RallyOver;i++)
                     {
+                        var prior=game.Ball.Position;
                         game.Step(default);
+                        var current=game.Ball.Landed ? game.Ball.FirstLanding : game.Ball.Position;
+                        if((prior.z<0)!=(current.z<0))
+                        {
+                            float across=prior.x+(current.x-prior.x)*(-prior.z/(current.z-prior.z));
+                            if(Mathf.Abs(across)+VolleyBall.Radius>4)outsidePath=!outsidePath;
+                        }
                         if(game.LastActor>=0)
                         {
                             int id=game.LastActor;
@@ -205,7 +353,14 @@ namespace ProjectVolley
                                 var line=Flat(game.Ball.Velocity);
                                 if(line.sqrMagnitude>.01f)
                                 {
-                                    maxYawError=Mathf.Max(maxYawError,Vector3.Angle(Face(p.yaw),line));
+                                    float error=Vector3.Angle(Face(p.yaw),line);
+                                    if(error>9.1f)
+                                    {
+                                        var c=game.Impact;
+                                        var local=Quaternion.Euler(0,-p.yaw,0)*(c.point-p.feet);
+                                        Debug.LogWarning($"Beach set heading {j}/{game.PointNumber}/{game.Tick}/{p.id} angle={error:F2} facing={p.yaw:F2} hand={c.hand}/{c.probe} local={local:F3} in={c.incoming:F3} arm={c.surfaceVelocity:F3} normal={c.normal:F3} out={c.outgoing:F3} next={game.Ball.Velocity:F3} brushes={game.Brushes?.Length}");
+                                    }
+                                    maxYawError=Mathf.Max(maxYawError,error);
                                     sets++;
                                 }
                             }
@@ -221,10 +376,13 @@ namespace ProjectVolley
                     if(game.Ball.Landed && actor>=0)
                     {
                         var mark=game.Ball.FirstLanding;
-                        int loser=Mathf.Abs(mark.x)>4 || Mathf.Abs(mark.z)>8 || mark.z==0 ?
+                        if(outsidePath!=(game.OutsideLane!=0) &&
+                            Mathf.Abs(mark.z)>.01f && !game.Ball.HitPost)
+                            throw new InvalidOperationException($"Beach crossing path at {rallies} {mark:F4}, external={outsidePath}");
+                        int loser=outsidePath || Mathf.Abs(mark.x)>4 || Mathf.Abs(mark.z)>8 || mark.z==0 ?
                             actor/2 : ((mark.z<0)!=rules.Swapped ? 0 : 1);
                         if(loser==priorWinner)
-                            throw new InvalidOperationException("Beach landing ownership at point "+rallies);
+                            throw new InvalidOperationException($"Beach landing ownership at point {rallies}, seed {100+j}, rally {game.PointNumber}, t{game.Tick}: {rules.Reason}, actor {actor}, last {rules.LastPlayer}, {seen} contacts, swapped={rules.Swapped} mark={mark:F6}, winner={rules.Winner}, previous={game.Impact?.tick}, outside={game.OutsideLane}");
                     }
                     if(game.Rules.SideChanged) swaps++;
                     hits+=game.Hits;

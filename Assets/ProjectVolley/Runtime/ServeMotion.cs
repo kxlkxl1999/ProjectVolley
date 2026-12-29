@@ -42,7 +42,13 @@ namespace ProjectVolley
             if (release>0)
                 lower=Vector3.Slerp(lower,new Vector3(.13f*side,-.48f,.87f).normalized,release);
             var wrist = Vector3.Lerp(arm.hand.localPosition,shoulder+.315f*(upper+lower),weight);
-            var elbow = BendArm(shoulder,wrist,arm.fore.localPosition,upper,weight);
+            // The intended elbow plane comes from the complete two-link
+            // pose. Projecting the upper arm against an interpolated wrist
+            // can cross zero and flip the elbow while the hand still rises.
+            var axis=(upper+lower).normalized;
+            var plane=Vector3.ProjectOnPlane(upper,axis);
+            var carried=Quaternion.FromToRotation(axis,wrist-shoulder)*plane;
+            var elbow = BendArm(shoulder,wrist,arm.fore.localPosition,carried,weight);
             var orientation = Quaternion.LookRotation(lower,Vector3.up)*Quaternion.Euler(4,0,-side*27);
             PlaceArm(arm,shoulder,elbow,wrist);
             arm.hand.SetLocalPositionAndRotation(wrist,Quaternion.Slerp(arm.hand.localRotation,orientation,weight));
@@ -54,7 +60,7 @@ namespace ProjectVolley
         // camera. The rendered hand and the swept collision point are identical.
         internal void ServeMotion(float lift, float load, float age, float impact,
             bool under, bool floating, bool carrying, float planted, float airborne, PowerStroke stroke, float weight,
-            float flight,float toss,float toStrike,float sinceRelease,float liftSpeed,bool standing,float reach)
+            float flight,float toss,float toStrike,float sinceRelease,float liftSpeed,bool standing,float reach,float advance)
         {
             // Ball.Step advances the toss in the tick that releases it. Pass
             // through the strike pose on that same clock, one tick before ETA.
@@ -158,7 +164,10 @@ namespace ProjectVolley
 
             // Draw the elbow back, lead the hand past the ear, then accelerate
             // the wrist. Float contact keeps a firm flat hand before recovery.
-            float lead = Mathf.SmoothStep(0,1,age/.079f);
+            // Shorten the layback of a hurried jump serve. The elbow
+            // rejoins the normal path before the hand accelerates past it.
+            float shortDraw=Mathf.InverseLerp(.010f,.050f,advance)*Ramp(age,.119f,.028f);
+            float lead = Mathf.SmoothStep(0,1,age/.079f)*(1-.94f*shortDraw);
             const float whipTime = strikeAge-.024f;
             float u = Mathf.Clamp01((age-.024f)/whipTime);
             // The last part of the whip passes the ball at speed. Its final

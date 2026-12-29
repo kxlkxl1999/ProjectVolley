@@ -132,6 +132,35 @@ namespace ProjectVolley
             arm.hand.SetLocalPositionAndRotation(wrist,fore*arm.hand.localRotation);
         }
 
+        // Tilt the entire joined platform at the shoulder girdle. Keeping
+        // both arm chains in the same frame preserves the grip and span.
+        // A positive trim opens the normal toward the player's right.
+        internal void SteerPlatform(float degrees)
+        {
+            if(Mathf.Abs(degrees)<.001f)return;
+            var a=limbs[0];var b=limbs[1];
+            var axis=new Vector3(0,.65f,-.76f);
+            var turn=Quaternion.AngleAxis(degrees,axis);
+            var girdle=(a.upper.localPosition+b.upper.localPosition)*.5f;
+            var centre=(a.hand.localPosition+b.hand.localPosition)*.33f+
+                (a.fore.localPosition+b.fore.localPosition)*.17f;
+            var pivot=Vector3.Lerp(girdle,centre,.44f);
+            Vector3 Tilt(Vector3 p)=>pivot+turn*(p-pivot);
+            for(int i=0;i<2;i++)
+            {
+                var arm=limbs[i];
+                var shoulder=Tilt(arm.upper.localPosition);
+                var wrist=Tilt(arm.hand.localPosition);
+                arm.shoulder.localPosition=shoulder;
+                arm.shoulder.localRotation=turn*arm.shoulder.localRotation;
+                PlaceArm(arm,shoulder,Tilt(arm.fore.localPosition),wrist);
+                arm.hand.SetLocalPositionAndRotation(wrist,turn*arm.hand.localRotation);
+                palmOffset[i]=root.TransformDirection(turn*root.InverseTransformDirection(palmOffset[i]));
+            }
+            trunk.localRotation=Quaternion.AngleAxis(.38f*degrees,axis)*trunk.localRotation;
+            SetCollar();
+        }
+
         internal void RaiseArms(float left, float right, float forward, float lateral, float overhead,
             HandShape shape, float pulse = 0, bool setter = false,float lowMix=0, float reachOpen=0)
         {

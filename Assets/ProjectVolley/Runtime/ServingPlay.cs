@@ -14,6 +14,7 @@ namespace ProjectVolley
         private const float TossLift = 21 * Dt;
         private const float ApproachJumpLead = .39f;
         private const float GatherPace = 2.14f;
+        private const float DrawEnd = .091f;
         internal const float ServeLead = .16f;
         private float jumpLead, closingPace, serveReach, approachBrake;
         internal float ServeShortening { get; private set; }
@@ -306,6 +307,16 @@ namespace ProjectVolley
         {
             float windup = WaitingServe ? 0 : Mathf.SmoothStep(0,1,(Clock+TossLift)/.43f);
             float age = Report.presses == 0 ? 0 : Mathf.Max(0,serveAge);
+            // A short draw still starts at the loaded shoulder. Spread
+            // the timing allowance over the draw and merge with the normal
+            // stroke at unit speed before the contact window opens.
+            float advance=ServeJump && !standingFloat && Report.presses>0 ?
+                Mathf.Max(0,Report.clickTime-Report.scheduledActionTime) : 0;
+            if (advance>0 && age<DrawEnd)
+            {
+                float left=(DrawEnd-age)/(DrawEnd-advance);
+                age-=advance*left*left;
+            }
             float impact = Report.passed ? Clock-Report.contactTime : -1;
             float rest=Report.presses == 0 ? -Remaining : age-ServeLead;
             float recover = Underhand ? Ease(rest,.525f,.205f) : Ease(rest,.54f,.26f);
@@ -353,7 +364,7 @@ namespace ProjectVolley
                 Player.Grounded ? Mathf.InverseLerp(1.6f,0,Player.Speed) : 0,
                 ServeJump ? Mathf.InverseLerp(0,.42f,Player.Feet.y) : 0, powerStroke, recover,flight,
                 Mathf.Clamp01(Clock/Mathf.Max(.3f,meet)),prepare,Clock+Dt,liftSpeed,
-                !Underhand && !ServeJump,serveReach);
+                !Underhand && !ServeJump,serveReach,advance);
             Body.StabiliseNetArms(Clock);
         }
 
@@ -376,7 +387,7 @@ namespace ProjectVolley
             // The firm wrist after a float is recovery, never a second chance
             // to catch a late ball against an already stationary palm.
             if (contact.body || contact.left || contact.probe>=HandSurface.Wrist ||
-                Report.presses == 0 || serveAge < .091f || serveAge > (Float ? .168f : .192f) ||
+                Report.presses == 0 || serveAge < DrawEnd || serveAge > (Float ? .168f : .192f) ||
                 ServeJump && Player.Grounded != standingFloat)
             {
                 Deflect(p,contact,now);
@@ -465,6 +476,27 @@ namespace ProjectVolley
                     throw new InvalidOperationException($"Serve timing {drill}/{r.mode}: lead={lead}, " +
                         $"click={r.clickTime:F3} contact={r.contactTime:F3} expected={expected:F3}");
             }
+            if (!t.ServeJump) return;
+            // A late jump and late click may let the ball hit the server.
+            // Check the first two draw steps before any such contact.
+            t.Begin(drill,easy,0);
+            var wrist=t.Body.Root.Find("Right hand");
+            var previous=Vector3.zero;
+            for (int i=0;i<300 && !t.Report.contacted && !t.Ball.Landed;i++)
+            {
+                var input=ServeExample(t);
+                input.Pass=t.WaitingServe || t.Report.presses==0 && t.Remaining+8*Dt<=ServeLead;
+                if (!t.WaitingServe) input.JumpDown=t.AuditServeJump(5);
+                var before=wrist.position;
+                t.Tick(input);
+                var velocity=(wrist.position-before)/Dt;
+                if (t.Report.presses>0 && t.Clock-t.Report.clickTime<=Dt*1.5f &&
+                    Vector3.Distance(velocity,previous)>4)
+                    throw new InvalidOperationException($"Late serve draw {drill}/{easy}: {previous:F2} to {velocity:F2}");
+                previous=velocity;
+            }
+            if (t.Report.presses!=1 || t.Report.passed)
+                throw new InvalidOperationException($"Late serve timing {drill}/{easy}: {t.Report.action}");
         }
 
         // Short moving approach with a slightly early jump. The toss is
@@ -500,6 +532,8 @@ namespace ProjectVolley
         private static void VerifyReturnStride(TrainingTrial t,Drill drill)
         {
             t.Begin(drill,false,0);
+            var shoe=t.Body.Root.Find("Court shoe");
+            var shin=t.Body.Root.Find("Calf and knee pad");
             FootworkSample frame=default;
             float arms=0, legs=0, paired=0;
             int samples=0;
@@ -511,6 +545,9 @@ namespace ProjectVolley
                 t.Body.ReadFootwork(ref frame);
                 if (!t.Report.contacted) continue;
                 float age=t.Clock-t.Report.contactTime;
+                if (!t.ServeJump && age<.8f &&
+                    Vector3.Distance(shin.TransformPoint(Vector3.up),shoe.TransformPoint(Vector3.up*.097f))>.0001f)
+                    throw new InvalidOperationException($"Return ankle detached {drill} at +{age:F3}");
                 if (age<.88f || age>2.09f || t.Player.Speed<1.8f) continue;
                 // Forward return: the advancing shoe and opposite hand
                 // should lead together over several steps, including sprint.

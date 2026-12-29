@@ -92,6 +92,27 @@ namespace ProjectVolley
             }
         }
 
+        // A sand-court antenna can flex above the tape. The dominant
+        // bending mode is evaluated from the hit, including on replay
+        // seeks. The anchored metre is part of the net itself.
+        [Serializable]
+        internal struct Rod
+        {
+            public float start;
+            public int wing;
+            public Vector2 rate;
+            internal bool Active(float at) => wing!=0 && at>=start && at-start<1.35f;
+            internal float Angle(float at)
+            {
+                if(!Active(at))return 0;
+                float age=at-start;
+                float speed=rate.magnitude;
+                float omega=Mathf.Max(34f,speed/1.37f);
+                return speed/omega*Mathf.Sin(omega*age)*Mathf.Exp(-6.6f*age);
+            }
+        }
+        public Rod rod;
+
         private const float Lifetime = 1.55f;
         public Pulse recent, previous;
         public float time;
@@ -112,6 +133,7 @@ namespace ProjectVolley
                 if (clock < b.recent.start) b = a;
             }
             else b.recent.point = Vector2.Lerp(a.recent.point,b.recent.point,u);
+            if(clock<b.rod.start) b.rod=a.rod;
             b.time = clock;
             return b;
         }

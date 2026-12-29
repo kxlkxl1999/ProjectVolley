@@ -90,6 +90,33 @@ namespace ProjectVolley
             r.launchSpin=spin;
         }
 
+        // A soft, off-centre contact also turns the ball. Find a
+        // centre of pressure on adjacent, closing pads. Interpolate
+        // only as far as needed to minimise the eccentricity about
+        // the requested impulse, then apply the remaining moment.
+        private Vector3 FingerRoll(ArmPose now,SkinHit hit,Vector3 centre,Vector3 launch)
+        {
+            var a=(hit.left ? last.left : last.right).centres;
+            var b=(hit.left ? now.left : now.right).centres;
+            var impulse=launch-Report.incoming;
+            var best=Vector3.Cross(Report.surfaceNormal,impulse);
+            const float r=VolleyBall.Radius;
+            for(int pass=0;pass<3;pass++)
+            {
+                for(int j=0;j<HandSurface.Wrist;j++)
+                {
+                    var offset=centre-Vector3.Lerp(a[j],b[j],hit.at);
+                    float width=r+HandSurface.radii[j]+.022f;
+                    if(offset.sqrMagnitude>width*width ||
+                        Vector3.Dot(offset,b[j]-a[j]-Dt*Report.incoming)<=0)continue;
+                    var change=Vector3.Cross(offset.normalized,impulse)-best;
+                    if(change.sqrMagnitude<.000001f)continue;
+                    best+=Mathf.Clamp01(-Vector3.Dot(change,best)/change.sqrMagnitude)*change;
+                }
+            }
+            return Report.spinAtTouch-1.5f/r*Vector3.ClampMagnitude(best,.196f*impulse.magnitude);
+        }
+
         private struct SkinHit
         {
             internal float at, radius;

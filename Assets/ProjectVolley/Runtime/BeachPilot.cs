@@ -51,7 +51,7 @@ namespace ProjectVolley
                     if(score.Live && score.LastPlayer>=0)
                         prompt+="   "+LastPlay+(score.LastServe?"":$" 第 {score.Touches} 触");
                 }
-                else prompt=(score.Winner==0?"我方得分":"对方得分")+"   "+Verdict+"   Enter 下一球";
+                else prompt=(score.Winner==0?"我方得分":"对方得分")+"   "+Verdict+"   "+(game.MissAdvice??"")+"   Enter 下一球";
                 File.WriteAllText(Path.Combine(folder,"out"+z+".txt"),$"蓝队 我方 {score.Points(0)} — {score.Points(1)} 橙队 对方   {(easy?"Easy":"Pro")}   {prompt}");
                 var file=Path.Combine(folder,"in"+(serial+1).ToString("D4")+".txt");
                 var deadline=Time.realtimeSinceStartup+900;

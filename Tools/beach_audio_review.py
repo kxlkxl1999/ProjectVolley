@@ -6,6 +6,7 @@ Use the dry game samples and actual event log. These offline references use a
 simple equal-power pan law, independent of system volume and the Unity mixer.
 """
 import argparse
+import base64
 from collections import Counter, defaultdict
 import csv
 import gzip
@@ -15,8 +16,16 @@ import wave
 
 import numpy as np
 
+if __package__:
+    from .beach_pose_review import resolve, rotation
+    from .stride_review import SOLES
+else:
+    from beach_pose_review import resolve, rotation
+    from stride_review import SOLES
+
 
 RATE = 24000
+EDGES = [(7, np.array(SOLES["L"])), (29, np.array(SOLES["R"]))]
 NAMES = ('stepA', 'stepB', 'stepC', 'stepD', 'stopA', 'stopB', 'land', 'bounce',
          'slide', 'set', 'spike', 'serve', 'poke', 'block', 'glance', 'pass', 'net')
 
@@ -47,6 +56,66 @@ def save(path, output):
     with wave.open(str(path), 'wb') as wav:
         wav.setparams((2, 2, RATE, 0, 'NONE', 'NONE'))
         wav.writeframes((np.clip(output, -1, 1) * 32767).round().astype('<i2').tobytes())
+
+
+def check_motion(header, stream, entries):
+    """Use the recorded eye, gaze and both sole outlines at each sound onset."""
+    report = header['report']
+    point = report['number']
+    marks = set(header['marks'])
+    cues = defaultdict(list)
+    for tick, actor, cue, _, pan, _ in entries:
+        cues[tick].append((actor, cue, pan))
+    states, poses, hits = [], [], []
+    for index, line in enumerate(stream):
+        if index not in cues and index not in marks:
+            continue
+        row = json.loads(line)
+        state = row['state']
+        assert state['tick'] == index, (point, index, state['tick'])
+        if index in marks:
+            hits.append((index, state['actor']))
+        states.append(state)
+        poses.append(np.frombuffer(base64.b64decode(row['pose']), '<f4'))
+    observed = [(t, a) for t, a, cue, *_ in entries if 9 <= cue <= 15]
+    assert hits == observed, (point, hits, observed)
+    assert set(cues) <= {s['tick'] for s in states}, (point, "missing cue frame")
+    xyz, axes, _ = resolve(header, poses)
+    side = -1 if report['swapped'] else 1
+    max_error = max_gap = 0.
+    for i, state in enumerate(states):
+        tick = state['tick']
+        camera = state['cameraMode']
+        player = state['actors'][0]
+        yaw = np.radians(player['yaw'])
+        eye = xyz[i, 0, 4] + [.085 * np.sin(yaw), .065, .085 * np.cos(yaw)]
+        right = rotation(np.array([player['gaze'][k] for k in 'xyzw']))[:, 0]
+        for actor, cue, pan in cues[tick]:
+            if cue < 6:
+                gap = min(xyz[i, actor, foot, 1] + np.min(edge @ axes[i, actor, foot, 1])
+                          for foot, edge in EDGES)
+                if cue < 4 or state['actors'][actor]['action'] == 'Dive':
+                    max_gap = max(max_gap, gap)
+                    assert gap < .0011, (point, tick, actor, "unsupported step", gap)
+                else:
+                    assert gap < .0181, (point, tick, actor, "unsupported brake", gap)
+            # A capture may switch cameras mid-rally. The trailing camera's
+            # orbit is not stored in the player gaze.
+            if camera == 1:
+                continue
+            pos = (state['impact']['point'] if 9 <= cue <= 15 else
+                   state['ball'] if actor == 4 else state['actors'][actor]['feet'])
+            if camera == 2:
+                lateral = (3.1 * side * pos['x'] + 13 * pos['z']) / np.hypot(3.1, 13)
+                expected = np.clip(.074 * lateral, -.77, .77)
+            else:
+                delta = np.array([pos[k] for k in 'xyz']) - eye
+                distance = np.linalg.norm(delta)
+                expected = .66 * (right @ delta) / distance if distance > 1e-5 else 0
+            error = abs(pan - expected)
+            assert error < .00002, (point, tick, actor, cue, expected, pan)
+            max_error = max(max_error, error)
+    return hits, max_error, 1000 * max_gap
 
 
 def pilot(folder, dest):
@@ -87,34 +156,16 @@ def check(folder, dest):
             header = json.loads(next(f))
             report = header['report']
             point = report['number']
-            marks = set(header['marks'])
-            hits = []
-            stereo = {}
-            for i, line in enumerate(f):
-                if i in marks:
-                    state = json.loads(line)['state']
-                    hits.append((state["tick"], state["actor"]))
-                    if state.get("cameraMode") == 2:
-                        b = state["impact"]["point"]
-                        side = -1 if report["swapped"] else 1
-                        right = (3.1 * side * b["x"] + 13 * b["z"]) / np.hypot(3.1, 13)
-                        stereo[hits[-1]] = float(np.clip(.074 * right, -.77, .77))
-        entries = groups[point]
-        observed = [(t, a) for t, a, cue, *_ in entries if 9 <= cue <= 15]
-        assert hits == observed, (point, hits, observed)
-        if stereo:
-            # The capture driver can switch from sideline to player view
-            # mid-rally. Compare only matching camera/tick/actor pairs.
-            pan = {(t, a): p for t, a, cue, g, p, _ in entries if 9 <= cue <= 15}
-            for hit, expected in stereo.items():
-                assert abs(pan[hit]-expected) < .00002, (point, hit, expected, pan[hit])
+            entries = groups[point]
+            hits, pan_error, step_gap = check_motion(header, f, entries)
         decision = report['decisionTick']
         seconds = (decision + 240) / 120
         output = render(bank, entries, decision + 240)
         peak = np.max(np.abs(output))
         slides = [(t, a) for t, a, cue, *_ in entries if cue == 8]
         print(f'ball {point:02d} {seconds:.2f}s, {len(hits)} hits, peak {peak:.3f}, slides {slides}, '
-              f'post-score {sum(t > decision for t, *_ in entries)}')
+              f'post-score {sum(t > decision for t, *_ in entries)}, '
+              f'max pan error {pan_error:.6f}, max step gap {step_gap:.2f} mm')
         assert np.isfinite(peak) and peak < 1
         if dest:
             save(dest / f'auto{point}.wav', output[:round(seconds * RATE)])

@@ -98,6 +98,15 @@ namespace ProjectVolley
             Surface(Trim|Arctic,72,7,(u,v)=>Full(u,Mathf.Lerp(CollarHeight(u)-.01f,.56f,v),.002f));
             Surface(Trim|border,72,7,(u,v)=>Full(u,Mathf.Lerp(CollarHeight(u)-.004f,.562f,v),.0035f));
             Surface(Trim|Skin,72,7,(u,v)=>Full(u,Mathf.Lerp(CollarHeight(u)+.009f,.564f,v),.005f));
+            // The neck is shadow-only for the player's eye camera. Join
+            // the trapezius across the open top of the singlet as well,
+            // so a downward look cannot see the back of the jersey.
+            Surface(Trim|Skin,72,9,(u,v)=>{
+                var rim=Full(u,.564f,.005f);
+                var top=Vector3.Lerp(rim,Vector3.up*.589f,v);
+                top.y+=.008f*Mathf.Sin(Mathf.PI*v);
+                return top;
+            });
             for (int f=0;f<2;f++)
             {
                 float centre=f*Mathf.PI;

@@ -15,9 +15,12 @@ namespace ProjectVolley
         private readonly int[] source;
         private readonly Vector3[] rest, deformed;
         private bool disturbed;
+        private readonly int[] rodStart={-1,-1};
+        private readonly float rodScale;
 
-        internal WovenNet(Transform root,Shader shader)
+        internal WovenNet(Transform root,Shader shader,bool beach=false)
         {
+            rodScale=1/root.localScale.x;
             var positions = new List<Vector3>();
             var keys = new List<int>();
             var tr = new[] { new List<int>(), new List<int>(), new List<int>(),new List<int>() };
@@ -55,14 +58,24 @@ namespace ProjectVolley
                 {
                     for(int row=0;row<Rows-1;row++)
                         Band(Node(x,row),Node(x,row+1),Vector3.right*.024f,.012f,1);
+                    int facets=beach ? 12 : 4;
+                    Vector3 Rod(int j)
+                    {
+                        var radial=Quaternion.Euler(0,360f*j/facets,0)*Vector3.right;
+                        if(!beach)return radial*.013f;
+                        // The sand court narrows the net by scaling its X.
+                        // Keep the antenna circular and match the swept test.
+                        radial.x/=root.localScale.x;
+                        return radial*BeachMatch.AntennaRadius;
+                    }
+                    if(beach)rodStart[x<48 ? 0 : 1]=positions.Count;
                     for (int k=0;k<8;k++)
                     {
                         int anchor=Node(x,12);
                         Vector3 basePoint=Vector3.up*(.10f*k);
-                        for (int f=0; f<4; f++)
+                        for (int f=0; f<facets; f++)
                         {
-                            Vector3 a = Quaternion.Euler(0,90*f,0)*Vector3.right*.013f;
-                            Vector3 b = Quaternion.Euler(0,90*(f+1),0)*Vector3.right*.013f;
+                            Vector3 a=Rod(f), b=Rod(f+1);
                             int n=positions.Count;
                             positions.Add(nodes[anchor]+basePoint+a);
                             positions.Add(nodes[anchor]+basePoint+b);
@@ -124,9 +137,38 @@ namespace ProjectVolley
         }
 
         internal float MaxTravel { get; private set; }
+        private void BendRod(NetState state)
+        {
+            int start=rodStart[state.rod.wing<0 ? 0 : 1];
+            if(start<0) return;
+            // Integrate the tangent of each 10 cm stripe to keep its
+            // length constant and the base attached to the upper tape.
+            var direction=state.rod.rate.normalized;
+            var along=new Vector3(direction.x*rodScale,0,direction.y);
+            float angle=state.rod.Angle(state.time);
+            var offset=Vector3.zero;
+            const int stride=12*4;
+            for(int k=0;k<8;k++)
+            {
+                float u=(k+.5f)/8;
+                float theta=angle*u*(2-u);
+                var next=offset+.1f*(Mathf.Sin(theta)*along+(Mathf.Cos(theta)-1)*Vector3.up);
+                for(int j=0;j<stride;j+=4)
+                {
+                    int n=start+k*stride+j;
+                    deformed[n]+=offset;
+                    deformed[n+1]+=offset;
+                    deformed[n+2]+=next;
+                    deformed[n+3]+=next;
+                }
+                offset=next;
+            }
+        }
+
         internal void Present(NetState state)
         {
-            bool active = state.Active;
+            bool bend=state.rod.Active(state.time);
+            bool active = state.Active || bend;
             if (!active && !disturbed) return;
             disturbed=active;
             MaxTravel=0;
@@ -140,6 +182,7 @@ namespace ProjectVolley
             MaxTravel=Mathf.Sqrt(MaxTravel);
             for(int i=0; i<rest.Length; ++i)
                 deformed[i]=rest[i]+delta[source[i]];
+            if(bend) BendRod(state);
             mesh.vertices=deformed;
         }
     }

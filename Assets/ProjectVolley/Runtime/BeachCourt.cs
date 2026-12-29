@@ -144,7 +144,7 @@ namespace ProjectVolley
                 game.Rigs[i].Tick(p.feet,p.velocity,p.yaw,game.Ball.Position,act,age,
                     ready ? game.Goal : p.target,firstPerson && i==0,p.squat,p.jumpAt-game.Clock,
                     i==0 && !game.Auto ? Quaternion.Euler(game.ViewPitch,game.ViewYaw,0)*Vector3.forward : Vector3.zero,
-                    i==game.Receiver && (game.Need==BeachAction.Spike || game.Need==BeachAction.Tip) ? game.Until : -1f,game.Ball.Velocity.magnitude,p.landAt-game.Clock,ready ? 0 : p.shotYaw,ready ? 0 : p.platformDrive);
+                    i==game.Receiver && (game.Need==BeachAction.Spike || game.Need==BeachAction.Tip) ? game.Until : -1f,game.Ball.Velocity.magnitude,p.landAt-game.Clock,ready ? 0 : p.shotYaw,ready ? 0 : p.platformDrive,ready ? 0 : p.platformTurn);
             }
         }
         private void Step(MotionInput input)
@@ -154,8 +154,8 @@ namespace ProjectVolley
             bool landed=game.Ball.Landed;
             game.CameraMode=cam;
             game.Step(input);
-            sandSound.Tick(game,speed,landed,cam,game.Ball.NetHits>nets);
             UpdateEyes(false);
+            sandSound.Tick(game,speed,landed,cam,game.Ball.NetHits>nets,EyePoint(0,game.Players[0].yaw),eyes[0]);
             tape.Capture(game,eyes,input);
             if(score.RallyOver)
             {
@@ -169,8 +169,8 @@ namespace ProjectVolley
             var speed=game.Ball.Velocity;
             bool landed=game.Ball.Landed;
             game.FollowThrough();
-            if(audible) sandSound.Tick(game,speed,landed,cam,game.Ball.NetHits>nets);
             UpdateEyes(false);
+            if(audible) sandSound.Tick(game,speed,landed,cam,game.Ball.NetHits>nets,EyePoint(0,game.Players[0].yaw),eyes[0]);
             tape.Capture(game,eyes,default);
         }
         private void FinishTail()
@@ -236,11 +236,16 @@ namespace ProjectVolley
                 }
                 // Preserve a level horizon under the ball. Lead into the
                 // set with the torso, keeping elevation tracking independent.
+                if(snap)
+                {
+                    eyes[i]=Quaternion.Euler(pitch,heading,0);
+                    continue;
+                }
                 var old=eyes[i].eulerAngles;
-                float blend=snap ? 1 : 1-Mathf.Exp(-BeachMatch.Dt*19*weight);
+                float blend=1-Mathf.Exp(-BeachMatch.Dt*19*weight);
                 float turn=Mathf.Lerp(blend,1,game.SetLook(i));
                 var change=new Vector2(Mathf.DeltaAngle(old.x,pitch)*blend,Mathf.DeltaAngle(old.y,heading)*turn);
-                if(!snap)change=Vector2.ClampMagnitude(change,380*BeachMatch.Dt);
+                change=Vector2.ClampMagnitude(change,380*BeachMatch.Dt);
                 eyes[i]=Quaternion.Euler(old.x+change.x,old.y+change.y,0);
             }
         }

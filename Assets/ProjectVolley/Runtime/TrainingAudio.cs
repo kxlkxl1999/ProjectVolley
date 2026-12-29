@@ -9,6 +9,7 @@ namespace ProjectVolley
         private const int Rate = 24000;
         private readonly AudioSource source;
         private readonly AudioClip pass, floor, net, land, left, right;
+        private readonly AudioClip glance, fingers, instep;
         private bool disposed, alternate;
 
         public TrainingAudio(GameObject host)
@@ -26,6 +27,28 @@ namespace ProjectVolley
             sound.Noise(0, .011, .20, .96);
             sound.Noise(.006, .022, .07, .31);
             pass = sound.Clip("Leather on forearms", .38);
+
+            // Shorter, damped contacts without the low court resonance.
+            sound = new Contact(.16, 241);
+            sound.Thump(0, 117, 46, .024, .51);
+            sound.Thump(.001, 284, 74, .010, .12);
+            sound.Noise(0, .014, .32, .69);
+            sound.Noise(.002, .022, .17, .52);
+            glance = sound.Clip("Ball on body", .29);
+
+            sound = new Contact(.115, 251);
+            sound.Thump(0, 236, 82, .017, .38);
+            sound.Thump(.001, 543, 113, .010, .14);
+            sound.Noise(0, .007, .74, .72);
+            sound.Noise(.003, .016, .36, .37);
+            fingers = sound.Clip("Ball on fingers", .33);
+
+            sound = new Contact(.16, 257);
+            sound.Thump(0, 196, 65, .024, .51);
+            sound.Thump(.002, 423, 76, .015, .27);
+            sound.Noise(0, .006, .87, .67);
+            sound.Noise(.004, .021, .45, .41);
+            instep = sound.Clip("Ball on shoe upper", .32);
 
             sound = new Contact(.25, 187);
             sound.Thump(0, 138, 53, .063, .95);
@@ -61,18 +84,47 @@ namespace ProjectVolley
 
         public void Pass() => Play(pass);
         public void Floor() => Play(floor);
-        public void Net(float speed)
+        internal void Deflect(ReboundEvent[] events, int first)
         {
-            if (!disposed && source && source.isActiveAndEnabled && net)
-                source.PlayOneShot(net, Mathf.Lerp(.36f,1.25f,Mathf.InverseLerp(1,20,speed)));
+            if (events == null) return;
+            // Several surfaces can be struck during one 120 Hz step. Give
+            // that transient to the strongest contact, even if it was first.
+            int strongest = -1;
+            float speedChange = 0;
+            for (int i = first; i < events.Length; i++)
+            {
+                var hit = events[i];
+                float change = (hit.outgoing - hit.incoming).magnitude;
+                if (change <= speedChange) continue;
+                // A weak re-touch while the same patch is still ringing
+                // shares its tail. A fresh hard impact always sounds.
+                if (first > 0 && change < 2.5f && hit.time - events[first-1].time < .045f &&
+                    hit.surface == events[first-1].surface) continue;
+                strongest = i;
+                speedChange = change;
+            }
+            if (strongest < 0) return;
+            string part = events[strongest].surface;
+            AudioClip clip = part switch
+            {
+                "左脚" or "右脚" => instep,
+                "左前臂" or "右前臂" or "左手腕" or "右手腕" => pass,
+                "左手掌" or "右手掌" => fingers,
+                _ when part != null && part.Contains("指") => fingers,
+                _ => glance
+            };
+            // Ball mass is constant, so the impulse ratio is the ratio of
+            // velocity changes. Let a grazing contact approach silence.
+            Play(clip, Mathf.Clamp01(speedChange / 14f));
         }
+        public void Net(float speed) => Play(net, Mathf.Lerp(.36f,1.25f,Mathf.InverseLerp(1,20,speed)));
         public void Land() => Play(land);
         public void Footstep() => Play((alternate = !alternate) ? left : right);
 
-        private void Play(AudioClip clip)
+        private void Play(AudioClip clip, float gain = 1)
         {
             if (!disposed && source && source.isActiveAndEnabled && clip)
-                source.PlayOneShot(clip);
+                source.PlayOneShot(clip, gain);
         }
 
         public void Silence()
@@ -87,7 +139,7 @@ namespace ProjectVolley
             Silence();
             disposed = true;
             if (source) UnityEngine.Object.Destroy(source);
-            foreach (var clip in new[] { pass, floor, net, land, left, right })
+            foreach (var clip in new[] { pass, floor, net, land, left, right, glance, fingers, instep })
                 if (clip) UnityEngine.Object.Destroy(clip);
         }
 

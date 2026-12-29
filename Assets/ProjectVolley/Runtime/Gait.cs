@@ -126,6 +126,9 @@ namespace ProjectVolley
             // A toss, set or moving block keeps the authored upper body and
             // contact timing while the feet continue to move on the court.
             if (exitPlant>0) return 1;
+            // Once the front shoe is released, keep the moving feet on
+            // the same stride clock while the serving arm unwinds.
+            if (ReturnFromServe && !ServeJump) return Mathf.Max(body,Ease(Player.Speed,.12f,.92f));
             if (ServeJump || IsNet || (IsDive && !Ball.Landed && !Report.contacted)) return 1;
             // A single-arm reach can keep the trailing shoe planted right
             // through impact. The trunk and the hands retain their own clock.
@@ -438,7 +441,7 @@ namespace ProjectVolley
                 // Fade into the authored toss before it leaves the palm.
                 float carry = ServeJump ? (WaitingServe ? 1 : releasing ? 1-Ease(Clock,-TossLift,-Dt) : 0) : 0;
                 var offset = Body.ApplyGait(footworkMotion,Mathf.SmoothStep(0,1,gaitBlend),Mathf.SmoothStep(0,1,legBlend),
-                    chase,blockStep ? 1 : carry,gather,IsSet ? PlatformDrop() : 0);
+                    chase,blockStep ? 1 : carry,gather,IsSet ? PlatformDrop() : 0,ReturnFromServe && !ServeJump);
                 if (carry>0 && offset.sqrMagnitude>0)
                     Ball.Launch(TossPoint(LiftFraction)+Body.Root.TransformVector(offset),Vector3.zero,Vector3.zero,true);
             }
@@ -552,7 +555,7 @@ namespace ProjectVolley
         }
 
         internal Vector3 ApplyGait(GaitMotion gait, float w, float legs,float chase,float coast,float gather,
-            float platformDrop)
+            float platformDrop,bool serveReturn=false)
         {
             jumpFoot = gait.JumpFoot;
             jumpWait = gait.JumpWait;
@@ -607,8 +610,14 @@ namespace ProjectVolley
                 next.FollowShin(hip,pole);
                 next.position.y += SoleHeight(i,next.rotation)-next.rise;
                 if (i==jumpFoot) jumpStride = next;
-                Vector3 ankle = Vector3.Lerp(limb.calf.localPosition +
-                    limb.calf.localRotation*Vector3.up*limb.calf.localScale.y,next.Ankle,legs);
+                var sole=Vector3.Lerp(limb.shoe.localPosition,next.position,legs);
+                var shoeTurn=Quaternion.Slerp(limb.shoe.localRotation,next.rotation,legs);
+                // During the first return step the rear heel is rolling.
+                // Derive the ankle from the interpolated shoe so the two
+                // links still meet as the sole turns around the toe.
+                Vector3 ankle = serveReturn && legs<1 ? sole+shoeTurn*Vector3.up*.097f :
+                    Vector3.Lerp(limb.calf.localPosition +
+                        limb.calf.localRotation*Vector3.up*limb.calf.localScale.y,next.Ankle,legs);
                 var axis = ankle-hip;
                 // A high setter's trunk can be above the ordinary running
                 // height. Shorten the recovery arc instead of stretching bones.
@@ -618,8 +627,8 @@ namespace ProjectVolley
                 var knee = hip + axis*.5f + GaitMotion.HingeOffset(axis,pole);
                 Segment(limb.thigh,hip,knee);
                 Segment(limb.calf,knee,ankle);
-                limb.shoe.localPosition = Vector3.Lerp(limb.shoe.localPosition,next.position,legs)+correction;
-                limb.shoe.localRotation = Quaternion.Slerp(limb.shoe.localRotation,next.rotation,legs);
+                limb.shoe.localPosition = sole+correction;
+                limb.shoe.localRotation = shoeTurn;
                 if (w<=0) continue;
 
                 // Swing the arm opposite the leading thigh. The lower arm

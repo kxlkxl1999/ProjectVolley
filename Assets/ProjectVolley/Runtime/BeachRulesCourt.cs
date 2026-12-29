@@ -24,10 +24,11 @@ namespace ProjectVolley
         // FIVB 8.4.3. An antenna is a narrow vertical rod, not a rectangle
         // of clearance measured independently in x and z. Sweep the centre
         // against its rounded ends too, so a fast ball cannot skip it.
+        internal const float AntennaRadius=.005f;
         private static bool HitAntenna(Vector3 from,Vector3 ball)
         {
             const float bottom=1.43f,top=3.23f;
-            const float clearance=VolleyBall.Radius+.005f;
+            const float clearance=VolleyBall.Radius+AntennaRadius;
             if(Mathf.Max(Mathf.Abs(from.x),Mathf.Abs(ball.x))<4-clearance ||
                 Mathf.Min(from.y,ball.y)>top+clearance || Mathf.Max(from.y,ball.y)<bottom-clearance)
                 return false;
@@ -44,24 +45,62 @@ namespace ProjectVolley
             return distance.sqrMagnitude<=clearance*clearance;
         }
 
+        // While a first contact travels outside an antenna the original
+        // team keeps the right to play it. Remember *which* post, including
+        // for a return crossing on the second touch. Zero means normal play.
+        internal int OutsideLane { get; private set; }
+        private bool fullyAcross;
+        private void FloorDecision()
+        {
+            var mark=Ball.FirstLanding;
+            if(OutsideLane!=0 && Side(mark.z)!=Rules.LastTeam && Mathf.Abs(mark.x)<=4 && Mathf.Abs(mark.z)<=8)
+                Rules.Fault(Rules.LastPlayer,"从标志杆外落入对场");
+            else Rules.Land(mark.x,mark.z);
+        }
         private bool CheckCourt(Vector3 from,Vector3 ball,bool hitNet)
         {
             if(hitNet && Mathf.Abs(ball.x)>=4) Rules.Fault(Rules.LastPlayer,"触及标志杆外球网");
-            if(HitAntenna(from,ball)) Rules.Fault(Rules.LastPlayer,"触标志杆");
+            if(Ball.HitRod || HitAntenna(from,ball)) Rules.Fault(Rules.LastPlayer,"触标志杆");
             if(Ball.HitPost) Rules.Fault(Rules.LastPlayer,"触网柱");
             if(Rules.RallyOver) return false;
 
             int side=Side(ball.z);
-            if(side==sideOfBall) return true;
-            var crossing=Vector3.Lerp(from,ball,Mathf.InverseLerp(from.z,ball.z,0));
-            // 8.4.4 / 10.1.2. The serve and second/third hits must pass
-            // wholly between the antenna extensions. Retrieving a first
-            // pass around a post isn't yet playable in the demo.
-            float edge=Mathf.Abs(crossing.x);
-            if(edge>4 || ((Rules.LastServe || Rules.Touches>=2) && edge+VolleyBall.Radius>4))
+            if(OutsideLane!=0 && side!=Rules.LastTeam) return true;
+            if(OutsideLane==0 && side==sideOfBall)
             {
-                Rules.Fault(Rules.LastPlayer,"从标志杆外过网");
-                return false;
+                if(side!=Rules.LastTeam && Mathf.Abs(ball.z)>=VolleyBall.Radius) fullyAcross=true;
+                return true;
+            }
+            var crossing=Vector3.Lerp(from,ball,Mathf.InverseLerp(from.z,ball.z,0));
+            bool outside=Mathf.Abs(crossing.x)+VolleyBall.Radius>4;
+            if(OutsideLane!=0)
+            {
+                if(!outside || crossing.x*OutsideLane<=0)
+                {
+                    Rules.Fault(Rules.LastPlayer,"绕杆回救未从同侧杆外返回");
+                    return false;
+                }
+                OutsideLane=0;
+                Crossed=fullyAcross=false;
+                sideOfBall=side;
+                if(GoalTeam!=side || Rules.Touches==1) Plan(side);
+                return true;
+            }
+            if(outside)
+            {
+                if(Rules.LastServe || Rules.Touches!=1 || side==Rules.LastTeam && fullyAcross)
+                {
+                    Rules.Fault(Rules.LastPlayer,"从标志杆外过网");
+                    return false;
+                }
+                // The centre can cross just above the tape, then drift
+                // outside and back before the trailing edge clears the net.
+                if(side!=Rules.LastTeam)
+                    OutsideLane=crossing.x<0 ? -1 : 1;
+                sideOfBall=Rules.LastTeam;
+                Crossed=fullyAcross=false;
+                Plan(sideOfBall);
+                return true;
             }
             // 10.1.3. While any part is still on the sending side under
             // the net it remains playable by the sending team.
@@ -72,7 +111,8 @@ namespace ProjectVolley
                 return false;
             }
             sideOfBall=side;
-            Crossed=true;
+            Crossed=side!=Rules.LastTeam;
+            fullyAcross=Crossed && Mathf.Abs(ball.z)>=VolleyBall.Radius;
             if(GoalTeam!=side) Plan(side);
             return true;
         }

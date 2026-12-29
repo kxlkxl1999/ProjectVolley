@@ -441,6 +441,9 @@ namespace ProjectVolley
 
         internal void Step(MotionInput input)
         {
+            var report = Trial.Report;
+            int touches = report.rebounds?.Length ?? 0;
+            int loose = report.afterLandingRebounds?.Length ?? 0;
             Trial.Tick(input);
             if (!Testing && !attempted && (Trial.Report.contacted || Trial.Report.presses > 0))
             {
@@ -452,8 +455,12 @@ namespace ProjectVolley
             if (!Testing)
             {
                 if (Trial.DidPass) sounds.Pass();
-                else if (Trial.DidDeflect || Trial.DidBounce) sounds.Floor();
-                else if (Trial.DidNet) sounds.Net(Trial.Ball.Net.recent.speed);
+                else if (Trial.DidDeflect) sounds.Deflect(report.rebounds, touches);
+                // The first bounce can share a step with a shoe brush on
+                // either side of it. Keep the contacts in physical order.
+                if (Trial.DidBounce) sounds.Floor();
+                if (Trial.DidDeflect) sounds.Deflect(report.afterLandingRebounds, loose);
+                if (Trial.DidNet) sounds.Net(Trial.Ball.Net.recent.speed);
                 if (p.LandedSpeed > 1) sounds.Land();
                 else if (Trial.GaitOwnsFeet ? Trial.GaitFootfall :
                     p.Grounded && p.Speed > .5f && step * previousStep < 0) sounds.Footstep();

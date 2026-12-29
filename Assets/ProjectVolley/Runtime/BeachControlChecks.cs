@@ -26,6 +26,120 @@ namespace ProjectVolley
             tape.Write(p,r,file);
         }
 
+        // Separate source for targeted clips. It starts *after* the
+        // first hit, so keep these out of the complete-match score audit.
+        private IEnumerator CheckChase(string folder,Action<string> shot)
+        {
+            if(!testing)yield break;
+            string previous=auditDirectory;
+            auditDirectory=Path.Combine(folder,"chase");
+            Directory.CreateDirectory(auditDirectory);
+            try
+            {
+                foreach(int team in new[]{0,1})
+                foreach(int wing in new[]{-1,1})
+                foreach(float time in new[]{1.25f,1.62f,1.97f})
+                {
+                    first=2-2*team;
+                    string code=$"external{team}{(wing<0?"L":"R")}{Mathf.RoundToInt(100*time)}";
+                    Start(true,348);
+                    var g=game;
+                    g.StartChaseTest(team,wing,time);
+                    tape.Reset();
+                    ReadyRigs();
+                    UpdateEyes(true);
+                    tape.Start(g,matchSeed,eyes);
+                    bool chased=false,returned=false;
+                    for(int i=0;i<12000 && !score.RallyOver;i++)
+                    {
+                        Step(default);
+                        if(g.OutsideLane==wing && score.Touches==1)chased=true;
+                        if(chased && g.OutsideLane==0 && score.Touches==2 && score.LastTeam==team) returned=true;
+                        if(Mathf.Abs(time-1.62f)<.01f && team==0 && wing==1 && i%6==0 && i<408)
+                        {
+                            PresentLive();
+                            Look(new Vector3(10.4f,3.5f,-3.2f),new Vector3(4.6f,1.61f,0),58);
+                            yield return null;
+                            shot("chase/"+code+"_"+i.ToString("D3"));
+                        }
+                    }
+                    ExportPoint(code);
+                    Debug.Log($"Beach chase {code} outside={chased} back={returned} hits={g.Hits} winner={score.Winner} reason={score.Reason}");
+                    if(!chased || !score.RallyOver || time>=1.62f && (!returned || g.Hits<4 || g.Hits==4 && score.Reason=="四次击球"))
+                        throw new InvalidOperationException("External chase "+code);
+                    yield return null;
+                }
+                foreach(int team in new[]{0,1})
+                foreach(int wing in new[]{-1,1})
+                for(int height=0;height<3;height++)
+                {
+                    first=2-2*team;
+                    string code=$"pole{team}{(wing<0?"L":"R")}{height}";
+                    Start(true,348);
+                    game.StartPoleTest(team,wing,height);
+                    tape.Reset();
+                    ReadyRigs();
+                    UpdateEyes(true);
+                    tape.Start(game,matchSeed,eyes);
+                    for(int i=0;i<55;i++)
+                    {
+                        if(!score.RallyOver)Step(default);
+                        else CoastStep(false);
+                        if(team==0 && wing>0 && (i<18 || i%3==0))
+                        {
+                            PresentLive();
+                            float x=height==0 ? 4.8f : 4;
+                            float y=height==0 ? 2.26f : 2.80f;
+                            Look(new Vector3(x+1.9f,y+.41f,-1.23f),new Vector3(x,y,0),47);
+                            yield return null;
+                            shot("chase/"+code+"_"+i.ToString("D3"));
+                        }
+                    }
+                    ExportPoint(code);
+                    Debug.Log($"Beach pole {code} winner={score.Winner} reason={score.Reason}");
+                    if(score.Winner!=1-team || score.Reason!=(height==0 ? "触网柱" : "触标志杆"))
+                        throw new InvalidOperationException("Pole decision "+code);
+                }
+                foreach(float gap in new[]{.27f,.97f})
+                {
+                    string code=gap<.36f ? "blockNear" : "blockClear";
+                    first=0;
+                    easy=false;
+                    Start(false,348);
+                    game.StartBandTest(gap);
+                    tape.Reset();
+                    ReadyRigs();
+                    UpdateEyes(true);
+                    tape.Start(game,matchSeed,eyes);
+                    for(int k=1;k<=82;k++)
+                    {
+                        if(!score.RallyOver)Step(BeachMatch.BandInput(k));
+                        else CoastStep(false);
+                        if(k>=18 && (k<=38 || k%3==0))
+                        {
+                            PresentLive();
+                            Look(new Vector3(2.69f,2.31f,-1.14f),new Vector3(0,1.88f,-.30f),57);
+                            yield return null;
+                            shot("chase/"+code+"_"+k.ToString("D3"));
+                        }
+                    }
+                    if((game.NetTouch!=null)!=(gap<.36f))
+                        throw new InvalidOperationException("Playing contact "+code);
+                    for(int k=0;k<9000 && !score.RallyOver;k++)Step(default);
+                    if(!score.RallyOver)throw new InvalidOperationException("No result "+code);
+                    ExportPoint(code);
+                    var touch=game.NetTouch;
+                    Debug.Log($"Beach mesh {code} hit={touch?.player}/{touch?.hand}/{touch?.probe} when={touch?.tick}+{touch?.fraction} reason={score.Reason}");
+                }
+                easy=true;
+            }
+            finally
+            {
+                auditDirectory=previous;
+                first=0;
+            }
+        }
+
         // One repeatable third serve. Change the timing or a single mouse
         // axis. After the first pass all controls are released. The rally
         // keeps running through the decision, including the full sand tail.

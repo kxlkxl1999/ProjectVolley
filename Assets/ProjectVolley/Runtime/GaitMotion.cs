@@ -268,6 +268,19 @@ namespace ProjectVolley
 
         internal bool Moving => moving;
 
+        // Resume the step clock on the two actual landing footprints.
+        // A virtual running cycle during flight cannot own these marks.
+        internal void CatchSandFoot(int i,Vector3 sole,Quaternion orientation)
+        {
+            var forward=orientation*Vector3.forward;
+            float angle=Mathf.Atan2(forward.x,forward.z)*Mathf.Rad2Deg;
+            float roll=Mathf.Clamp(-Mathf.Asin(Mathf.Clamp(forward.y,-1,1))*Mathf.Rad2Deg,0,40);
+            sole.y=0;
+            var mark=sole-Yaw(angle)*Vector3.forward*(.181f*(1-Mathf.Cos(roll*Mathf.Deg2Rad)));
+            feet[i]=new Foot {anchor=mark,flat=mark,plant=origin,yaw=angle,roll=roll};
+            SandSupport=1;
+        }
+
         internal void LeadSupport(Vector3 sole,float yaw)
         {
             sole.y=0;
@@ -1504,12 +1517,20 @@ namespace ProjectVolley
             {
                 if (sand) return f.swinging ?
                     Ease((f.age-f.liftAt)/.34f)*Ease((f.TouchAge-f.age)/.32f) : 0;
-                bool passing = other.swinging && other.age-other.liftAt>.25f;
-                if (f.touched) return passing ? 0 : 1;
+                // Transfer clearance to the rising leg continuously as
+                // the other heel approaches its new support mark.
+                float passing=0;
+                if (other.swinging)
+                {
+                    float rise=other.age-other.liftAt;
+                    passing=freeRun && !load ? Ease((rise-.045f)/.307f) : rise>.25f ? 1 : 0;
+                }
+                if (f.touched) return 1-passing;
                 if (!f.swinging) return 0;
                 float unload = other.swerved ? .012f : .009f*stagger;
                 float up = Ease((f.age-f.liftAt-unload)/.50f);
-                return passing ? up*Ease((f.TouchAge-f.age)/.22f) : up;
+                float release=Ease((f.TouchAge-f.age)/.22f);
+                return up*(passing>=1 ? release : Mathf.Lerp(1,release,passing));
             }
             float left = Mobility(feet[0],feet[1]), right = Mobility(feet[1],feet[0]);
             float total = Mathf.Max(1,left+right);
@@ -1543,6 +1564,25 @@ namespace ProjectVolley
                     ((i==0 ? right : left)>0 || feet[1-i].committed))
                 {
                     feet[i].avoidance = world*shift;
+                    // Near a stop the free ankle is still moving outwards.
+                    // Carry part of that motion into the next swing sample
+                    // as the other sole settles. Taper out at running speed.
+                    if (freeRun && !load && feet[1-i].committed &&
+                        Vector3.Dot(feet[i].speed,feet[i].avoidance)>0)
+                    {
+                        float brake=-Vector3.Dot(velocity.normalized,acceleration);
+                        float stopping=Ease(.20f*brake-velocity.magnitude);
+                        // Only the part lost as the support settles needs
+                        // replacing. The next clearance pass will still
+                        // supply the rest where the ankles cross in depth.
+                        var away=feet[i].avoidance.normalized;
+                        float drift=Vector3.Dot(feet[1-i].flat-feet[1-i].crossingMark,away);
+                        float carry=Mathf.Max(0,drift)*(.5f+.5f*near)/Mathf.Max(.05f,1-near);
+                        float advance=TrainingTrial.Dt*Vector3.Dot(feet[i].speed,away);
+                        var arc=Vector3.ClampMagnitude(feet[i].avoidance,carry) +
+                            away*Mathf.Min(.5f*advance,.018f);
+                        feet[i].avoidance=Vector3.Lerp(feet[i].avoidance,arc,stopping);
+                    }
                     feet[i].avoidAt = feet[i].age;
                 }
             }
@@ -1629,8 +1669,17 @@ namespace ProjectVolley
                 Vector3 hip = pelvis+hips*(Vector3.right*((i*2-1)*.094f));
                 Vector3 axis = shoes[i].Ankle-hip;
                 float length = axis.magnitude;
-                if (length <= .817f) continue;
-                float limit = .817f+.029f*(1-Mathf.Exp((.817f-length)/.029f));
+                // A fast lateral stride straightens the trailing knee
+                // rapidly at toe-off. Reserve some flexion sooner while
+                // leaving the footprint and the push-off clock intact.
+                float reserve=0;
+                if (!sand && freeRun && !load && !square)
+                    reserve=.045f*(Ease((Mathf.Abs((inverse*velocity).x)-2.3f)/1.5f)*
+                        Ease((Mathf.Abs(axis.x)-.23f)/.18f));
+                float band=.029f+reserve;
+                float start=.817f-reserve;
+                if (length <= start) continue;
+                float limit = start+band*(1-Mathf.Exp((start-length)/band));
                 // Transfer reach continuously from the loaded hip to the
                 // swinging ankle through toe-off, and back before landing.
                 var foot = feet[i];
