@@ -198,7 +198,10 @@ namespace ProjectVolley
             turn.y=Mathf.Clamp(turn.y,-17,17);
             turn.z=Mathf.Clamp(turn.z,-8,8);
             currentFlight.accumulated=turn;
-            float freedom=Ramp(duration-elapsed,.016f,loose ? .20f : .176f);
+            // Jump serves carry the full windup past the toss. Start easing
+            // the accumulated tilt earlier so the return doesn't whip the
+            // hitting palm a second time just before landing.
+            float freedom=Ramp(duration-elapsed,.016f,t.ServeJump ? .30f : loose ? .20f : .176f);
             if (!loose && !late && !t.ServeJump) freedom*=Ramp(Mathf.Abs(through),.023f,.096f);
             var angles=(late ? turn : Vector3.Scale(turn,gain))*freedom;
             var q=Quaternion.Inverse(axes)*Quaternion.Euler(angles)*axes;
