@@ -6,7 +6,7 @@
 
 ## 试打与回放 · 0.10.6
 
-[每轮独立审查清单](Docs/ReviewChecklist.md) · [0.10.5 复核记录](Docs/Review-0.10.5.md) · [真人比赛参考卡](Docs/BeachFilmReview.md)
+[每轮独立审查清单](Docs/ReviewChecklist.md) · [0.10.6 复核记录](Docs/Review-0.10.6.md) · [真人比赛参考卡](Docs/BeachFilmReview.md)
 
 完整解压 `ProjectVolley-v0.10.6-Windows-x64.zip` 后双击 `ProjectVolley.exe`。本机最新构建位于 `Builds/v0.10.6/`。本版独立保存训练进度、反馈和回放。旧记录仍由原包读取。
 

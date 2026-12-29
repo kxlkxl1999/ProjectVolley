@@ -32,6 +32,7 @@ def main():
         "motion_review": [motion / "joints.csv", "--physics", "--check-flight"],
         "beach_match_review": [beach],
         "beach_pose_review": [beach],
+        "beach_touch_review": [beach, "--csv", out / "beach_touch_review.csv"],
         "bias_review": [tracks, root / "early/motion/tracks", root / "late/motion/tracks", "--strict"],
         "view_review": [motion],
         "forcecross_sanity": [],
