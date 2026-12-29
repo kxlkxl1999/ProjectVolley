@@ -170,6 +170,10 @@ def check_offsets(case, nominal):
     lift = (5 if shift>0 else -5) if abs(shift)==8 else 0
     if cut.startswith('RUN-') or cut=='DEF-009':
         lift = shift
+    # MovementPreview.VaryExample shifts only the brake/cut/look input
+    # in the extended turn drills, preserving toe-off in RUN-14 and RUN-15.
+    if cut in ('RUN-14', 'RUN-15'):
+        lift = 0
     for field, delta in [('button', shift), ('gait', shift), ('jump', lift), ('launch', 0)]:
         expected = nominal[field]+delta if nominal[field]>=0 else -1
         if case[field]!=expected:
