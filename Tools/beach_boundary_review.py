@@ -20,21 +20,23 @@ def samples():
 def read(path, stamp):
     with gzip.open(path, "rt", encoding="utf-8-sig") as src:
         header = json.loads(next(src))
+        if header.get("schema") != "projectvolley.beach.v1":
+            raise ValueError("unexpected beach capture schema")
         report = header["report"]
         if any(report[k] != stamp[k] for k in ("buildId", "codeSha256", "sourceCommit")):
             raise ValueError("mixed game versions")
         states = []
         for line in src:
             item = json.loads(line)
-            if "complete" in item:
-                if item["complete"] != len(states) or len(states) != header["frames"]:
-                    raise ValueError("incomplete capture")
-                return report, states
             frame = item["state"]
             if frame["tick"] != len(states) or len(frame["actors"]) != 4:
                 raise ValueError("unexpected player count or skipped physics step")
             states.append(frame)
-    raise ValueError("no end marker")
+    # BeachArchive.Write declares the frame count in its header. Read
+    # through the gzip trailer so CRC errors and surplus rows fail too.
+    if not states or len(states) != header["frames"]:
+        raise ValueError("incomplete or oversized capture")
+    return report, states
 
 
 def speed(row):

@@ -85,12 +85,28 @@ def inspect(path):
             last = hit["fraction"]
         for stroke in strokes:
             assert primary and stroke["player"] == s["last"] == primary["player"]
+            assert not stroke["controlled"]
             if stroke["block"]:
                 assert primary["block"] and stroke["hand"] in (0, 1)
             else:
-                # Only the head or torso in the same first reception motion.
-                assert not primary["block"] and primary["hand"] in (0, 1)
-                assert s["touches"] == 1 and stroke["hand"] == -1
+                # The primary contact can be a passive hit on the body,
+                # followed by another patch during the same movement.
+                # A second-team touch after separation must be a fault.
+                assert not primary["block"] and s["touches"] in (1, 2, 3)
+                assert s["action"] != "发球"
+                if primary["hand"] < 0:
+                    assert not primary["controlled"]
+                if stroke["hand"] >= 0 and primary["hand"] >= 0:
+                    assert primary["probe"] < 32 and s["actors"][s["last"]]["action"] in ("Dive", "Pass")
+                if s["touches"] > 1:
+                    adjacent = (primary["hand"] == stroke["hand"] >= 0
+                                and primary["probe"] < 32 and stroke["probe"] < 32)
+                    if not adjacent and s["tick"] == primary["tick"]:
+                        t = stroke["fraction"]
+                        centre = tuple(primary["surfaceFrom"][k] * (1 - t) + primary["surfaceTo"][k] * t for k in "xyz")
+                        gap = math.dist(centre, [stroke["point"][k] for k in "xyz"]) - .105 - primary["radius"]
+                        if gap > .00501:
+                            assert s["tick"] == decision and report["reason"] == "连击"
                 dt = s["tick"] + stroke["fraction"] - primary["tick"] - primary["fraction"]
                 assert 0 <= dt <= .06 * report["physicsHz"] + .001
                 body_brushes += 1
