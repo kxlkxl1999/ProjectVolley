@@ -79,6 +79,13 @@ def inspect(path, output):
                 previous = 0.0
                 for knot in knots:
                     tau = (s["tick"] - 1 + knot["fraction"] - v["tick"])/(s["tick"] - v["tick"])
+                    if "post" in knot:
+                        u = (s["tick"] - 1 + knot["startFraction"] - v["tick"])/(s["tick"] - v["tick"])
+                        if previous < u < tau:
+                            if t < u:
+                                hi, t = xyz(knot["from"]), (t-previous)/(u-previous)
+                                break
+                            lo, previous = xyz(knot["from"]), u
                     if t < tau:
                         hi, t = xyz(knot["point"]), (t-previous)/(tau-previous)
                         break

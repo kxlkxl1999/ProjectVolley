@@ -13,6 +13,10 @@ namespace ProjectVolley
         private static readonly Vector3 Gravity = new Vector3(0, -9.81f, 0);
         internal bool Beach { get; set; }
         private bool air, rolling, touchingNet, ridingNet;
+        // World X,Z, arrival on the ball's clock and splash strength. A
+        // zero strength also describes a legacy replay or a dry ball.
+        internal Vector4 Splash { get; private set; }
+        internal bool InSea => Splash.w>0;
         private NetState net;
         internal NetState Net => net;
         private double elapsed;
@@ -43,15 +47,52 @@ namespace ProjectVolley
         private float firstFloorAt;
         private float freeSeconds;
         private Vector3 freeSpeed, freeSlope, freeSpin;
+
+        // The unconstrained sweep can meet a player on the way INTO the
+        // equipment, or just after it. Keep the two intervals separate.
+        private struct ObstacleStep
+        {
+            internal bool active,pocket;
+            internal float at;
+            internal Vector3 far,exit,velocity,spin;
+            internal NetState netBefore;
+            internal int hits;
+        }
+        private ObstacleStep obstacle;
+        internal bool SplitFlight => obstacle.active;
+        internal float SplitTime => obstacle.at;
+        internal Vector3 IncomingEnd => obstacle.far;
+        internal Vector3 ExitPoint => obstacle.exit;
+        internal void InterceptBeforeObstacle()
+        {
+            net=obstacle.netBefore;
+            net.time=(float)elapsed;
+            NetHits=obstacle.hits;
+            HitPost=ridingNet=touchingNet=pendingFloor=obstacle.active=false;
+        }
         internal Vector3 SpinAt(float fraction)
         {
+            if(obstacle.active && fraction>=obstacle.at)
+                return obstacle.spin*(float)Math.Exp(-.13*(fraction-obstacle.at)*lastStep);
             if (freeSeconds<=0) return Spin;
             return air ? freeSpin*(float)Math.Exp(-.13*Mathf.Clamp01(fraction)*freeSeconds) : freeSpin;
         }
         // Same acceleration and exact drag integral as the step below.
-        // Net impulses within this step invalidate the free-flight sample.
+        // The incoming free segment ends at the obstacle, then the
+        // tangent is carried by the mesh until the pocket unloads.
         internal Vector3 IncomingAt(float fraction)
         {
+            if(obstacle.active && fraction>=obstacle.at)
+            {
+                float age=(fraction-obstacle.at)*lastStep;
+                float u=Mathf.InverseLerp(obstacle.at,1,fraction);
+                var v=Vector3.Lerp(obstacle.velocity,Velocity,u);
+                if(!obstacle.pocket || net.recent.duration<=0)return v;
+                var pulse=net.recent;
+                float span=(1-obstacle.at)*lastStep;
+                float rate=Mathf.Lerp(pulse.speed,pulse.Rate(Mathf.Min(span,pulse.duration)),u);
+                return v+pulse.normal*(rate-pulse.Rate(Mathf.Min(age,pulse.duration)));
+            }
             if (freeSeconds<=0) return Velocity;
             Weights(Mathf.Clamp01(fraction)*freeSeconds,air,out var b,out _);
             return freeSpeed+freeSlope*b;
@@ -61,6 +102,7 @@ namespace ProjectVolley
             if (!pendingFloor) return true;
             if (fraction>=firstFloorAt) return false;
             pendingFloor=false;
+            Splash=default;
             Landed=false;
             LandTime=0;
             FirstLanding=Vector3.zero;
@@ -77,7 +119,7 @@ namespace ProjectVolley
             elapsed = 0;
             Rotation=Quaternion.Euler(13,44,-33);
             arcCount=0;
-            pendingFloor=looseArc=false;
+            obstacle.active=pendingFloor=looseArc=false;
             LandTime = 0;
             FirstLanding = Vector3.zero;
             net = default;
@@ -88,9 +130,24 @@ namespace ProjectVolley
             Strike(position, velocity, spin);
         }
 
+        internal bool OnMesh => ridingNet && Position.y<2.43f && Mathf.Abs(net.recent.normal.z)>.5f;
+
+        // A ball compressing the net can still be travelling into it.
+        // Let the prediction finish the *same* wave before reading its exit.
+        internal void PredictFrom(VolleyBall ball)
+        {
+            Launch(ball.Position,ball.Velocity,ball.Spin,true);
+            if(!ball.ridingNet && !ball.touchingNet)return;
+            elapsed=ball.elapsed;
+            net=ball.net;
+            ridingNet=ball.ridingNet;
+            touchingNet=ball.touchingNet;
+        }
+
         public void Strike(Vector3 position, Vector3 velocity, Vector3 spin)
         {
             floating = false;
+            Splash=default;
             Position = position;
             Velocity = velocity;
             Spin = spin;
@@ -184,11 +241,13 @@ namespace ProjectVolley
         // the athlete. Sweep only the free arc AFTER the latest floor or
         // wall impact. Its velocity and spin cannot be borrowed from the
         // previous, downward arc, even on the first bounce frame.
-        internal bool AfterLanding(out Vector3 from,out float progress)
+        internal bool LooseArc(out Vector3 from,out float progress)
         {
             from=default;
             progress=1;
-            if (!Landed || !looseArc || arcCount==0) return false;
+            if (!looseArc || arcCount==0 || InSea) return false;
+            // IncomingAt below is now relative to this free segment only.
+            obstacle.active=false;
             var arc=arcs[arcCount-1];
             pendingFloor=false;
             from=arc.origin;
@@ -257,7 +316,7 @@ namespace ProjectVolley
             freeSeconds=0;
             lastStep=h;
             arcCount=0;
-            pendingFloor=looseArc=false;
+            obstacle.active=pendingFloor=looseArc=false;
             // Count a sustained brush against the tape once, including small solver bounces.
             if (!ridingNet && touchingNet &&
                 (Mathf.Abs(Position.z - net.Offset(Position.x,Position.y).z) > Radius + 0.029f ||
@@ -270,6 +329,16 @@ namespace ProjectVolley
             for (int i = 0; i < arcs.Length && remaining > 0f; i++)
             {
                 float now = (float)(elapsed + h - remaining);
+                if (Beach && Landed)
+                {
+                    // A roll can cross the shoreline without another bounce.
+                    if(!InSea && rolling && Offshore(Position))EnterSea(now);
+                    if(InSea)
+                    {
+                        Drift(remaining);
+                        return;
+                    }
+                }
                 if (ridingNet)
                 {
                     remaining -= FollowNet(now,remaining);
@@ -282,7 +351,12 @@ namespace ProjectVolley
                 Weights(remaining, aero, out float b, out float c);
                 Vector3 delta = Velocity * b + a * c;
                 Hit hit = Sweep(Position, delta, now, remaining);
-                if (i==0 && !rolling && (hit.Kind==Surface.None || hit.Kind==Surface.Floor))
+                bool split=Beach && i==0 && !Landed && !rolling &&
+                    hit.Kind!=Surface.None && hit.Kind!=Surface.Floor;
+                if(split)
+                    obstacle=new ObstacleStep{ active=true,at=hit.Fraction,far=Position+delta,
+                        netBefore=net,hits=NetHits };
+                if (i==0 && !rolling && (split || hit.Kind==Surface.None || hit.Kind==Surface.Floor))
                 {
                     freeSpeed=Velocity;
                     freeSpin=Spin;
@@ -296,7 +370,7 @@ namespace ProjectVolley
                     beforeBounceEnd=Position+delta;
                     pendingFloor=true;
                 }
-                looseArc=Landed && hit.Kind==Surface.None;
+                looseArc=hit.Kind==Surface.None;
                 float used = remaining * hit.Fraction;
                 if(rolling) groundedTime+=used;
                 RotateSegment(remaining,used,aero);
@@ -308,9 +382,61 @@ namespace ProjectVolley
                 if (hit.Kind == Surface.None) break;
                 floating = false;
                 Resolve(hit, (float)(elapsed + h - remaining));
+                if(split)
+                {
+                    obstacle.exit=Position;
+                    obstacle.velocity=Velocity;
+                    obstacle.spin=Spin;
+                    obstacle.pocket=ridingNet;
+                }
             }
 
             if (rolling && groundedTime>0) Settle(groundedTime);
+        }
+
+        // Keep the static wet line identical to coast() in BeachScenery.
+        // The shader animates the foam only, never the collision boundary.
+        internal static bool Offshore(Vector3 p)
+        {
+            if(Mathf.Abs(p.x)<10 && Mathf.Abs(p.z)<12)return false;
+            float x=p.x/13.5f,z=p.z/18.5f;
+            float edge=(Mathf.Sqrt(Mathf.Sqrt(x*x*x*x+z*z*z*z))-1)*15;
+            return edge+.48f*Mathf.Sin(.62f*p.x+.27f*p.z)+.29f*Mathf.Sin(.31f*p.x-.94f*p.z)>=0;
+        }
+
+        private void EnterSea(float at)
+        {
+            rolling=false;
+            Splash=new Vector4(Position.x,Position.z,at,Mathf.Lerp(.12f,1,Mathf.Clamp01(Velocity.magnitude/11)));
+        }
+
+        private void Drift(float time)
+        {
+            // The wet spherical cap displaces water. At rest a 270 g ball
+            // displaces 270 cm^3, leaving most of the shell above water.
+            // Use short substeps for the rapid rise in drag on entry.
+            int n=Mathf.Max(1,Mathf.CeilToInt(time*600));
+            float dt=time/n;
+            var p=Position;
+            var v=Velocity;
+            var w=Spin;
+            for(int i=0;i<n;i++)
+            {
+                float cap=Mathf.Clamp(Radius-p.y,0,2*Radius);
+                float displacement=1000*Mathf.PI*cap*cap*(Radius-cap/3);
+                float wet=Mathf.Clamp01(cap/Radius);
+                float buoyancy=9.81f*(displacement-.27f)/(.27f+.5f*displacement);
+                Vector3 previous=v;
+                v.y+=buoyancy*dt;
+                v/=1+dt*wet*(2.4f+23*v.magnitude);
+                v.y/=1+dt*wet*23;
+                p+=(previous+v)*(.5f*dt);
+                Rotation=Turn(Rotation,w,dt,false);
+                w/=1+dt*wet*19;
+            }
+            Position=p;
+            Velocity=v;
+            Spin=w;
         }
 
         // A low bounce only ends vertical flight. The ball may still skid
@@ -521,10 +647,26 @@ namespace ProjectVolley
                     LandTime = time;
                     Landed = true;
                 }
+                if(Beach && Offshore(Position))
+                {
+                    EnterSea(time);
+                    return;
+                }
             }
 
             float incoming = hit.NetRate-Vector3.Dot(Velocity, n);
-            if (incoming <= 0) return;
+            if(incoming <= 0)
+            {
+                // A small upward component at ground level can reverse
+                // within this very step. A zero-length contact must allow
+                // the remaining horizontal travel, not consume every arc.
+                if(floor && hit.Fraction<=0 && Velocity.y<.05f)
+                {
+                    rolling=true;
+                    Velocity=new Vector3(Velocity.x,0,Velocity.z);
+                }
+                return;
+            }
             if(hit.Kind==Surface.Rod)
             {
                 // Upper hits move the flexible free end. A strike near
@@ -587,6 +729,25 @@ namespace ProjectVolley
             if (rolling) Velocity = new Vector3(Velocity.x, 0, Velocity.z);
         }
 
+        // Angular impulse on a broad guided contact. Share the thin-shell
+        // moment limit between the training hall and the beach court.
+        internal static Vector3 PatchTurn(Vector3 initial,Vector3 relative,Vector3 normal,
+            Vector3 wrist,Vector3 impulse,bool overhead,bool forearm,float shear,float roll)
+        {
+            float drive=impulse.magnitude;
+            if(drive<.0001f)return initial;
+            var axis=impulse/drive;
+            var rub=relative*shear-Radius*Vector3.Cross(initial,axis);
+            var torque=.4f*Vector3.Cross(axis,rub)+(.042f*drive)*Vector3.Cross(axis,normal);
+            var change=torque*(1.5f/Radius);
+            var twist=Vector3.Project(initial,axis);
+            if(overhead)change-=.25f*(initial-twist)+.78f*twist;
+            else if(forearm)change-=.16f*twist;
+            change+=roll*Vector3.ProjectOnPlane(wrist,axis);
+            float maxArm=overhead ? .021f : .026f;
+            return initial+Vector3.ClampMagnitude(change,1.5f*maxArm*drive/(Radius*Radius));
+        }
+
         // At the contact patch the surface of a spinning hollow ball
         // moves at v + omega x (-R n). For I = 2 m R^2/3 a unit impulse
         // changes this slip by 2.5 units. Stop at rolling contact or the
@@ -619,6 +780,22 @@ namespace ProjectVolley
             }
 
             var sand=new VolleyBall {Beach=true};
+            // A finger may meet this ball just before the mesh or just
+            // after it. Only the latter should leave a wave in the replay.
+            var inbound=new Vector3(-.011f,2.112f,-.1103f);
+            sand.Launch(inbound,new Vector3(.183f,-7.059f,.769f),Vector3.zero,true);
+            sand.Step(Tick);
+            Check(sand.SplitFlight && sand.SplitTime>.16f && sand.SplitTime<.26f &&
+                sand.NetHits==1 && sand.Net.Active && sand.IncomingAt(.1f).y<-7 &&
+                sand.IncomingAt(.3f).y>-7,"two net intervals");
+            var point=Vector3.Lerp(inbound,sand.IncomingEnd,.1f);
+            sand.InterceptBeforeObstacle();
+            sand.Strike(point,new Vector3(0,5,-3),Vector3.zero);
+            sand.ContinueStrike(.9f*Tick);
+            Check(!sand.SplitFlight && !sand.Net.Active && sand.NetHits==0 &&
+                sand.Position.z<point.z && Mathf.Abs(sand.FlightTime-Tick)<.000001f,
+                "a preceding touch cancels the predicted wave");
+
             float Energy() => sand.Velocity.sqrMagnitude+.6666667f*Radius*Radius*sand.Spin.sqrMagnitude+
                 19.62f*(sand.Position.y-Radius);
             foreach(float spin in new[]{-40f,0f,28.54f,120f})

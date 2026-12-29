@@ -369,7 +369,7 @@ namespace ProjectVolley
                 Body.SteerPlatform(5.6f*platformTurn*reach);
             }
             if (IsSet && p.Grounded) LoadPlatform();
-            if (IsNet || IsServe) Body.MakeRoomForArm();
+            if (IsNet || IsServe || IsSet) Body.MakeRoomForArm(setting:IsSet);
             if (!Diving) Body.JumpMotion(this);
             Body.LookAtBall(Ball.Position, Diving);
             if (!LockView && !Diving)
@@ -603,7 +603,7 @@ namespace ProjectVolley
 
         private void LooseBall(ArmPose now)
         {
-            for (int i=0;i<5 && Ball.AfterLanding(out var from,out var progress);i++)
+            for (int i=0;i<5 && Ball.Landed && Ball.LooseArc(out var from,out var progress);i++)
             {
                 if (!FirstSurface(from,now,out var hit,out var p,progress:progress)) break;
                 float elapsed=progress+(1-progress)*hit.at;

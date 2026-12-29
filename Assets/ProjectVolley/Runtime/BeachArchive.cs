@@ -124,7 +124,7 @@ namespace ProjectVolley
                     throw new InvalidDataException("Invalid sample");
                 var pose=Convert.FromBase64String(row.pose);
                 if(pose.Length!=bytes)throw new InvalidDataException("Truncated pose");
-                p.frames.Add(f);
+                p.Append(f);
                 saved.Write(pose,0,bytes);
                 p.inputs.AddRange(row.inputs);
             }

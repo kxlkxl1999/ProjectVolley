@@ -612,9 +612,20 @@ namespace ProjectVolley
                 // Validate every player's mark, including half-step rebounds
                 // and random access after poses have been spilled to disk.
                 c.Watch(point,false);
+                foreach(var b in c.point.secondary)
+                {
+                    c.Seek(b.Time); c.RenderReview();
+                    if(Vector3.Distance(c.sample.ball,b.point)>.001f)
+                        throw new InvalidOperationException($"Secondary playback {point}/{b.tick}");
+                }
                 foreach(int j in c.point.marks)
                 {
                     var contact=c.point.frames[j];
+                    float at=contact.MarkTime;
+                    if(at>0 && at<c.point.End && c.point.StepTime(at,-1)<at &&
+                        (c.point.NextMark(c.point.NextMark(at,-1),1)!=at ||
+                         c.point.NextMark(c.point.NextMark(at,1),-1)!=at))
+                        throw new InvalidOperationException($"Substep playback {point}/{j}");
                     c.Seek(contact.MarkTime);c.RenderReview();
                     if(!contact.HasImpact || j==0 || c.point.frames[j-1].tick!=contact.tick-1 ||
                         c.sample.actor!=contact.actor || c.sample.hits!=contact.hits ||

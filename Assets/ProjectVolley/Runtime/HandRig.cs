@@ -14,6 +14,7 @@ namespace ProjectVolley
             private readonly int side;
             private readonly Transform[] bones = new Transform[16];
             internal Transform Palm => bones[0];
+            internal float Wrap { get; private set; }
 
             // After wrist roll, make a little room at the base of the
             // thumbs. Use the two real phalange chains, not a fixed hand
@@ -55,6 +56,41 @@ namespace ProjectVolley
                 a.rotation=Quaternion.AngleAxis(angle,Vector3.Cross(at-a.position,-normal))*a.rotation;
                 b.rotation=Quaternion.AngleAxis(angle,Vector3.Cross(bt-b.position, normal))*b.rotation;
             }
+            // While cupping the fist, carry the outer thumb above the
+            // inner index knuckle instead of closing it through the fold.
+            internal static void CoverFist(HandRig left,HandRig right)
+            {
+                if(left.Wrap<=.12f || right.Wrap<=.12f ||
+                    (left.Palm.position-right.Palm.position).sqrMagnitude>.165f*.165f)return;
+                var pivot=right.bones[1];var nail=right.bones[3];
+                var first=left.bones[5].position;
+                var last=left.bones[6].position;
+                var fingertip=last+left.bones[6].forward*.016f;
+                var away=right.Palm.TransformDirection(new Vector3(-.86f,.51f,0));
+                float arc=0;
+                void Check(Vector3 p,Vector3 a,Vector3 b,float width)
+                {
+                    var edge=b-a;
+                    var q=a+edge*Mathf.Clamp01(Vector3.Dot(p-a,edge)/Mathf.Max(.000001f,edge.sqrMagnitude));
+                    var d=p-q;
+                    float axial=Vector3.Dot(d,away);
+                    float distance=d.magnitude;
+                    if(distance>width+.004f)return;
+                    float target=Mathf.Sqrt(Mathf.Max(0,width*width-d.sqrMagnitude+axial*axial));
+                    float weight=Mathf.SmoothStep(1,0,(distance-width+.001f)/.005f);
+                    arc=Mathf.Max(arc,weight*(target-axial)/Mathf.Max(.045f,(p-pivot.position).magnitude));
+                }
+                for(int i=-2;i<=2;i++)
+                {
+                    var tip=nail.position+(i>0 ? nail.forward : right.bones[2].forward)*(.009f*i);
+                    Check(tip,first,last,.021f);
+                    Check(tip,last,fingertip,.0198f);
+                }
+                if(arc>0)
+                    pivot.rotation=Quaternion.AngleAxis(Mathf.Min(11,arc*Mathf.Rad2Deg),
+                        Vector3.Cross(nail.position-pivot.position,away))*pivot.rotation;
+            }
+
             private static readonly string[] Names = { "thumb", "index", "middle", "ring", "little" };
             private static readonly float[] Fan = { 0, -13, -3, 8, 22 };
 
@@ -171,6 +207,7 @@ namespace ProjectVolley
                 }
                 // CMC abduction and opposition, then MCP and thumb IP flexion.
                 bool clasp = shape == HandShape.Platform;
+                Wrap=Mathf.Lerp(Wrap,clasp ? 1 : 0,weight);
                 float across = clasp ? 18 : shape == HandShape.Float ? -3 :
                     shape == HandShape.Spike || shape == HandShape.OverServe ? -6+20*pulse :
                     shape == HandShape.Toss ? 16-16*pulse : 16;

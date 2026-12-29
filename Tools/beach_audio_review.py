@@ -27,7 +27,14 @@ else:
 RATE = 24000
 EDGES = [(7, np.array(SOLES["L"])), (29, np.array(SOLES["R"]))]
 NAMES = ('stepA', 'stepB', 'stepC', 'stepD', 'stopA', 'stopB', 'land', 'bounce',
-         'slide', 'set', 'spike', 'serve', 'poke', 'block', 'glance', 'pass', 'net')
+         'slide', 'set', 'spike', 'serve', 'poke', 'block', 'glance', 'pass', 'net', 'water', 'brush')
+
+
+def samples(folder):
+    # Older players exported 17 samples. Require both extra cues together.
+    sources = folder / 'sounds'
+    size = len(NAMES) if any((sources / (str(i) + '.wav')).exists() for i in (17, 18)) else 17
+    return [read_pcm(sources / (str(i) + '.wav')) for i in range(size)]
 
 
 def read_pcm(path):
@@ -67,18 +74,31 @@ def check_motion(header, stream, entries):
     for tick, actor, cue, _, pan, _ in entries:
         cues[tick].append((actor, cue, pan))
     states, poses, hits = [], [], []
+    secondary, last = {}, [-1.] * 4
     for index, line in enumerate(stream):
-        if index not in cues and index not in marks:
+        if index not in cues and index not in marks and '"post":' not in line:
             continue
         row = json.loads(line)
         state = row['state']
         assert state['tick'] == index, (point, index, state['tick'])
         if index in marks:
             hits.append((index, state['actor']))
+            last[state['actor']] = (index - 1 + state['impact']['fraction']) / 120
+        for hit in state.get('brushes') or ():
+            if 'post' not in hit:  # no secondary cue on older players
+                continue
+            actor = hit['player']
+            now = (index - 1 + hit['fraction']) / 120
+            impulse = np.linalg.norm([hit['outgoing'][k] - hit['incoming'][k] for k in 'xyz'])
+            if now - last[actor] >= .018 and impulse >= 1.5:
+                secondary[index, actor] = hit['point']
+                last[actor] = now
         states.append(state)
         poses.append(np.frombuffer(base64.b64decode(row['pose']), '<f4'))
     observed = [(t, a) for t, a, cue, *_ in entries if 9 <= cue <= 15]
     assert hits == observed, (point, hits, observed)
+    extra = [(t, a) for t, a, cue, *_ in entries if cue == 18]
+    assert list(secondary) == extra, (point, 'secondary', list(secondary), extra)
     assert set(cues) <= {s['tick'] for s in states}, (point, "missing cue frame")
     xyz, axes, _ = resolve(header, poses)
     side = -1 if report['swapped'] else 1
@@ -103,7 +123,8 @@ def check_motion(header, stream, entries):
             # orbit is not stored in the player gaze.
             if camera == 1:
                 continue
-            pos = (state['impact']['point'] if 9 <= cue <= 15 else
+            pos = (secondary[tick, actor] if cue == 18 else
+                   state['impact']['point'] if 9 <= cue <= 15 else
                    state['ball'] if actor == 4 else state['actors'][actor]['feet'])
             if camera == 2:
                 lateral = (3.1 * side * pos['x'] + 13 * pos['z']) / np.hypot(3.1, 13)
@@ -120,7 +141,7 @@ def check_motion(header, stream, entries):
 
 def pilot(folder, dest):
     """Rebuild the frame-clock soundtrack of a deterministic pilot rerun."""
-    bank = [read_pcm(folder / 'sounds' / (str(i) + '.wav')) for i in range(len(NAMES))]
+    bank = samples(folder)
     entries = []
     with (folder / 'timeline.csv').open(encoding='utf-8-sig') as f:
         for row in csv.DictReader(f):
@@ -137,7 +158,7 @@ def pilot(folder, dest):
 
 
 def check(folder, dest):
-    bank = [read_pcm(folder / 'sounds' / (str(i) + '.wav')) for i in range(len(NAMES))]
+    bank = samples(folder)
     groups = defaultdict(list)
     counts = Counter()
     if dest:

@@ -157,6 +157,89 @@ namespace ProjectVolley
             {
                 if(!ok) throw new InvalidOperationException("Beach court: "+name);
             }
+            {
+                var p=new BeachTape.Point();
+                var a=new ContactEvent{tick=1,fraction=.036174f,radius=.03f};
+                var b=new ContactEvent{tick=1,fraction=.27f,radius=.02f};
+                var c=new ContactEvent{tick=1,fraction=.98f,radius=.02f};
+                p.Append(new BeachTape.Frame{tick=0});
+                p.Append(new BeachTape.Frame{tick=1,impact=a,brushes=new[]{b,c}});
+                p.Append(new BeachTape.Frame{tick=2});
+                p.marks.Add(1);
+                Check(p.NextMark(0,1)==a.Time && p.NextMark(a.Time,1)==b.Time &&
+                    p.NextMark(b.Time,1)==c.Time && p.NextMark(c.Time,1)==p.End &&
+                    p.NextMark(Dt,-1)==c.Time && p.NextMark(c.Time,-1)==b.Time &&
+                    p.NextMark(b.Time,-1)==a.Time && p.NextMark(a.Time,-1)==0,"substep marks");
+                Check(p.StepTime(a.Time,-1)==0 && p.StepTime(c.Time,1)==Dt &&
+                    p.StepTime(Dt,-1)==0 && p.StepTime(Dt,1)==p.End &&
+                    p.StepTime(0,-1)==0 && p.StepTime(p.End,1)==p.End,"substep arrows");
+            }
+            {
+                var probe=new VolleyBall { Beach=true };
+                foreach(float x in new[]{-17f,17f,11f})
+                {
+                    probe.Launch(new Vector3(x,1,3),new Vector3(0,-8,3),Vector3.right*12,true);
+                    probe.Step(.125f);
+                    Check(probe.Landed && probe.FirstLanding.y==VolleyBall.Radius,"unaltered first landing");
+                    if(x==11)Check(!probe.InSea && probe.Velocity.y>0,"sand rebounds");
+                    else
+                    {
+                        Check(probe.InSea && probe.Position.y<VolleyBall.Radius && probe.Velocity.y<0,
+                            "enter water before buoyancy");
+                        var first=probe.Splash;
+                        probe.Step(1.5f);
+                        Check(probe.Splash==first && probe.Velocity.magnitude<.06f &&
+                            probe.Position.y>.06f && probe.Position.y<.09f &&
+                            probe.Spin.magnitude<.07f,"float and damp below original waterline");
+                    }
+                }
+                probe.Launch(new Vector3(12.0f,VolleyBall.Radius+.002f,3),
+                    new Vector3(4,-.25f,0),Vector3.back*(4/VolleyBall.Radius),true);
+                probe.Step(.05f);
+                var sand=probe.FirstLanding;
+                Check(probe.Landed && !probe.InSea && probe.Velocity.y==0,"roll on sand first");
+                for(int i=0;i<150 && !probe.InSea;i++)probe.Step(Dt);
+                Check(probe.InSea && probe.FirstLanding==sand && probe.Splash.x>sand.x &&
+                    VolleyBall.Offshore(probe.Position),"roll past the shore without changing the point");
+                probe.Launch(new Vector3(1,VolleyBall.Radius,4),new Vector3(1.39f,.017f,-2.67f),
+                    Vector3.zero,true);
+                probe.Step(.125f);
+                Check(probe.Position.z<3.86f && probe.Landed && probe.Velocity.y==0,
+                    "a tiny upwards nudge must not lock horizontal rolling");
+            }
+            {
+                Begin(false,true,0,349);
+                Check(Rules.Serve(0) && Rules.Touch(2) && Rules.Touch(3),"wide set");
+                Players[0].feet=new Vector3(1.5f,0,-1.1f);
+                Players[2].feet=new Vector3(3.03f,0,.95f);
+                Ball.Launch(new Vector3(3.846106f,1.163227f,2.083054f),
+                    new Vector3(1.564466f,8.505394f,-2.11285f),
+                    new Vector3(-4.77561f,-2.52154f,-3.307338f),true);
+                Plan(1);
+                Check(outsideForecast && Blocker<0,"no jump outside the antenna");
+            }
+            // A low pass can still have positive forward speed when the
+            // net is loading. Follow the pocket through its release before
+            // assigning the next touch. Run this from both court ends.
+            for(int team=0;team<2;team++)
+            {
+                int feeder=2-2*team;
+                Begin(true,true,feeder);
+                int passer=2*team+1;
+                Check(Rules.Serve(feeder) && Rules.Touch(passer),"short shank");
+                sideOfBall=team;
+                float f=Forward(team);
+                Ball.Launch(new Vector3(.459f,1.614f,-.132f*f),
+                    new Vector3(1.31f,-.484f,5.161f*f),Vector3.zero,true);
+                Ball.Step(Dt);
+                Check(Ball.NetHits==1 && Ball.Velocity.z*f>0 && Ball.OnMesh,"net loading");
+                ReadNet();
+                Check(GoalTeam==team && Receiver==2*team && Goal.z*f<0,"recover our own rebound");
+                Check(Rules.Touch(passer^1) && Rules.Touch(passer),"third touch");
+                ReadNet();
+                Check(Receiver<0 && Blocker<0 && Rules.Live,"let a trapped third ball fall");
+            }
+
             // Crossing the plane above or below the mesh is legal.
             foreach(float side in new[]{-1f,1f})
             {

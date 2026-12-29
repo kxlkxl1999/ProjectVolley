@@ -102,7 +102,7 @@ namespace ProjectVolley
             tape.Reset(); cam=1;
             ReadyRigs();
             Capture(false);
-            ShowBall(game.Ball.Position,game.Ball.Rotation,game.Ball.Net);
+            ShowBall(game.Ball.Position,game.Ball.Rotation,game.Ball.Net,game.Ball.Splash);
             LiveView();
         }
         private void Start(bool auto=false,int? sequence=null)
@@ -144,7 +144,7 @@ namespace ProjectVolley
                 game.Rigs[i].Tick(p.feet,p.velocity,p.yaw,game.Ball.Position,act,age,
                     ready ? game.Goal : p.target,firstPerson && i==0,p.squat,p.jumpAt-game.Clock,
                     i==0 && !game.Auto ? Quaternion.Euler(game.ViewPitch,game.ViewYaw,0)*Vector3.forward : Vector3.zero,
-                    i==game.Receiver && (game.Need==BeachAction.Spike || game.Need==BeachAction.Tip) ? game.Until : -1f,game.Ball.Velocity.magnitude,p.landAt-game.Clock,ready ? 0 : p.shotYaw,ready ? 0 : p.platformDrive,ready ? 0 : p.platformTurn);
+                    i==game.Receiver && (game.Need==BeachAction.Spike || game.Need==BeachAction.Tip) ? game.Until : -1f,game.Ball.Velocity.magnitude,p.landAt-game.Clock,ready ? 0 : p.shotYaw,ready ? 0 : p.platformDrive,ready ? 0 : p.platformTurn,game.ServicePace(p));
             }
         }
         private void Step(MotionInput input)
@@ -178,14 +178,14 @@ namespace ProjectVolley
             while(Coasting)CoastStep(false);
         }
 
-        private void ShowBall(Vector3 pos,Quaternion q,NetState net)
+        private void ShowBall(Vector3 pos,Quaternion q,NetState net,Vector4 splash)
         {
             ball.SetPositionAndRotation(pos,q);
-            sea.Present(net);
+            sea.Present(net,pos,splash);
         }
         private void PresentLive()
         {
-            ShowBall(game.Ball.Position,game.Ball.Rotation,game.Ball.Net);
+            ShowBall(game.Ball.Position,game.Ball.Rotation,game.Ball.Net,game.Ball.Splash);
             LiveView();
         }
         private void Look(Vector3 pos,Vector3 at,float fov)
@@ -325,7 +325,7 @@ namespace ProjectVolley
         private void RenderReview()
         {
             sample=tape.Show(point,cursor);
-            ShowBall(sample.ball,sample.spin,sample.net);
+            ShowBall(sample.ball,sample.spin,sample.net,sample.splash);
             for(int i=0;i<4;i++) rigs[i].SetFirstPerson(ReviewFirst && i==focus);
             if(pinned!=null && pinned.Same(cursor,lens,focus,freeYaw,freePitch,freePos,distance))
             {
@@ -370,17 +370,7 @@ namespace ProjectVolley
             cursor=Mathf.Clamp(time,from,to);
             paused=true;
         }
-        private void SeekMark(int direction)
-        {
-            float goal=direction>0 ? point.End : 0;
-            foreach(int j in point.marks)
-            {
-                float t=point.frames[j].MarkTime;
-                if(direction>0 && t>cursor+.004f) { goal=t; break; }
-                if(direction<0 && t<cursor-.004f) goal=t;
-            }
-            Seek(goal);
-        }
+        private void SeekMark(int direction) => Seek(point.NextMark(cursor,direction));
         private void ReviewInput(Keyboard k,Mouse m,float dt)
         {
             if(k.escapeKey.wasPressedThisFrame || k.vKey.wasPressedThisFrame || k.enterKey.wasPressedThisFrame || Hit(Back))
@@ -397,9 +387,7 @@ namespace ProjectVolley
             if(k.fKey.wasPressedThisFrame || Hit(Rate)) rate=rate>.9f ? .5f : rate>.37f ? .25f : 1;
             if(k.leftArrowKey.wasPressedThisFrame || k.rightArrowKey.wasPressedThisFrame)
             {
-                int idx=point.At(cursor);
-                int shift=k.leftArrowKey.wasPressedThisFrame ? -1 : 1;
-                Seek(point.frames[Mathf.Clamp(idx+shift,0,point.frames.Count-1)].Time);
+                Seek(point.StepTime(cursor,k.leftArrowKey.wasPressedThisFrame ? -1 : 1));
             }
             if(k.cKey.wasPressedThisFrame || Hit(Mark)) SeekMark(k.shiftKey.isPressed ? -1 : 1);
             int person=k.digit1Key.wasPressedThisFrame ? 0 : k.digit2Key.wasPressedThisFrame ? 1 :

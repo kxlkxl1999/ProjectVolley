@@ -527,8 +527,26 @@ namespace ProjectVolley
             r.aimD90 = low ? .82f : single ? .57f : .26f;
             if (low && NetTarget == 7) NetTarget = 4;
             var velocity = SetFlight(p,NetTarget,quick,low,r.mouseAdjustment.x,r.randomSeed,r.aimD90);
-            var spin=Vector3.zero;
+            // A symmetric two-hand delivery damps spin. A moving platform
+            // or one-hand reach can leave a much larger rolling component.
+            Vector3 Wrist(bool left)
+            {
+                var a=(left ? last.left : last.right).centres;
+                var b=(left ? now.left : now.right).centres;
+                return Vector3.Cross((a[10]-a[1]).normalized,(b[10]-b[1]).normalized)/Dt;
+            }
+            var wrist=low ? Vector3.zero : single ? Wrist(surface.left) : .5f*(Wrist(true)+Wrist(false));
+            var spin=VolleyBall.PatchTurn(r.spinAtTouch,r.incoming-r.surfaceVelocity,r.surfaceNormal,
+                wrist,velocity-r.incoming,!low,low,low ? .28f : single ? .22f : .13f,
+                low ? 0 : single ? .29f : .17f);
             if (low) LimitStroke(r,ref velocity,ref spin);
+            else
+            {
+                // Split the impulse between the initial catch and the
+                // subsequent wrist drive while support remains active.
+                r.requestedSpin=spin;
+                spin=Vector3.Lerp(r.spinAtTouch,spin,.45f);
+            }
             r.passed = true;
             r.result = r.action;
             r.outgoing = velocity;

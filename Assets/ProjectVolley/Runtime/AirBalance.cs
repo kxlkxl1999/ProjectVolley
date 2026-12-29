@@ -54,10 +54,9 @@ namespace ProjectVolley
                 .139f,.022f,.014f,.05f,.0725f,.03f,.0075f};
 
             // Integrated r x v about the moving COM in the launch frame.
-            // The existing beach solver uses the diagonal approximation.
-            // In the gym use the full tensor: a reach well to one side
+            // On both courts use the full tensor. A reach to one side
             // couples the pitch, roll and yaw of the airborne body.
-            internal Vector3 Difference(FlightFrame previous,Vector3 desired,bool coupled=false)
+            internal Vector3 Difference(FlightFrame previous,Vector3 desired,bool sand=false)
             {
                 var swept=Vector3.zero;
                 var inertia=Vector3.zero;
@@ -67,21 +66,26 @@ namespace ProjectVolley
                     Vector3 r=radius[j],p=previous.radius[j],m=.5f*(p+r);
                     swept+=Mass[j]*Vector3.Cross(p,r);
                     inertia+=Mass[j]*(m.sqrMagnitude*Vector3.one-Vector3.Scale(m,m));
-                    if (coupled) products-=Mass[j]*new Vector3(m.y*m.z,m.z*m.x,m.x*m.y);
+                    products-=Mass[j]*new Vector3(m.y*m.z,m.z*m.x,m.x*m.y);
                 }
                 var delta=TrainingTrial.Dt*desired-swept;
-                if (!coupled)
-                {
-                    var diagonal=new Vector3(delta.x/inertia.x,delta.y/inertia.y,delta.z/inertia.z);
-                    return Vector3.ClampMagnitude(diagonal*Mathf.Rad2Deg,TrainingTrial.Dt*215);
-                }
                 var x=new Vector3(inertia.x,products.z,products.y);
                 var y=new Vector3(products.z,inertia.y,products.x);
                 var z=new Vector3(products.y,products.x,inertia.z);
                 var yz=Vector3.Cross(y,z);
                 var offset=(delta.x*yz+delta.y*Vector3.Cross(z,x)+delta.z*Vector3.Cross(x,y))/
                     Mathf.Max(1e-8f,Vector3.Dot(x,yz));
-                return Vector3.ClampMagnitude(offset*Mathf.Rad2Deg,TrainingTrial.Dt*270);
+                var degrees=offset*Mathf.Rad2Deg;
+                if(sand)
+                {
+                    // Yaw has much less inertia than pitch and roll.
+                    // A quick arm change should not use up the entire
+                    // correction budget and unbalance the other axes.
+                    var change=Vector3.ClampMagnitude(new Vector3(degrees.x,0,degrees.z),TrainingTrial.Dt*255);
+                    change.y=Mathf.Clamp(degrees.y,-TrainingTrial.Dt*320,TrainingTrial.Dt*320);
+                    return change;
+                }
+                return Vector3.ClampMagnitude(degrees,TrainingTrial.Dt*270);
             }
         }
 
@@ -170,8 +174,7 @@ namespace ProjectVolley
                 float side=t.AttackSide;
                 drive=t.ServeJump ? new Vector3(.05f+entry,.022f,.026f) :
                     new Vector3(.057f+entry,.017f*side,.066f*side);
-                finish=t.ServeJump ? new Vector3(.04f,-.003f,-.014f) :
-                    t.PowerReach ? new Vector3(.066f,-.009f*side,-.045f*side) :
+                finish=t.PowerReach ? new Vector3(.066f,-.009f*side,-.045f*side) :
                     new Vector3(0,0,-.030f*side);
             }
             // Keep the launch momentum through a late reaching attempt.
@@ -179,8 +182,10 @@ namespace ProjectVolley
             // supplies an impulse. Resume from the actual previous tilt,
             // including any unwinding towards the original strike time.
             bool late=t.LateReach;
-            var target=late ? drive : Vector3.Lerp(drive,finish,Ramp(through,-.008f,.016f));
-            var increment=currentFlight.Difference(priorFlight,target+currentFlight.externalMoment,coupled:true);
+            // A late toss can still be clear of both hands at the planned
+            // hit time. Carry launch momentum until a real impulse arrives.
+            var target=late || t.ServeJump ? drive : Vector3.Lerp(drive,finish,Ramp(through,-.008f,.016f));
+            var increment=currentFlight.Difference(priorFlight,target+currentFlight.externalMoment);
             var before=priorFlight.accumulated;
             var gain=new Vector3(.94f,.86f,.92f);
             if (late && t.Clock==t.Report.clickTime)
@@ -188,13 +193,13 @@ namespace ProjectVolley
             var turn=before+increment*Ramp(elapsed,0,.021f);
             // The pose is calibrated at full reach. Reset the reference
             // only inside the zero-weight part of that window.
-            if (!loose && !late && Mathf.Abs(through)<TrainingTrial.Dt*.75f) turn=Vector3.zero;
+            if (!loose && !late && !t.ServeJump && Mathf.Abs(through)<TrainingTrial.Dt*.75f) turn=Vector3.zero;
             turn.x=Mathf.Clamp(turn.x,-15,15);
             turn.y=Mathf.Clamp(turn.y,-17,17);
             turn.z=Mathf.Clamp(turn.z,-8,8);
             currentFlight.accumulated=turn;
             float freedom=Ramp(duration-elapsed,.016f,loose ? .20f : .176f);
-            if (!loose && !late) freedom*=Ramp(Mathf.Abs(through),.023f,.096f);
+            if (!loose && !late && !t.ServeJump) freedom*=Ramp(Mathf.Abs(through),.023f,.096f);
             var angles=(late ? turn : Vector3.Scale(turn,gain))*freedom;
             var q=Quaternion.Inverse(axes)*Quaternion.Euler(angles)*axes;
             SpinLink(hips,centre,q);

@@ -128,6 +128,7 @@ namespace ProjectVolley
         {
             get
             {
+                if(game.NetTouch!=null)return Names[game.NetTouch.player]+"  ·  "+score.Reason;
                 if(score.LastPlayer<0)return score.Reason;
                 string reason=score.Reason;
                 if(reason=="界内落地")
@@ -174,6 +175,11 @@ namespace ProjectVolley
             {
                 a="拦网中";
                 b="按住左键伸手，松开收手";
+            }
+            else if(game.Receiver<0 && game.Need==BeachAction.Hold)
+            {
+                a=LastPlay+"   ·   球碰网";
+                b="观察球是否过网";
             }
             else if(score.Touches==3 && score.LastTeam==0)
             {
@@ -237,7 +243,7 @@ namespace ProjectVolley
                     {
                         a=far && game.Until>.39f ? step+"   ·   保持蓄力" :
                             game.Until>.55f ? "保持蓄力" : "松开空格起跳";
-                        b=far ? "保持助跑，靠近球再起跳" : "空中左键扣球，右键轻拍";
+                        b=far && game.Until>.39f ? "保持助跑，靠近球再起跳" : "空中左键扣球，右键轻拍";
                     }
                     else
                     {
@@ -307,19 +313,24 @@ namespace ProjectVolley
             NoteHint(new Rect(800,100,445,37));
             Box(new Rect(22,537,1236,166),Night);
             var hit=sample.impact;
-            bool atTouch=hit!=null && hit.radius>0 && Mathf.Abs(cursor-(hit.tick-1+hit.fraction)*BeachMatch.Dt)<.00002f;
-            var label=atTouch ? "触球" : "帧 "+sample.tick;
+            bool extra=false;
+            foreach(var b in point.secondary)
+                if(cursor==b.Time){ hit=b;extra=true;break; }
+            bool atTouch=hit!=null && hit.radius>0 && cursor==hit.Time;
+            var label=extra ? hit.post ? "判分后碰球" : hit.fault ? "犯规触球" : "擦碰" : atTouch ? "触球" : "帧 "+sample.tick;
             Text(new Rect(47,544,400,35),$"{(clip?"精彩时刻":"整球回放")}     {cursor:0.000} / {point.End:0.00} s    ·   {label}",17,Gold);
             string who=sample.last<0?"准备":Names[sample.last]+"   第 "+sample.hits+" 次触球";
             string speed=atTouch ? $"{hit.incoming.magnitude*3.6f:0.0} → {hit.outgoing.magnitude*3.6f:0.0}" :
                 $"{sample.velocity.magnitude*3.6f:0.0}";
-            if(atTouch)who+="   "+sample.action;
+            if(extra)who=Names[hit.player]+"   "+label;
+            else if(atTouch)who+="   "+sample.action;
             Text(new Rect(445,544,789,35),$"{who}    /    球高 {sample.ball.y:0.00} m    /    球速 {speed} km/h",17,Paper,TextAnchor.MiddleRight);
             Box(new Rect(47,603,1186,6),Tile);
             float x=1186*cursor/Mathf.Max(.001f,point.End);
             Box(new Rect(47,603,x,6),Aqua);
             float decided=1186*point.decision*BeachMatch.Dt/point.End;
             Box(new Rect(45+decided,591,4,30),Coral);
+            foreach(var b in point.secondary)Box(new Rect(46+1186*b.Time/point.End,610,3,9),b.fault ? Coral : Aqua);
             foreach(int j in point.marks)Box(new Rect(45+1186*point.frames[j].MarkTime/point.End,595,4,22),Gold);
             Box(new Rect(43+x,593,8,25),Paper);
             Button(Play,paused?(cursor>=to?"空格   重播":"空格   播放"):"空格   暂停",true);

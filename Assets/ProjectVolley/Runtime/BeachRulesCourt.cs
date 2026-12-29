@@ -64,6 +64,9 @@ namespace ProjectVolley
             if(Ball.HitPost) Rules.Fault(Rules.LastPlayer,"触网柱");
             if(Rules.RallyOver) return false;
 
+            // The ball and fabric can bulge across the geometric plane
+            // together. This has not crossed through the crossing space.
+            if(Ball.OnMesh)return true;
             int side=Side(ball.z);
             if(OutsideLane!=0 && side!=Rules.LastTeam) return true;
             if(OutsideLane==0 && side==sideOfBall)

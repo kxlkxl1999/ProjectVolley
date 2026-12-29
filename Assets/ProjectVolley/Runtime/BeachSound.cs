@@ -20,8 +20,9 @@ namespace ProjectVolley
     // own resonances. A simultaneous heel strike must not repitch the ball.
     internal sealed class BeachSound : IDisposable
     {
-        internal const int Slide=8,Set=9,Spike=10,Serve=11,Poke=12,Block=13,Body=14,Pass=15,Net=16;
-        private readonly AudioClip[] clips=new AudioClip[Net+1];
+        internal const int Slide=8,Set=9,Spike=10,Serve=11,Poke=12,Block=13,Body=14,Pass=15,Net=16,Water=17,Brush=18;
+        private readonly AudioClip[] clips=new AudioClip[Brush+1];
+        private readonly float[] lastContact=new float[4];
         private readonly AudioSource[] sources=new AudioSource[16];
         private readonly float[] priorSpeed=new float[4],fall=new float[4],last=new float[5];
         private readonly float[] brakeUntil=new float[4],slideSpeed=new float[4];
@@ -54,6 +55,8 @@ namespace ProjectVolley
             clips[Body]=Leather("Glance",132,.036,.21,.61,131);
             clips[Pass]=audio.PlatformSound;
             clips[Net]=audio.NetSound;
+            clips[Water]=Splash();
+            clips[Brush]=Leather("Secondary impact",148,.031,.19,.57,193);
             for(int i=0;i<sources.Length;i++)
             {
                 var source=sources[i]=root.AddComponent<AudioSource>();
@@ -62,6 +65,21 @@ namespace ProjectVolley
                 source.spatialBlend=0;
                 source.bypassReverbZones=true;
             }
+        }
+
+        private static AudioClip Splash()
+        {
+            var c=new TrainingAudio.Contact(.49,561);
+            c.Noise(0,.056,.23,.78);
+            c.Noise(.022,.042,.63,.35);
+            c.Noise(.065,.081,.21,.32);
+            for(int i=0;i<12;i++)
+            {
+                double t=.048+.014*i+.003*(i%3);
+                c.Noise(t,.008,.52,.19-.009*i);
+                c.Thump(t,473+(199*i)%754,-154,.013,.085-.004*i);
+            }
+            return c.Clip("Shore splash",.60);
         }
 
         private static AudioClip Fingers()
@@ -137,6 +155,7 @@ namespace ProjectVolley
         {
             foreach(var source in sources)source.Stop();
             Array.Clear(lifted,0,lifted.Length);
+            for(int i=0;i<lastContact.Length;i++)lastContact[i]=-1;
             for(int i=0;i<5;i++)
             {
                 last[i]=-1;
@@ -175,6 +194,7 @@ namespace ProjectVolley
             if(g.LastActor>=0 && g.Impact!=null)
             {
                 var contact=g.Impact;
+                lastContact[contact.player]=contact.Time;
                 float impulse=(contact.outgoing-contact.incoming).magnitude;
                 int cue=g.Event switch {
                     "发球"=>Serve,"扣球"=>Spike,"轻拍"=>Poke,"拦网"=>Block,
@@ -184,6 +204,17 @@ namespace ProjectVolley
                 float touch=Mathf.InverseLerp(1,23,impulse);
                 float volume=cue==Set ? .54f : cue==Body ? .62f : cue==Poke ? .60f : 1;
                 Emit(g,contact.player,cue,contact.point,volume*Mathf.Lerp(.32f,1.05f,touch),cam);
+            }
+            // Separate body impacts can belong to one legal play. Keep the
+            // faint, nearly simultaneous pad contacts in the primary cue.
+            var brushes=g.Brushes;
+            if(brushes!=null)foreach(var hit in brushes)
+            {
+                if(hit.tick!=g.Tick || hit.Time-lastContact[hit.player]<.018f)continue;
+                float change=(hit.outgoing-hit.incoming).magnitude;
+                if(change<1.5f)continue;
+                lastContact[hit.player]=hit.Time;
+                Emit(g,hit.player,Brush,hit.point,Mathf.Lerp(.12f,.67f,Mathf.InverseLerp(1.5f,18,change)),cam);
             }
             if(net)Emit(g,4,Net,g.Ball.Position,Mathf.Lerp(.36f,1.25f,ballSpeed.magnitude/20),cam);
 
@@ -234,7 +265,16 @@ namespace ProjectVolley
                 int n=++variants[i];
                 Emit(g,i,brake ? 4+n%2 : (n+i)%4,p.feet,brake ? .165f : Mathf.Lerp(.064f,.162f,speed/5.6f),cam);
             }
-            if(g.Ball.Landed && (!landed || ballSpeed.y<-.75f && g.Ball.Velocity.y>=0) &&
+            var splash=g.Ball.Splash;
+            if(g.Ball.InSea)
+            {
+                if(g.Ball.FlightTime-splash.z<BeachMatch.Dt && g.Clock-last[4]>.025f)
+                {
+                    last[4]=g.Clock;
+                    Emit(g,4,Water,g.Ball.Position,Mathf.Lerp(.22f,.84f,splash.w),cam);
+                }
+            }
+            else if(g.Ball.Landed && (!landed || ballSpeed.y<-.75f && g.Ball.Velocity.y>=0) &&
                 g.Clock-last[4]>.085f)
                 Emit(g,4,7,g.Ball.Position,Mathf.Lerp(.066f,.30f,Mathf.Abs(ballSpeed.y)/10),cam);
         }
@@ -284,6 +324,8 @@ namespace ProjectVolley
 
         public void Dispose()
         {
+            if(clips[Water])UnityEngine.Object.Destroy(clips[Water]);
+            if(clips[Brush])UnityEngine.Object.Destroy(clips[Brush]);
             for(int i=Slide;i<Pass;i++)if(clips[i])UnityEngine.Object.Destroy(clips[i]);
         }
     }

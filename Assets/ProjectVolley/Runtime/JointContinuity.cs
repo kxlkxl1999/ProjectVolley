@@ -147,7 +147,7 @@ namespace ProjectVolley
         // At full extension the upper arms can brush the temple. Follow a
         // unilateral reach with a small lateral inclination at the neck;
         // the hands, their reach and their elbow planes are unaffected.
-        internal void MakeRoomForArm(float away=0)
+        internal void MakeRoomForArm(float away=0,bool setting=false)
         {
             float inclination=0;
             for (int i=0;i<2;i++)
@@ -155,9 +155,11 @@ namespace ProjectVolley
                 var arm=limbs[i];
                 Vector3 from=arm.upper.localPosition, axis=arm.fore.localPosition-from;
                 float u=Mathf.Clamp01(Vector3.Dot(head.localPosition-from,axis)/Mathf.Max(.01f,axis.sqrMagnitude));
-                float gap=Vector3.Distance(from+u*axis,head.localPosition)-.183f;
+                // A set brings the raised shoulder past the jaw while the
+                // head looks up. Start making space before the cuff passes it.
+                float gap=Vector3.Distance(from+u*axis,head.localPosition)-(setting ? .204f : .183f);
                 float relief=.5f*(Mathf.Sqrt(gap*gap+.008f*.008f)-gap);
-                inclination+=(1-2*i)*Mathf.Min(relief,.027f);
+                inclination+=(1-2*i)*Mathf.Min(relief,setting ? .047f : .027f);
             }
             Vector3 pivot=trunk.localPosition+trunk.localRotation*new Vector3(0,.533f,0);
             // Lean away from an approaching hitting shoulder before it
@@ -166,7 +168,52 @@ namespace ProjectVolley
             head.localPosition=pivot+turn*(head.localPosition-pivot);
         }
 
-        internal void SettleGrip() => HandRig.AlignThumbs(limbs[0].grip,limbs[1].grip);
+        // Let the inner fist finish coming back before the outer fingers
+        // close over it. During a crossover the two wrists arrive at quite
+        // different depths. A side-only close sweeps the two sets of
+        // curled fingers straight through each other for a few frames.
+        private void JoinPlatform()
+        {
+            var l=limbs[0];var r=limbs[1];
+            float wrap=Mathf.Min(l.grip.Wrap,r.grip.Wrap);
+            if(wrap<=.1f)return;
+            var delta=r.hand.localPosition-l.hand.localPosition;
+            float gap=delta.magnitude;
+            if(gap>=.35f)return;
+            var axis=(r.hand.localRotation*Vector3.forward+l.hand.localRotation*Vector3.forward)*.5f;
+            var across=(r.hand.localRotation*Vector3.up-l.hand.localRotation*Vector3.up)*.5f;
+            float blend=Ramp(wrap,.10f,.57f)*Ramp(gap,.35f,.143f)*
+                Ramp(axis.sqrMagnitude,.61f,.87f)*Ramp(across.sqrMagnitude,.51f,.85f);
+            if(blend<=0)return;
+            axis.Normalize();
+            across=Vector3.ProjectOnPlane(across,axis).normalized;
+            float width=Vector3.Dot(delta,across);
+            float open=Ramp(width,.068f,.132f);
+            // Keep the receiving plane centred on the selected ball line.
+            float toeIn=(r.hand.localRotation*Vector3.forward-l.hand.localRotation*Vector3.forward).magnitude;
+            float fan=.15f*Mathf.Max(0,toeIn-.059f);
+            float allowance=Mathf.Max(fan,.076f*Ramp(wrap,1,.39f));
+            float mismatch=Mathf.Abs(Vector3.Dot(delta,axis)-.017f);
+            float clear=.0695f+Mathf.Min(.095f,allowance+.053f*Ramp(mismatch,.034f,.148f));
+            var target=across*Mathf.Max(width,clear)+axis*Mathf.Lerp(.017f,.025f,open);
+            var adjust=.5f*blend*(target-delta);
+            for(int i=0;i<2;i++)
+            {
+                var arm=limbs[i];
+                var s=arm.upper.localPosition;
+                var wrist=arm.hand.localPosition+(2*i-1)*adjust;
+                var e=arm.fore.localPosition;
+                var elbow=BendArm(s,wrist,e,e-s,1);
+                PlaceArm(arm,s,elbow,wrist);
+                arm.hand.localPosition=wrist;
+            }
+        }
+
+        internal void SettleGrip()
+        {
+            HandRig.AlignThumbs(limbs[0].grip,limbs[1].grip);
+            HandRig.CoverFist(limbs[0].grip,limbs[1].grip);
+        }
 
         internal void FinishArticulation(int step,bool deferGrip=false)
         {
@@ -178,6 +225,7 @@ namespace ProjectVolley
                 frameStep = step;
             }
             bool first = step==0;
+            JoinPlatform();
             for (int i=0;i<2;i++)
             {
                 FinishLeg(i,first);

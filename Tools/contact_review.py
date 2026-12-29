@@ -77,7 +77,7 @@ def mix(a, b, w):
     return rig.add(a, rig.mul(rig.sub(b, a), w))
 
 
-def surfaces(p, q):
+def surfaces(p, q, modern=True):
     def local(key, xyz):
         return rig.add(p[key], rig.rotate(q[key], rig.mul(xyz, .001)))
 
@@ -96,7 +96,8 @@ def surfaces(p, q):
             yield f"{s}arm{i}", mix(p[palm], p[s+"fore"], i/9), .001*r
     # BodyContact.cs. The nose is a separate rounded face contact.
     for key, spheres in (
-        ("head", ((0, 23, 7, 106), (0, 78, -3, 84), (0, -49, 41, 71))),
+        ("head", ((0, 31, 12, 108), (0, 57, -5, 107), (0, -66, 54, 61)) if modern else
+                 ((0, 23, 7, 106), (0, 78, -3, 84), (0, -49, 41, 71))),
         ("chest", ((0, 184, 0, 126), (-57, 184, 0, 117), (57, 184, 0, 117),
                    (0, 370, 11, 132), (-86, 370, 6, 117), (86, 370, 6, 117),
                    (0, 452, 28, 108), (-106, 446, 19, 97), (106, 446, 19, 97)))):
@@ -242,7 +243,9 @@ def probe(h, rows, with_release=False, fit=None):
     model = rig.Rig(h)
     # Use time since the swept hit, not the first affected frame boundary.
     frames = rows[i-2:i+1+math.floor(FOLLOW*motion.HZ-tail)]
-    shell = [list(surfaces(*model.project(row))) for row in frames]
+    version = report.get("build", "").split(".")
+    modern = not all(n.isdigit() for n in version) or tuple(map(int, version)) >= (0, 10, 9)
+    shell = [list(surfaces(*model.project(row), modern)) for row in frames]
     centres = {name: (mix(b, a, tail), radius)
                for (_, a, _), (name, b, radius) in zip(shell[1], shell[2])}
     gaps = {name: math.dist(hit, x)-r-BALL for name, (x, r) in centres.items()}

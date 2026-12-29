@@ -692,10 +692,10 @@ namespace ProjectVolley
             // to coast between successive footprints during the approach.
             float flow=Mathf.Max(coast,Mathf.Max(w,chase));
             float brace=gather*gait.ChaseLoad*legs;
-            if (flow<=0 && !gait.Coasting && brace<=0 && !gait.FinishingSet) return Vector3.zero;
+            if (flow<=0 && !gait.Coasting && brace<=0 && !gait.FinishingSet && !gait.SandBrake) return Vector3.zero;
             var mass = BodyCentre();
             var shift = brace>0 ? gait.BraceChase(mass)*brace :
-                flow>0 || gait.FinishingSet ? gait.Carry(mass,flow,platformDrop) : gait.LongStep(mass);
+                flow>0 || gait.FinishingSet || gait.SandBrake ? gait.Carry(mass,flow,platformDrop) : gait.LongStep(mass);
             serveSupport = gait.ServeSupport;
             if (shift.sqrMagnitude < 1e-10f) return Vector3.zero;
             var beforeCarry=hips.localPosition;

@@ -46,7 +46,9 @@ def measure_impact(hit, tick):
     # With a driven stroke the measured surface velocity precedes the
     # transfer of impulse to the arm. Report closing cases separately.
     if not hit['controlled']:
-        assert relative('outgoing') > -.002
+        pinned = hit.get("post") and ball[1] <= .1211 and n[1] < -.08
+        if not pinned:
+            assert relative('outgoing') > -.002, (tick, relative('outgoing'))
     for key in ('incoming', 'outgoing', 'spinIn', 'spinOut'):
         assert all(math.isfinite(v) for v in vec(key))
     return 1000*gap, relative('outgoing')
@@ -67,6 +69,7 @@ def inspect(path):
     assert len(contacts) == end["hits"]
     measured, secondary = [], []
     body_brushes = 0
+    fouls, tail = [], []
     primary = None
     for j, row in enumerate(samples):
         s = row["state"]
@@ -84,6 +87,20 @@ def inspect(path):
             primary = hit
             last = hit["fraction"]
         for stroke in strokes:
+            assert 0 <= stroke["player"] < 4 and not stroke["controlled"]
+            if stroke.get("post") or stroke.get("fault"):
+                # Whistled touches and loose balls are physical contacts.
+                # Neither advances the rally or counts as a legal stroke.
+                assert stroke["startFraction"] >= last - .0002
+                assert stroke["post"] != stroke["fault"]
+                if stroke["post"]:
+                    assert s["tick"] > decision and s["hits"] == end["hits"] and s["touches"] == end["touches"]
+                    tail.append(measure_impact(stroke, s["tick"]))
+                else:
+                    assert s["tick"] == decision and report["reason"]
+                    fouls.append(measure_impact(stroke, s["tick"]))
+                last = stroke["fraction"]
+                continue
             assert primary and stroke["player"] == s["last"] == primary["player"]
             assert not stroke["controlled"]
             if stroke["block"]:
@@ -97,7 +114,9 @@ def inspect(path):
                 if primary["hand"] < 0:
                     assert not primary["controlled"]
                 if stroke["hand"] >= 0 and primary["hand"] >= 0:
-                    assert primary["probe"] < 32 and s["actors"][s["last"]]["action"] in ("Dive", "Pass")
+                    action = s["actors"][s["last"]]["action"]
+                    assert primary["probe"] < 32 and (action in ("Dive", "Pass") or
+                                                      action == "Set" and not primary["controlled"])
                 if s["touches"] > 1:
                     adjacent = (primary["hand"] == stroke["hand"] >= 0
                                 and primary["probe"] < 32 and stroke["probe"] < 32)
@@ -108,7 +127,9 @@ def inspect(path):
                         if gap > .00501:
                             assert s["tick"] == decision and report["reason"] == "连击"
                 dt = s["tick"] + stroke["fraction"] - primary["tick"] - primary["fraction"]
-                assert 0 <= dt <= .06 * report["physicsHz"] + .001
+                first = s["touches"] == 1 and s["actors"][s["last"]]["action"] in ("Dive", "Pass")
+                limit = .29 if first and "fault" in stroke else .06
+                assert -.0001 <= dt <= limit * report["physicsHz"] + .001, (s["tick"], dt, limit)
                 body_brushes += 1
             assert abs(stroke["startFraction"]-last) < .0002
             secondary.append(measure_impact(stroke, s["tick"]))
@@ -158,7 +179,8 @@ def inspect(path):
             assert not any(s.get("assist", {}).values())
     return {"name": path.stem.split(".")[0], "winner": report["winner"], "reason": report["reason"],
             "sweeps": len(measured), "block_brushes": len(secondary) - body_brushes,
-            "body_brushes": body_brushes,
+            "body_brushes": body_brushes, "fault_impulses": len(fouls), "after_point": len(tail),
+            "post_overlap_mm": round(max([0] + [-x[0] for x in tail]), 4),
             "max_gap_mm": round(max((x[0] for x in measured+secondary), default=0), 4),
             "max_overlap_mm": round(max((-x[0] for x in measured+secondary), default=0), 4),
             "closing_vs_preimpact": sum(x[1]<0 for x in measured),

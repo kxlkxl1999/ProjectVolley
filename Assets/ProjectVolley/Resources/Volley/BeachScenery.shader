@@ -4,6 +4,8 @@ Shader "ProjectVolley/Beach"
     {
         _Surface("Surface", Float) = 0
         _Cull("Culling",Float) = 0
+        [HideInInspector] _Ring("Entry",Vector) = (0,0,0,0)
+        [HideInInspector] _FloatAt("Ball",Vector) = (0,0,0,0)
     }
     SubShader
     {
@@ -23,6 +25,7 @@ Shader "ProjectVolley/Beach"
 
             CBUFFER_START(UnityPerMaterial)
                 float _Surface, _Cull;
+                float4 _Ring, _FloatAt;
             CBUFFER_END
             struct IN { float4 p:POSITION; half4 color:COLOR; float3 normal:NORMAL; };
             struct OUT { float4 pos:SV_POSITION; float3 p:TEXCOORD0; half3 pigment:COLOR; };
@@ -78,7 +81,8 @@ Shader "ProjectVolley/Beach"
                 float2 w=fwidth(q);
                 float pixel=max(w.x,w.y);
                 float t=_Time.y;
-                float shore=edge + (field(q*.28)-.5)*1.7 + .24*sin(t*1.28+q.x*.74+q.y*.31);
+                // Match VolleyBall.Offshore even when seeking a stopped replay.
+                float shore=edge+.48*sin(.62*q.x+.27*q.y)+.29*sin(.31*q.x-.94*q.y);
                 half3 sand=half3(.96,.762,.483);
                 if (shore<1)
                 {
@@ -115,9 +119,22 @@ Shader "ProjectVolley/Beach"
                 water+=half3(.51,.63,.64)*sparkle;
                 float foam=1-smoothstep(.02,.5,shore-.25*cap);
                 foam+=smoothstep(.91,.99,sin(shore*4.1+t*2+cap))*saturate(.44-shore*.13);
+                if (_Ring.w>0)
+                {
+                    float dt=_Ring.z;
+                    float radius=length(q-_Ring.xy);
+                    float front=radius-.07-1.38*dt/(1+.47*dt);
+                    float spray=(1-smoothstep(.018,.078+pixel,abs(front)))+
+                        .55*(1-smoothstep(.012,.05+pixel,abs(front+.135)));
+                    foam+=spray*_Ring.w*saturate(1-.94*dt);
+                    float rim=sqrt(saturate(.105*.105-_FloatAt.z*_FloatAt.z));
+                    float span=length(q-_FloatAt.xy);
+                    foam+=.72*(1-smoothstep(.009,.042+pixel,abs(span-rim-.01)));
+                    water*=1-.43*(1-smoothstep(.06,.2+pixel,span));
+                }
                 water=lerp(water,half3(.93,.99,.95),saturate(foam));
                 water=lerp(water,half3(.29,.67,.9),smoothstep(41,134,length(q)));
-                return lerp(sand,water,smoothstep(-.31,.025,shore+cap*.18));
+                return lerp(sand,water,smoothstep(-.145,.145,shore+(cap-.5)*.045));
             }
 
             half4 Frag(OUT i):SV_Target

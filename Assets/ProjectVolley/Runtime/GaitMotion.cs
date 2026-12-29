@@ -50,7 +50,7 @@ namespace ProjectVolley
         internal GaitMotion(bool sand=false) => this.sand=sand;
         internal float SandSupport { get; private set; }
         private float sandYaw;
-        private bool runningBack, sandPlant;
+        private bool runningBack, sandPlant,sandReceive;
 
         private readonly Foot[] feet = new Foot[2];
         internal readonly Shoe[] shoes = new Shoe[2];
@@ -96,6 +96,8 @@ namespace ProjectVolley
         // footwork reference must wait for a shoe to load again. Existing
         // drive and planned jumps already have their own support model.
         internal bool CoastOnRelease => airborne && steadyRelease;
+        internal bool SandBrake => sand && !sandPlant &&
+            ((airborne || absorb<release) && redirect || sandReceive && velocity.sqrMagnitude>4);
         internal bool FinishingSet => setterChase && (airborne || absorb<.202f && absorb<release);
         private float followSet;
         private float lastDrop, dropLine, dropRate;
@@ -297,7 +299,7 @@ namespace ProjectVolley
         internal void Tick(PlayerMotor player, float yaw, float dt, bool sidePass = false,
             bool recovering = false, bool turnInPlace = false, int reachSide = 0, float chaseDistance = 0,
             bool cutting = false, bool allowRedirect = false, bool runningSet = false, float throughSet = 0,
-            float loosen = 0, bool serveExit = false, float sandJump = -1)
+            float loosen = 0, bool serveExit = false, float sandJump = -1,bool receive=false)
         {
             relaxed=Mathf.Lerp(relaxed,loosen,1-Mathf.Exp(-dt*12));
             if (!approaching && !serving) stride = default;
@@ -311,6 +313,7 @@ namespace ProjectVolley
             if ((player.Feet-origin).sqrMagnitude > .16f) Reset(player.Feet,yaw);
             origin = player.Feet;
             sandPlant=sand && player.Grounded && sandJump>=0 && sandJump<=.128f;
+            sandReceive=sand && receive && !sandPlant;
             if (pending)
             {
                 // A dedicated action owned the preceding frame.
@@ -469,6 +472,15 @@ namespace ProjectVolley
                 // Age counts steps, not seconds. One foot lands on each beat.
                 // On stopping, finish the returning foot rather than freezing it.
                 float cadence = 1.56f+.38f*speed+.62f*retreat+1.92f*shuffle;
+                if(sand)
+                {
+                    // Shorter strides keep the returning foot close enough
+                    // to arrest a cut. The long indoor flight leaves both
+                    // feet off the ground through most of a sand stop.
+                    float running=Ease((speed-1.36f)/2.14f);
+                    float brake=Ease((-Vector3.Dot(velocity.normalized,acceleration)-2)/8);
+                    cadence+=running*(.78f+.34f*brake)*(1-.46f*shuffle);
+                }
                 rate = Mathf.Lerp(cadence,5.4f,settle*(1-Ease(speed/1.5f)));
                 if (!travel) rate = Mathf.MoveTowards(Mathf.Max(2.8f,rate),5.4f,dt*25);
                 // A landing begins with a fast catch step. Lower cadence
@@ -507,6 +519,7 @@ namespace ProjectVolley
                     rate = Mathf.Max(rate,Mathf.Max(speed/.45f,chase*Mathf.Max(push,collect)));
                 }
                 support = .654f+.09f*dash-.145f*retreat-.357f*shuffle;
+                if(sand)support+=.054f*shuffle;
                 duty = square ? 1 : Mathf.Min(1,support*rate/Mathf.Max(.1f,speed));
                 for (int i=0;i<2;i++) Advance(i,travel,dt);
                 if (pivot && turnFoot>=0)
@@ -711,10 +724,12 @@ namespace ProjectVolley
                 else dropLine += dt*dropRate;
                 lastDrop = platformDrop;
                 bool clear = feet[0].swinging && feet[1].swinging;
-                if (clear && !lastClear && measured && !load && blend>.95f)
+                if (clear && !lastClear && measured && !load && (blend>.95f || sandReceive && (blend>.58f || velocity.sqrMagnitude>4)))
                 {
                     float span = dt+(2-Mathf.Max(feet[0].age,feet[1].age))/rate;
-                    if (span>.06f && span<.21f)
+                    // A short load on a trailing foot sometimes leaves almost
+                    // a full step until the opposite sole takes weight.
+                    if (span>.06f && span<(sandReceive ? .27f : .21f))
                     {
                         launch = previousCentre;
                         // Account for the push into the next step and the
@@ -722,7 +737,7 @@ namespace ProjectVolley
                         // heading at toe-off, including on a sharp turn.
                         var pace = velocity+acceleration*(.5f*span)-.75f*shift/span;
                         launchSpeed = Vector3.Lerp(pace,centreSpeed,.23f);
-                        launchSpeed.y = 4.905f*span;
+                        launchSpeed.y = 4.905f*Mathf.Min(span,.21f);
                         push = Vector3.ClampMagnitude(centreSpeed-launchSpeed,1.5f);
                         flight = 0;
                         redirect = freeRun;
@@ -750,7 +765,8 @@ namespace ProjectVolley
                     float span = Mathf.Lerp(.115f,.245f,give);
                     float reserve = Mathf.Lerp(.035f,.047f,give);
                     if (reach>span) delta *= (span+reserve*(1-Mathf.Exp((span-reach)/reserve)))/reach;
-                    float slack = up<0 ? (redirect ? .068f : .053f) : (redirect ? .052f : .026f);
+                    float slack = sandReceive ? .082f :
+                        up<0 ? (redirect ? .068f : .053f) : (redirect ? .052f : .026f);
                     if (Mathf.Abs(up)>slack)
                         up = Mathf.Sign(up)*(slack+.014f*(1-Mathf.Exp((slack-Mathf.Abs(up))/.014f)));
                     shift = delta+Vector3.up*up;
@@ -761,7 +777,7 @@ namespace ProjectVolley
                         float recover = Mathf.Clamp(platformDrop-dropLine,-.05f,.05f);
                         shift += world*new Vector3(0,1,.28f)*(.85f*recover);
                     }
-                    if (!clear || load || (!setterChase && blend<.92f) || flight>.21f)
+                    if (!clear || load || (!setterChase && !sandReceive && blend<.92f) || flight>(sandReceive ? .27f : .21f))
                     {
                         airborne = false;
                         impact = shift;
@@ -825,6 +841,17 @@ namespace ProjectVolley
             {
                 float carry=airborne ? 1 : 1-Ease(absorb/.2f);
                 strength=Mathf.Lerp(strength,1,carry);
+            }
+            if(SandBrake)
+            {
+                // Lowering the arms can finish earlier than the stop. Keep
+                // lateral momentum through that pose change while releasing
+                // the vertical allowance for the low passing platform.
+                float follow=airborne ? 1 : 1-Ease((absorb-.045f)/.285f);
+                var carried=shift*Mathf.Lerp(strength,1,follow);
+                float weight=sandReceive ? (airborne ? 1 : 1-Ease(absorb/.115f)) : 0;
+                carried.y=shift.y*Mathf.Lerp(strength,1,weight);
+                return inverse*carried;
             }
             return inverse*shift*strength;
         }
@@ -1037,6 +1064,17 @@ namespace ProjectVolley
                     float lateral = -side*(inverse*velocity).x;
                     if (lateral>2.25f)
                         progress = Mathf.Max(progress,Mathf.Clamp01(side*(inverse*(toe-origin)).x/.484f));
+                }
+                // A wide lateral footprint can already exceed the reach
+                // heuristic on the step it lands. Let a newly loaded foot
+                // take weight before treating it as the trailing toe.
+                if(sand && sandReceive && feet[1-i].swinging && foot.age<.076f*rate)
+                {
+                    var lever=foot.anchor-origin;
+                    lever.y=0;
+                    if(lever.sqrMagnitude<.555f*.555f &&
+                        Vector3.Dot(lever,velocity.normalized)>-.31f)
+                        progress=Mathf.Min(progress,.997f);
                 }
                 float push = effort*(37+8*dash-25*low);
                 foot.roll = touch*(1-Ease(progress/.31f)) + push*Ease((progress-.36f)/.65f);

@@ -118,6 +118,7 @@ namespace ProjectVolley
                         if(k>=18 && (k<=38 || k%3==0))
                         {
                             PresentLive();
+                            rigs[0].SetFirstPerson(false);
                             Look(new Vector3(2.69f,2.31f,-1.14f),new Vector3(0,1.88f,-.30f),57);
                             yield return null;
                             shot("chase/"+code+"_"+k.ToString("D3"));

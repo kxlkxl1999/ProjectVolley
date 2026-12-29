@@ -116,7 +116,7 @@ namespace ProjectVolley
                 float sign = drill.EndsWith("-R",StringComparison.Ordinal) ? 1 : -1;
                 Vector3 centre = trial.Player.Feet + Vector3.right * (trial.IsDive ? 1.83f : .92f)*sign;
                 if(trial.IsServe)
-                centre=trial.Player.Feet+Vector3.forward*(trial.ServeJump ? 1.55f : .16f);
+                centre=trial.Player.Feet+Vector3.forward*(trial.ServeJump ? 2.55f : .16f);
             int filmEnd=first+(count-1)*stride;
                 int trackEnd=full && take!=null ? Mathf.Max(filmEnd,take.Count-1) : filmEnd;
                 // The taller toss can keep the ball in flight beyond the
@@ -257,12 +257,15 @@ namespace ProjectVolley
                         // A baseline serve would put a rear low camera
                         // outside the hall. Keep a fixed lateral view of
                         // both shoes through the approach and recovery.
-                        camera.fieldOfView = trial.IsServe ? 41 : 35;
+                        camera.fieldOfView = trial.ServeJump ? 46 : trial.IsServe ? 41 : 35;
                         camera.transform.position = centre + (trial.IsServe ?
                             new Vector3(5.25f,.29f,.84f) : new Vector3(0,.29f,-4.25f));
                         camera.transform.LookAt(centre+Vector3.up*.86f);
                         if (!SaveFrame(camera,id,floor)) throw new InvalidDataException("Empty ground view");
-                        camera.transform.position = centre + Vector3.up*5.8f;
+                        // Keep the end line and the whole run-up in one
+                        // fixed view, including the forward landing step.
+                        if(trial.ServeJump)camera.fieldOfView=58;
+                        camera.transform.position = centre + Vector3.up*(trial.ServeJump ? 8 : 5.8f);
                         camera.transform.rotation = Quaternion.LookRotation(Vector3.down,Vector3.forward);
                         if (!SaveFrame(camera,id,overhead)) throw new InvalidDataException("Empty overhead view");
                     }

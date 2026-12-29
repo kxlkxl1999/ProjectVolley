@@ -36,15 +36,26 @@ namespace ProjectVolley
             public Vector3 goal;
             public Quaternion spin;
             public NetState net;
+            public Vector4 splash;
             public string action;
             public float Time => tick*BeachMatch.Dt;
             public bool HasImpact => impact!=null && impact.tick==tick && impact.radius>0;
-            public float MarkTime => HasImpact ? (tick-1+impact.fraction)*BeachMatch.Dt : Time;
+            public float MarkTime => HasImpact ? impact.Time : Time;
         }
         internal sealed class Point
         {
             internal readonly List<Frame> frames=new List<Frame>();
             internal readonly List<int> marks=new List<int>();
+            // Keep scoring contacts separate from secondary impacts. The latter
+            // are useful inspection points, but do not add to the hit counter.
+            internal readonly List<BeachMatch.ContactEvent> secondary=new List<BeachMatch.ContactEvent>();
+            internal void Append(Frame f)
+            {
+                frames.Add(f);
+                if(f.brushes==null)return;
+                foreach(var b in f.brushes)
+                    if(b!=null && b.tick==f.tick && b.radius>0)secondary.Add(b);
+            }
             internal readonly List<byte[]> poses=new List<byte[]>();
             internal readonly List<MotionInput> inputs=new List<MotionInput>();
             internal int highlight,server,set,us,them,winner,number,seed,decision;
@@ -55,6 +66,28 @@ namespace ProjectVolley
             internal long file=-1;
             internal bool imported;
             internal float End => frames.Count==0 ? 0 : frames[frames.Count-1].Time;
+            internal float StepTime(float cursor,int direction)
+            {
+                int i=At(cursor);
+                if(direction>0)i=Math.Min(frames.Count-1,i+1);
+                else if(frames[i].Time>=cursor)i=Math.Max(0,i-1);
+                return frames[i].Time;
+            }
+
+            internal float NextMark(float cursor,int direction)
+            {
+                // The cursor comes from the same stored float when seeking.
+                // A dead zone here can swallow a mark on either side of a tick.
+                float next=direction>0 ? End : 0;
+                void Consider(float t)
+                {
+                    if(direction>0 ? t>cursor && t<next : t<cursor && t>next)next=t;
+                }
+                foreach(int j in marks)Consider(frames[j].MarkTime);
+                foreach(var hit in secondary)Consider(hit.Time);
+                return next;
+            }
+
             internal int At(float t)
             {
                 int low=0,high=frames.Count-1;
@@ -132,7 +165,7 @@ namespace ProjectVolley
             var q=Current;
             if(g.Tick>0) q.inputs.Add(controls);
             var frame=new Frame{tick=g.Tick,ball=g.Ball.Position,velocity=g.Ball.Velocity,
-                spin=g.Ball.Rotation,net=g.Ball.Net,action=g.Event,last=g.Rules.LastPlayer,actor=g.LastActor,
+                spin=g.Ball.Rotation,net=g.Ball.Net,splash=g.Ball.Splash,action=g.Event,last=g.Rules.LastPlayer,actor=g.LastActor,
                 netTouch=g.NetTouch?.tick==g.Tick ? g.NetTouch : null,
                 brushes=g.Brushes,impact=g.LastActor>=0 && g.Impact?.tick==g.Tick ? g.Impact : null,
                 hits=g.Hits,touches=g.Rules.Touches,angular=g.Ball.Spin,actors=new Actor[4],
@@ -162,7 +195,7 @@ namespace ProjectVolley
                 q.us=g.Rules.Points(0);q.them=g.Rules.Points(1);
                 if(q.marks.Count==0)q.highlight=q.frames.Count;
             }
-            q.frames.Add(frame);
+            q.Append(frame);
             int j=0;
             foreach(var node in nodes)
             {
@@ -207,6 +240,7 @@ namespace ProjectVolley
                 nodes[n].localScale=Vector3.Lerp(Vec(a,j+7),Vec(b,j+7),f);
             }
             v.net=NetState.Lerp(v.net,w.net,f);
+            if(w.splash.w>0 && v.net.time>=w.splash.z)v.splash=w.splash;
             v.spin=Quaternion.Slerp(v.spin,w.spin,f);
             if(i!=k)FollowFlight(ref v,w,time);
             return v;
@@ -221,7 +255,20 @@ namespace ProjectVolley
             for(int i=main ? -1 : 0;i<count;i++)
             {
                 var hit=i<0 ? w.impact : w.brushes[i];
-                float mark=(hit.tick-1+hit.fraction)*BeachMatch.Dt;
+                float mark=hit.Time;
+                // A change of direction at the tape or on landing may be
+                // followed by a second hit in the very same physics step.
+                float begin=(hit.tick-1+hit.startFraction)*BeachMatch.Dt;
+                if(begin>start && begin<mark)
+                {
+                    if(time<begin)
+                    {
+                        v.ball=Vector3.Lerp(v.ball,hit.from,Mathf.InverseLerp(start,begin,time));
+                        return;
+                    }
+                    v.ball=hit.from;
+                    start=begin;
+                }
                 if(time<mark)
                 {
                     float f=Mathf.InverseLerp(start,mark,time);

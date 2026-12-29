@@ -7,7 +7,7 @@ namespace ProjectVolley
     internal sealed class BodySurface
     {
         private static readonly float[] Core = {
-            .106f,.084f,.071f, .126f,.117f,.117f, .132f,.117f,.117f, .108f,.097f,.097f, .020f,
+            .108f,.107f,.061f, .126f,.117f,.117f, .132f,.117f,.117f, .108f,.097f,.097f, .020f,
             .062f, .120f,.102f,.102f
         };
         private static readonly float[] Side = {
@@ -41,9 +41,11 @@ namespace ProjectVolley
         internal void ContactBody(BodySurface body)
         {
             var p=body.position;
-            p[0]=head.TransformPoint(0,.023f,.007f);
-            p[1]=head.TransformPoint(0,.078f,-.003f);
-            p[2]=head.TransformPoint(0,-.049f,.041f);
+            // Fit the forehead, occiput and chin to the underlying head
+            // mesh. Hair tips alone must not decide a point.
+            p[0]=head.TransformPoint(0,.031f,.012f);
+            p[1]=head.TransformPoint(0,.057f,-.005f);
+            p[2]=head.TransformPoint(0,-.066f,.054f);
             p[3]=trunk.TransformPoint(0,.184f,0);
             p[4]=trunk.TransformPoint(-.057f,.184f,0);
             p[5]=trunk.TransformPoint( .057f,.184f,0);

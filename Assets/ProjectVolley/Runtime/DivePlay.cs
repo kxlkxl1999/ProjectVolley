@@ -812,6 +812,55 @@ namespace ProjectVolley
                 if(j>=2 && delta.sqrMagnitude<1e-10f)break;
                 MoveSaveMass(time,delta);
             }
+            if(time<.20f)
+            {
+                var centre=BodyCentre();
+                for(int i=0;i<2;i++)FinishDiveArm(i,time);
+                // While airborne, extending one arm redistributes the mass
+                // without injecting a new impulse into its trajectory.
+                var correction=centre-BodyCentre();
+                float free=Ramp(age,beachContact-.04f,beachContact)*Ramp(time,DiveBrace+.06f,DiveBrace);
+                if(free>0)TranslatePose(correction*free,false);
+            }
+        }
+
+        private void FinishDiveArm(int i,float time)
+        {
+            // The last centimetres of a save are a rotation at the elbow,
+            // not a linear extension of the two bones. Carry last tick's
+            // flexion and hinge across the straight-arm singularity.
+            var previous=nextFrame.spans[i];
+            if(previous.sqrMagnitude<.03f)return;
+            var limb=limbs[i];
+            var shoulder=limb.upper.localPosition;
+            var wrist=limb.hand.localPosition;
+            var axis=wrist-shoulder;
+            float length=axis.magnitude;
+            float prior=Vector3.Angle(nextFrame.forearms[i],previous);
+            float want=Mathf.Acos(Mathf.Clamp01(length/.628f))*Mathf.Rad2Deg;
+            float free=Ramp(time,.20f,.129f);
+            const float maxRate=540*TrainingTrial.Dt;
+            float delta=Mathf.Max(want,3f)-prior;
+            float target=prior+maxRate*(float)System.Math.Tanh(delta/maxRate);
+            float bend=Mathf.Lerp(want,target,free);
+            if(want>6 && Mathf.Abs(bend-want)<.002f && length<.612f)return;
+            var pole=limb.fore.localPosition-(shoulder+wrist)*.5f;
+            var carry=Quaternion.FromToRotation(previous,axis)*
+                Vector3.ProjectOnPlane(-nextFrame.forearms[i],previous).normalized;
+            float certainty=Ramp(pole.magnitude,.008f,.047f);
+            if(carry.sqrMagnitude>.5f)
+                pole=Vector3.RotateTowards(carry,pole.normalized,.135f*certainty,0);
+            if(pole.sqrMagnitude<.01f)pole=Vector3.Cross(axis.normalized,nextFrame.elbows[i]);
+            float span=.628f*Mathf.Cos(bend*Mathf.Deg2Rad);
+            float excess=length-span;
+            float slide=.017f*(float)System.Math.Tanh(.54f*excess/.017f);
+            var direction=axis.normalized;
+            shoulder+=direction*slide;
+            wrist=shoulder+direction*span;
+            var elbow=SaveJoint(shoulder,wrist,pole,.314f,.061f,.012f);
+            limb.shoulder.localPosition=shoulder;
+            PlaceArm(limb,shoulder,elbow,wrist);
+            limb.hand.localPosition=wrist;
         }
 
         // Post after the slide. The palm on the stepping side clears the

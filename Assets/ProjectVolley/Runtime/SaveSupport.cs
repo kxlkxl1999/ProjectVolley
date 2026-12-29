@@ -317,12 +317,48 @@ namespace ProjectVolley
             }
         }
 
+        // In a shoulder roll the knees pass beside the ribs. The lead
+        // hip used to fold straight through the jersey when both heels
+        // rose above the pelvis. Move the whole free leg about the hip,
+        // preserving knee bend and the ankle socket.
+        private void OpenRollingHip(float time)
+        {
+            float free=Ramp(time,.143f,.235f)*Ramp(time,.482f,.308f);
+            if(free<=0)return;
+            var frame=trunk.localRotation;
+            for(int i=0;i<2;i++)
+            {
+                var leg=limbs[i];
+                var hip=leg.thigh.localPosition;
+                var line=leg.calf.localPosition-hip;
+                var local=Quaternion.Inverse(frame)*line;
+                float close=Ramp(local.y,.112f,.355f)*free;
+                if(close<=0)continue;
+                float side=2*i-1;
+                float margin=(.134f-side*local.x);
+                local.x+=side*close*.5f*(margin+Mathf.Sqrt(margin*margin+.011f*.011f));
+                float excess=local.y-.189f;
+                local.y-=close*.5f*(excess+Mathf.Sqrt(excess*excess+.028f*.028f));
+                local.z=Mathf.Sqrt(Mathf.Max(.001f,line.sqrMagnitude-local.x*local.x-local.y*local.y));
+                var rotation=Quaternion.FromToRotation(line,frame*local);
+                var knee=hip+rotation*line;
+                var shoe=leg.shoe;
+                var foot=hip+rotation*(shoe.localPosition-hip);
+                var pose=rotation*shoe.localRotation;
+                var ankle=foot+pose*Vector3.up*.097f;
+                Segment(leg.thigh,hip,knee);
+                Segment(leg.calf,knee,ankle);
+                shoe.SetLocalPositionAndRotation(foot,pose);
+            }
+        }
+
         private void ShoulderCarry(float time,int hand)
         {
             float weight=1-Ramp(time,.699f,.85f);
             if (weight<=0) return;
             float y=RollMass(time);
             TuckAroundShoulder(time,y);
+            OpenRollingHip(time);
             var target=new Vector3(
                 hand*.125f*(1-Ramp(time,.212f,.824f)),y,
                 .068f+.106f*Ramp(time,.08f,.644f));

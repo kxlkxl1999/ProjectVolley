@@ -13,6 +13,9 @@ namespace ProjectVolley
         private static readonly Vector3 East = Vector3.right;
         private readonly Transform scenery;
         private readonly WovenNet cloth;
+        private readonly Material water;
+        private static readonly int Ring=Shader.PropertyToID("_Ring");
+        private static readonly int FloatAt=Shader.PropertyToID("_FloatAt");
 
         internal BeachScenery(Transform root)
         {
@@ -31,7 +34,7 @@ namespace ProjectVolley
 
             var sand = new Paint();
             sand.Deck(Vector3.zero,156,156,0xffffff);
-            sand.Build(scenery,shader,"Sea and playing surface",2);
+            water=sand.Build(scenery,shader,"Sea and playing surface",2);
 
             // Preserve the 2.43 m cable height. The 9 m antenna spacing
             // becomes 8 m; the mesh beyond the antenna ends at x = 4.267.
@@ -63,8 +66,14 @@ namespace ProjectVolley
             distant.Build(scenery,shader,"Islands and sails",0,false);
         }
 
-        internal void Present(NetState state)
+        internal void Present(NetState state,Vector3 ball,Vector4 splash)
         {
+            if(splash.w>0)
+            {
+                splash.z=Mathf.Max(state.time-splash.z,0);
+                water.SetVector(FloatAt,new Vector4(ball.x,ball.z,ball.y,0));
+            }
+            water.SetVector(Ring,splash);
             // Project world-space impact centres onto the undeformed mesh.
             // NetState is passed by value; no part of the physics state changes.
             state.recent.point.x /= NetScale;
@@ -285,7 +294,7 @@ namespace ProjectVolley
                 }
             }
 
-            internal void Build(Transform root,Shader shader,string name,int surface,bool cast=true)
+            internal Material Build(Transform root,Shader shader,string name,int surface,bool cast=true)
             {
                 var mesh=new Mesh { name=name };
                 if (vertices.Count>65534) mesh.indexFormat=IndexFormat.UInt32;
@@ -303,6 +312,7 @@ namespace ProjectVolley
                 var renderer=part.AddComponent<MeshRenderer>();
                 renderer.sharedMaterial=material;
                 renderer.shadowCastingMode=cast && surface==0 ? ShadowCastingMode.TwoSided : ShadowCastingMode.Off;
+                return material;
             }
         }
     }

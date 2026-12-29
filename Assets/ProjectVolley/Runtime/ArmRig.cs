@@ -162,7 +162,8 @@ namespace ProjectVolley
         }
 
         internal void RaiseArms(float left, float right, float forward, float lateral, float overhead,
-            HandShape shape, float pulse = 0, bool setter = false,float lowMix=0, float reachOpen=0)
+            HandShape shape, float pulse = 0, bool setter = false,float lowMix=0, float reachOpen=0,
+            bool overExisting=false)
         {
             bool both = Mathf.Min(left,right) > .01f;
             for (int i = 0; i < 2; ++i)
@@ -175,7 +176,12 @@ namespace ProjectVolley
                 float mix = shape == HandShape.Platform ? 1 : lowMix;
                 float shrug = Mathf.Lerp(.012f+.043f*high,.043f,mix);
                 float reach = Mathf.Clamp(forward*.118f,-.036f,.06f);
-                var shoulder = MoveShoulder(limb,side,shrug*w,reach*w,Mathf.Lerp(.012f,.032f,mix)*w);
+                // A one-handed adjustment is layered over an already
+                // raised platform. Zero weight must preserve both shoulders.
+                var prior=overExisting ? Quaternion.Inverse(trunk.localRotation)*
+                    (limb.upper.localPosition-trunk.localPosition) : new Vector3(side*.201f,.483f,0);
+                var shoulder = MoveShoulder(limb,side,Mathf.Lerp(prior.y-.483f,shrug,w),
+                    Mathf.Lerp(prior.z,reach,w),Mathf.Lerp(.201f-side*prior.x,Mathf.Lerp(.012f,.032f,mix),w));
 
                 // Preserve the calibrated palm target. The wrist follows its own
                 // orientation and the elbow bends around the moving shoulder.
@@ -211,6 +217,8 @@ namespace ProjectVolley
                 limb.hand.localPosition = wrist;
                 if (lowMix<1) limb.grip.Pose(shape,w*(1-lowMix),pulse);
                 if (lowMix>0) limb.grip.Pose(HandShape.Platform,w*lowMix,pulse);
+                if(overExisting)
+                    offset+=limb.hand.localRotation*Vector3.forward*((1-w)*palmOffset[i].magnitude);
                 palmOffset[i] = root.TransformDirection(offset);
             }
         }

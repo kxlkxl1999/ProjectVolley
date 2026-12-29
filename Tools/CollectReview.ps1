@@ -27,9 +27,11 @@ $env:PYTHONUTF8 = '1'
 $turns = & python -B (Join-Path $PSScriptRoot 'turn_review.py') --cuts
 if ($LASTEXITCODE -or !$turns) { throw 'Missing turn tests' }
 $pics = ('DEF-002-L','DEF-002-R','DEF-005','DEF-009','ATK-001','BLK-001','REC-005-L','SET-001','SRV-005','RUN-10',
-    'SRV-001','SRV-004','ATK-002','ATK-004','REC-003-R','SET-008' |
+    'SRV-001','SRV-004','ATK-002','ATK-004','REC-003-R','SET-008',
+    'SET-004','SRV-002','BLK-003','ATK-005','REC-003-L','SET-002' |
     ForEach-Object { $_ + ':0:0:67:7' }) -join ','
-$latePics = ('ATK-001','ATK-002','ATK-005','SRV-004','SRV-005','SET-008' |
+$latePics = ('ATK-001','ATK-002','ATK-005','SRV-004','SRV-005','SET-008',
+    'SET-004','DEF-002-L','DEF-002-R','SRV-002' |
     ForEach-Object { $_ + ':0:129:61:3' }) -join ','
 $base = '-auditFull -auditGait -auditSuite -auditOnly -batchmode'
 $pro = "$base -auditPro -auditIntent -auditMotion $turns"

@@ -149,10 +149,13 @@ namespace ProjectVolley
                 var speed=CushionSpeed(--cushionTicks);
                 if (!Player.Grounded)
                     Body.FlightRecoil(Ball.Velocity-speed,Ball.Position-r.surfaceNormal*VolleyBall.Radius,0);
-                Ball.Strike(Ball.Position,speed,Ball.Spin);
+                float remaining=cushionTicks+1;
+                var turn=IsSet ? Vector3.Lerp(Ball.Spin,r.requestedSpin,1/remaining) : Ball.Spin;
+                Ball.Strike(Ball.Position,speed,turn);
             }
             if (cushionTicks==0)
             {
+                r.launchSpin=Ball.Spin;
                 r.releaseTime=Clock-Dt;
                 r.releasePoint=Ball.Position;
             }
@@ -195,6 +198,15 @@ namespace ProjectVolley
                 float opening=(holding ? 760 : 620)*Mathf.Deg2Rad*TrainingTrial.Dt;
                 float limit=.630f*Mathf.Cos(Mathf.Max(.116f,half-opening));
                 var axis=wrist-shoulder;
+                if(!holding && axis.magnitude>.568f)
+                {
+                    // Preserve the loaded span. Once the pads unload,
+                    // ease out the last centimetres of extension before
+                    // the sharp increase in elbow speed near lockout.
+                    float tail=axis.magnitude-.568f;
+                    float relaxed=.568f+.029f*(1-Mathf.Exp(-tail/.029f));
+                    limit=Mathf.Min(limit,Mathf.Lerp(axis.magnitude,relaxed,protraction));
+                }
                 if (holding) shoulder+=axis.normalized*Mathf.Clamp(axis.magnitude-limit,0,.004f);
                 offset=Quaternion.Inverse(trunk.localRotation)*(shoulder-trunk.localPosition);
                 int side=2*i-1;
