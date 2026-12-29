@@ -224,6 +224,8 @@ namespace ProjectVolley
             var note=list.Selected;
             Check(note.trialId==one.id && note.voiceCount==3 && note.voiceNumber==3,"voice index");
             yield return Press(Key.Enter);
+            Check(one.openingDraw==0 && two.openingDraw>one.openingDraw &&
+                c.point.openingDraw==one.openingDraw && c.point.seed==one.seed,"saved random cursor");
             Check(c.InArchive && c.paused && c.cursor==v.time && c.lens==1 && c.clip &&
                 Vector3.Distance(c.view.transform.position,v.position)<.0001f &&
                 Quaternion.Angle(c.view.transform.rotation,v.rotation)<.1f && c.view.fieldOfView==v.fov &&
@@ -466,10 +468,14 @@ namespace ProjectVolley
             Directory.CreateDirectory(c.auditDirectory);
             if(Array.IndexOf(args,"-beachChase")>=0)
             {
-                yield return c.CheckChase(folder,SaveSmall);
-                Debug.Log("Beach boundary PASS");
+                // A failed scenario still needs its replay, and must not
+                // strand the diagnostic player before the remaining cases.
+                var errors=new System.Collections.Generic.List<string>();
+                yield return c.CheckChase(folder,SaveSmall,errors.Add);
+                if(errors.Count==0)Debug.Log("Beach boundary PASS");
+                else Debug.LogError("Beach boundary failures "+string.Join(", ",errors));
                 c.Close();
-                Application.Quit(0);
+                Application.Quit(errors.Count==0 ? 0 : 1);
                 yield break;
             }
             if(Array.IndexOf(args,"-beachStandard")>=0)

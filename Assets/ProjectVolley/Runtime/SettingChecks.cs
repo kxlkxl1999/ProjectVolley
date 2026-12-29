@@ -41,6 +41,8 @@ namespace ProjectVolley
                         Pass = press && !fast, RightClick = press && fast,
                         SetTarget = n == 10 ? number : 0
                     });
+                    if(!move && drill==Drill.OneSet && t.Report.contacted && t.Ball.NetHits==0)
+                        throw new InvalidOperationException("Standing reach intercepted the set before the tape");
                     if (jump && t.Report.passed && !t.Player.Grounded && t.Clock-t.Report.contactTime<.16f)
                     {
                         // Check the final pressed pose, including the airborne
@@ -228,9 +230,19 @@ namespace ProjectVolley
                 if (!back.passed || back.landingCenter.z > -2.5f || back.landingCenter.z < -3f)
                     throw new InvalidOperationException($"Set behind the line: #{number}, {back.landingCenter}");
             }
-            if (Play(Drill.LowSet,true,move:false).contacted ||
-                Play(Drill.OneSet,true,move:false).contacted)
-                throw new InvalidOperationException("Preparing or standing still must not rescue an unreachable pass");
+            if (Play(Drill.LowSet,true,move:false).contacted)
+                throw new InvalidOperationException("Standing reach rescued a distant low pass");
+            // The high ball is unreachable without a jump. It clips the
+            // tape, leaves the mesh, then brushes the stationary foot.
+            // Preserve that passive rebound without granting a set.
+            var missed=Play(Drill.OneSet,true,move:false);
+            if(missed.passed || missed.jumps!=0 || !missed.contacted || missed.passiveTouches!=1 ||
+                t.Ball.NetHits!=1 || missed.contactSurface!="右脚" ||
+                missed.contactTime<missed.predictedTime+.18f ||
+                missed.contactPoint.y<VolleyBall.Radius || missed.contactPoint.y>.19f ||
+                missed.incoming.y>=0 || missed.incoming.z>=0 || missed.outgoing.z<=0)
+                throw new InvalidOperationException($"Stationary set: {missed.action} {missed.contactSurface} " +
+                    $"time={missed.contactTime:F3} height={missed.contactPoint.y:F3} net={t.Ball.NetHits}");
             // #46: a runner braking before the drifting ball arrives. No
             // pre-feed start, no injected transform, no changing an early
             // low platform to a high set just because it passes the brow.

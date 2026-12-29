@@ -130,6 +130,73 @@ namespace ProjectVolley
         internal static MotionInput BandInput(int k) => new MotionInput {
             JumpDown=k==1,JumpUp=k==19,Held=k>=21 && k<=92
         };
+        internal static bool ChaseResult(bool chased,bool returned,float flight,BeachRules rules,int hits)
+        {
+            // A short shank can beat the runner. With a full approach
+            // the same player must be able to go around the post and
+            // give the partner a legal third touch on the way back.
+            return chased && rules.RallyOver && (flight<1.62f || returned && hits>=4 &&
+                !(hits==4 && rules.Reason=="四次击球"));
+        }
+
+        private void VerifyDiveAndRandomState()
+        {
+            Begin(true,true,2,1533);
+            if(OpeningDraw!=0)throw new InvalidOperationException("Beach first point RNG");
+            for(int i=0;i<11;i++)Range(0,1);
+            Reset();
+            var stream=new System.Random(1533);
+            for(int i=0;i<11;i++)stream.NextDouble();
+            if(OpeningDraw!=11 || Range(0,1)!=(float)stream.NextDouble())
+                throw new InvalidOperationException("Beach opening RNG cursor");
+
+            // A teammate deflects the ball back to the defender who is
+            // already 33 ms from the end of their first diving reach.
+            var actor=Players[3];
+            Tick=1161;
+            Hits=4;
+            Receiver=3;
+            Blocker=-1;
+            GoalTeam=1;
+            if(!Rules.Serve(2) || !Rules.Touch(0) || !Rules.Touch(1) || !Rules.Touch(2))
+                throw new InvalidOperationException("Dive recovery setup");
+            Need=BeachAction.Dive;
+            Goal=actor.feet+Forward(1)*Vector3.forward*1.1f+Vector3.up*.29f;
+            Spot=Stance(Goal,Need,1);
+            arrival=Clock+.31f;
+            actor.action=BeachAction.Dive;
+            actor.diveYaw=actor.yaw;
+            actor.turn=3;
+            float prior=actor.meet=Clock+.033f;
+            actor.recover=actor.meet+1.16f;
+            Think(actor);
+            if(actor.meet!=prior || actor.turn!=3 || actor.action!=BeachAction.Dive)
+                throw new InvalidOperationException("A deflection restarted an unsupported dive");
+        }
+
+        private void VerifyChase()
+        {
+            foreach(int team in new[]{0,1})
+            foreach(int wing in new[]{-1,1})
+            foreach(float flight in new[]{1.25f,1.62f,1.97f})
+            {
+                Begin(true,true,2-2*team,348);
+                StartChaseTest(team,wing,flight);
+                for(int i=0;i<4;i++)Rigs[i].Reset(Players[i].feet,Players[i].yaw);
+                PoseStep();
+                bool chased=false,returned=false;
+                for(int k=0;k<12000 && !Rules.RallyOver;k++)
+                {
+                    Step(default);
+                    chased|=OutsideLane==wing && Rules.Touches==1;
+                    returned|=chased && OutsideLane==0 && Rules.Touches==2 && Rules.LastTeam==team;
+                }
+                if(!ChaseResult(chased,returned,flight,Rules,Hits))
+                    throw new InvalidOperationException($"External chase team={team} wing={wing} flight={flight} hits={Hits} reason={Rules.Reason}");
+            }
+            Debug.Log("Beach chase verified both teams, both wings and three flight times");
+        }
+
         private void VerifyBandTest()
         {
             bool prior=Auto;
@@ -151,6 +218,44 @@ namespace ProjectVolley
             Auto=prior;
         }
 
+        private void VerifyOrderAndFacing()
+        {
+            Begin(true,false,0);
+            if(!Rules.Serve(0))throw new InvalidOperationException("Net order setup");
+            Tick=26;
+            var p=Players[1];
+            float heading=p.yaw;
+            p.controlYaw=heading+142;
+            p.feet.y=.32f;
+            p.action=BeachAction.Block;
+            p.landAt=Clock+Dt;
+            for(int i=0;i<17;i++)FacePlay(p);
+            if(p.yaw!=heading)throw new InvalidOperationException("Airborne pivot without impulse");
+            p.feet.y=0;
+            FacePlay(p);
+            float first=Mathf.Abs(Mathf.DeltaAngle(heading,p.yaw));
+            if(first==0 || first>3)throw new InvalidOperationException("Grounded heading restart");
+
+            // The incoming ball would land 48% of the way through this
+            // tick, ahead of a sleeve touching the net at 65%.
+            Ball.Launch(new Vector3(1,VolleyBall.Radius+.012f,3),Vector3.down*3,Vector3.zero,true);
+            Ball.Step(Dt);
+            var sleeve=new NetEntry{tick=Tick,player=2,fraction=.65f};
+            pendingNet=sleeve;
+            if(!BeforeNet(.14f) || BeforeNet(.74f) || CallNetFault() || NetTouch!=null)
+                throw new InvalidOperationException("A later net touch displaced the floor");
+            // Now an earlier dig replaces the downward part. It counts,
+            // and play is still live when the blocker reaches the net.
+            if(!Ball.BeforeFloor(.14f) || !Rules.Touch(3))
+                throw new InvalidOperationException("Early dig setup");
+            Impact=new ContactEvent{tick=Tick,player=3,fraction=.14f,radius=.04f};
+            Ball.PlayStrike(new Vector3(1,.116f,3),Vector3.up*4,Vector3.zero);
+            Ball.ContinueStrike(.86f*Dt);
+            pendingNet=sleeve;
+            if(!CallNetFault() || Rules.Winner!=0 || NetTouch!=sleeve || Rules.LastPlayer!=3 || CallNetFault())
+                throw new InvalidOperationException("Dig and net contact order");
+        }
+
         private void VerifyCourtRules()
         {
             void Check(bool ok,string name)
@@ -166,6 +271,8 @@ namespace ProjectVolley
                 p.Append(new BeachTape.Frame{tick=1,impact=a,brushes=new[]{b,c}});
                 p.Append(new BeachTape.Frame{tick=2});
                 p.marks.Add(1);
+                Check(p.ContactOrder(a)=="  1/3" && p.ContactOrder(b)=="  2/3" &&
+                    p.ContactOrder(c)=="  3/3","distinguish impacts within a step");
                 Check(p.NextMark(0,1)==a.Time && p.NextMark(a.Time,1)==b.Time &&
                     p.NextMark(b.Time,1)==c.Time && p.NextMark(c.Time,1)==p.End &&
                     p.NextMark(Dt,-1)==c.Time && p.NextMark(c.Time,-1)==b.Time &&
@@ -176,6 +283,19 @@ namespace ProjectVolley
             }
             {
                 var probe=new VolleyBall { Beach=true };
+                probe.Launch(new Vector3(1,VolleyBall.Radius+.004f,3),Vector3.down*3,Vector3.zero,true);
+                probe.Step(Dt);
+                Check(probe.FloorSpeed>2.95f,"sand event");
+                probe.PlayStrike(probe.Position,Vector3.up*2,Vector3.zero);
+                probe.ContinueStrike(Dt*.1f);
+                Check(probe.FloorSpeed>2.95f,"same-step floor then shoe");
+                probe.Step(Dt);
+                probe.PlayStrike(probe.Position,Vector3.up*2,Vector3.zero);
+                probe.ContinueStrike(Dt*.5f);
+                Check(probe.Landed && probe.FloorSpeed==0,"shoe alone is not sand");
+                probe.Launch(new Vector3(1,VolleyBall.Radius+.004f,3),Vector3.down*3,Vector3.zero,true);
+                probe.Step(Dt);
+                Check(probe.BeforeFloor(.02f) && probe.FloorSpeed==0,"earlier save cancels sand");
                 foreach(float x in new[]{-17f,17f,11f})
                 {
                     probe.Launch(new Vector3(x,1,3),new Vector3(0,-8,3),Vector3.right*12,true);
@@ -315,6 +435,22 @@ namespace ProjectVolley
                         float sign=Forward(Rules.LastTeam)*(outwards ? 1 : -1);
                         return CheckCourt(new Vector3(x,3.72f,-.15f*sign),new Vector3(x,3.72f,.15f*sign),false);
                     }
+                    // A low ball outside the sideline but between the posts
+                    // is playable until its trailing edge has gone through.
+                    for(int hit=1;hit<=3;hit++)
+                    {
+                        First();
+                        for(int j=1;j<hit;j++)Check(Rules.Touch(Rules.LastPlayer^1),"lower setup");
+                        Vector3 Low(float distance) => new Vector3(wing*4.35f,.8f,-distance*f);
+                        Check(CheckCourt(Low(-.08f),Low(.04f),false) && Rules.Live &&
+                            !Crossed && OutsideLane==0,"partial lower crossing in side strip");
+                        Check(!CheckCourt(Low(.04f),Low(.12f),false) && Rules.Winner==side &&
+                            Rules.Reason=="从网下穿过","complete lower crossing in side strip");
+                    }
+                    First();
+                    Check(CheckCourt(new Vector3(wing*5.24f,.8f,.14f*f),
+                        new Vector3(wing*5.24f,.8f,-.14f*f),false) && OutsideLane==wing,
+                        "low shank beyond post remains external");
                     First();
                     Check(Across(wing*5.23f,true) && OutsideLane==wing && Rules.Live &&
                         GoalTeam==Rules.LastTeam,"outward chase");
@@ -339,6 +475,7 @@ namespace ProjectVolley
             BeachRules.Verify();
             VerifyLimbContact();
             new BeachMatch().VerifyCourtRules();
+            new BeachMatch().VerifyOrderAndFacing();
             new BeachMatch().VerifySetTurn();
             new BeachMatch {Auto=true}.VerifyTargets();
         }
@@ -354,6 +491,8 @@ namespace ProjectVolley
                 for(int i=0;i<4;i++)game.Rigs[i]=new BeachPose(root.transform,shader,i);
                 game.PoseStep=()=>BeachCourt.PoseRigs(game,false);
                 game.VerifyBandTest();
+                game.VerifyChase();
+                game.VerifyDiveAndRandomState();
                 Simulate(game);
             }
             finally {UnityEngine.Object.DestroyImmediate(root);}

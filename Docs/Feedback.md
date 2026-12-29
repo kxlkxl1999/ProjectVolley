@@ -1,6 +1,6 @@
 # 给刚才这一球留反馈
 
-**0.10.8 · 按发行包隔离，按球记录，按轮复查**
+**0.10.10 · 按发行包隔离，按球记录，按轮复查**
 
 ## 沙排 2v2
 
@@ -21,6 +21,8 @@ if ($notes.Count) {
 - telemetry.decisionTick 标识判分步。整球含判分后两秒，期间按 B 会将余下动作补齐，画面停在按键时刻。telemetry.beachView 记录按键时刻、相邻物理步、插值比例、回放区间、暂停和倍速、机位、焦点、相机世界坐标和四元数、垂直视场角和宽高比。另记按键 UTC 和保存 UTC。窗口比例改变时两侧取景可能稍有变化。
 - 轨迹首行是 projectvolley.beach.v1 头，含构建、比赛、触球索引和骨架层次。以后每行一帧，state 包含四人位置、速度、动作与目标、朝向和视线，以及球位、速度、自旋、网形变、触球和比分相关状态。inputs 从上一帧之后排到当前步，含两次采样之间的短按。本版每秒 120 帧，包含无球跑动和判分后两秒。每条标注各带一份整球，长回合和多条录音会多占磁盘空间。旧版有些时段每秒 60 帧，还原画面时按实际 tick 间隔读取。
 - state.trim、passDrive 分别表示横向和一传力度的鼠标微调，范围 −1 至 1。正值分别表示向右、向前推。触球步保留当时的微调量。actors 内的 shotTarget 和 swingYaw 是进攻准备时的瞄准位置和挥臂相对躯干的水平偏角。出球还会受抵达时刻、球速、手速和接触法线影响。
+- 从 0.10.10 起，沙排头部 `report.randomSeed` 和 `report.openingDraw` 分别记录比赛随机种子、开球前已使用的随机数个数。按原构建的随机数实现重建同一场比赛时，先跳过对应次数的 NextDouble 调用，再从保存的发球方、比分和场地开始。缺字段或负值表示该偏移未知，不能当作零。旧包仍可按逐帧数据回看。跨构建重测时，即使输入相同，改进的判定也可能改变后续来球。
+- 回放中同一物理步有多个碰撞时，文字旁的 1/2 或 2/2 表示这一步里的顺序。按 C 或 Shift + C 逐次定位。这和本队使用了几次触球分别计数。
 - 当前沙排的 state.impact 记录实际相撞的时间与部位。仅在 radius 大于零且 tick 与帧相同的记录上使用。时刻为 (tick − 1 + fraction) / 120 秒。point 表示这时的球心，surfaceFrom、surfaceTo 和 radius 是该部位的运动球形探针。hand 取 −1、0、1 分别表示身体、左臂和右臂。probe 从零开始编号。incoming 和 outgoing 是冲量前后的速度，surfaceVelocity 是碰撞计算使用的入碰部位速度。startFraction 表示这段球路从步内何时开始。
 - 沙排判触网的帧含 `state.netTouch`，只在 tick 与帧相同时读取。player 为球员序号 0–3。hand 为 −1 时 probe 是身体采样点，0 和 1 代表左、右手及前臂。from、to 为一步前后的采样点世界坐标，radius 为半径，fraction 为步内时间比例，antenna 区分触杆和触网。时刻为 (tick − 1 + fraction) / 120 秒。球碰人另行记录。
 - `state.outsideLane` 只在杆外救球时使用，−1 和 1 为世界坐标负 X、正 X 侧，0 为常规比赛。球击中标志杆自由端时 `state.net.rod` 保存受力侧 wing、起始时刻 start 和弯曲角速度分量 rate，回放按同一时钟重算摆动。
@@ -100,7 +102,7 @@ python .\Tools\trajectory.py $record.JsonPath
 在反馈面板点「查看本地目录」，或将下方路径粘贴到 Windows 文件资源管理器地址栏。
 
 ```text
-%USERPROFILE%\AppData\LocalLow\ProjectVolley\ProjectVolley\Releases\v0.10.8\<构建编号>\Feedback
+%USERPROFILE%\AppData\LocalLow\ProjectVolley\ProjectVolley\Releases\v0.10.10\<构建编号>\Feedback
 ```
 
 每次保存都会新建一个 UTF-8 JSON 文件和同名 .jsonl.gz 轨迹文件，有语音时会多一份同名的 WAV 文件。旧版记录留在原目录。缺少轮次的记录归入历史，按轮筛选时不会混入第 1 轮。
@@ -122,7 +124,7 @@ python .\Tools\trajectory.py $record.JsonPath
 
 轨迹报告用 contactSurface 标记最早相交的部位，另存接触面位置、法线、速度、出球目标、触球及释放旋转、续触和落地后反弹。比较 contactTime 与 releaseTime 时，要区分瞬时接触和分段推送。首触部位不能代表全程受力面积。
 
-复查 0.10.8 的二传时，先看 `telemetry.setTarget`、`action` 和 `bodyPart`。4 号位传球要看球下降至约 2.95 米时的位置，攻手未扣时的最终落点可能越过边线。后排 1、6 号位则用 `landingCenter.z` 的绝对值评估落地距网距离。
+复查室内二传时，先看 `telemetry.setTarget`、`action` 和 `bodyPart`。4 号位传球要看球下降至约 2.95 米时的位置，攻手未扣时的最终落点可能越过边线。后排 1、6 号位则用 `landingCenter.z` 的绝对值评估落地距网距离。
 
 快照中的距离用米、时间用秒。判断一传到位时，先看 `measuredAtSetter` 是否为真，再看 `setterCrossing`。它记录球下降到 2.20 米高度时的位置。还没到这个高度时，不能拿默认坐标判断球路。
 

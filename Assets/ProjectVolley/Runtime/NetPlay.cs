@@ -1259,6 +1259,28 @@ namespace ProjectVolley
             }
         }
 
+        internal void WithdrawGuard(float grounded)
+        {
+            // Before lowering an open hand past the bottom binding,
+            // bend the elbows and leave a full finger's reach on our
+            // side. The pressure above the tape is already complete.
+            float unload=Ramp(grounded,0,.072f)*Ramp(grounded,.46f,.315f);
+            if(unload<=0)return;
+            foreach(var limb in limbs)
+            {
+                Vector3 wrist=limb.hand.position;
+                float margin=.198f+wrist.z;
+                float pull=GaitMotion.Margin(margin,.044f)*unload*
+                    Ramp(wrist.y,1.025f,1.348f)*Ramp(wrist.y,2.025f,1.763f);
+                if(pull<=0)continue;
+                var shoulder=limb.upper.localPosition;
+                var target=root.InverseTransformPoint(wrist-Vector3.forward*pull);
+                var elbow=BendArm(shoulder,target,limb.fore.localPosition,limb.fore.localPosition-shoulder,0);
+                PlaceArm(limb,shoulder,elbow,target);
+                limb.hand.localPosition=target;
+            }
+        }
+
         internal void BlockPose(float weight,float extend,float lean,float lateral,
             float carry,float recoil,bool left)
         {

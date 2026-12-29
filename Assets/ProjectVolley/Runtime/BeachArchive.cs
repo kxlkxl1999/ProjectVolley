@@ -26,6 +26,9 @@ namespace ProjectVolley
         public string drill=Drill, title, build, buildId, sourceCommit, codeSha256;
         public string mode,view,result,feedbackPhase,reason,trialId;
         public int round,number,randomSeed,physicsHz,server,us,them,winner,highlight,decisionTick;
+        // Number of NextDouble draws before the opening frame of this
+        // point. A missing or negative offset means replay-only evidence.
+        public int openingDraw=-1;
         public bool quick,swapped,auto,modified;
         public BeachView beachView;
     }
@@ -106,7 +109,7 @@ namespace ProjectVolley
             for(int i=0;i<nodes.Length;i++)
                 if(h.names[i]!=nodes[i].name || h.parents[i]!=Array.IndexOf(nodes,nodes[i].parent))
                     throw new InvalidDataException("Skeleton mismatch");
-            var p=new Point{id=id,imported=true,file=0,seed=r.randomSeed,server=r.server,set=r.round,number=r.number,
+            var p=new Point{id=id,imported=true,file=0,seed=r.randomSeed,openingDraw=r.openingDraw,server=r.server,set=r.round,number=r.number,
                 decision=r.decisionTick,us=r.us,them=r.them,winner=r.winner,reason=r.reason,swapped=r.swapped,highlight=r.highlight,
                 quick=r.quick,easy=r.mode=="Easy",auto=r.auto};
             foreach(int i in h.marks)

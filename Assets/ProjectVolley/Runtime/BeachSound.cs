@@ -47,16 +47,16 @@ namespace ProjectVolley
                 if(testing && !clips[i])throw new InvalidOperationException("Missing beach sound "+i);
             }
             clips[Slide]=SlideOverSand();
-            clips[Set]=Fingers();
-            clips[Spike]=Leather("Palm",162,.052,1.26f,.78,89);
-            clips[Serve]=Leather("Service",181,.042,.91,.76,173);
-            clips[Poke]=Leather("Knuckles",224,.026,.42,.41,101);
-            clips[Block]=Leather("Block",181,.037,.59,.68,163);
-            clips[Body]=Leather("Glance",132,.036,.21,.61,131);
+            clips[Set]=audio.SetSound;
+            clips[Spike]=audio.SpikeSound;
+            clips[Serve]=audio.ServeSound;
+            clips[Poke]=audio.PokeSound;
+            clips[Block]=audio.BlockSound;
+            clips[Body]=TrainingAudio.Leather("Glance",132,.036,.21,.61,131);
             clips[Pass]=audio.PlatformSound;
             clips[Net]=audio.NetSound;
             clips[Water]=Splash();
-            clips[Brush]=Leather("Secondary impact",148,.031,.19,.57,193);
+            clips[Brush]=TrainingAudio.Leather("Secondary impact",148,.031,.19,.57,193);
             for(int i=0;i<sources.Length;i++)
             {
                 var source=sources[i]=root.AddComponent<AudioSource>();
@@ -80,38 +80,6 @@ namespace ProjectVolley
                 c.Thump(t,473+(199*i)%754,-154,.013,.085-.004*i);
             }
             return c.Clip("Shore splash",.60);
-        }
-
-        private static AudioClip Fingers()
-        {
-            // Arrival on two hands, a few milliseconds apart. The fingers
-            // damp the low resonance before the wrists release the ball.
-            var c=new TrainingAudio.Contact(.152,311);
-            c.Noise(0,.011,.43,.66);
-            c.Noise(.006,.018,.29,.58);
-            c.Noise(.018,.014,.55,.44);
-            c.Thump(.005,224,68,.018,.32);
-            c.Thump(.009,483,82,.013,.16);
-            c.Thump(.017,715,133,.011,.08);
-            return c.Clip("Fingers",.42);
-        }
-
-        private static AudioClip Leather(string name,double hz,double decay,double snap,double skin,int seed)
-        {
-            var c=new TrainingAudio.Contact(.23,seed);
-            // A short palm slap contains several broad modes and rushing
-            // air. Let the shell ring underneath with less energy than the
-            // attack, especially when the hand is open.
-            c.Noise(0,.009,.95,1.28*snap);
-            c.Noise(.002,.024,.31,.78*skin);
-            c.Noise(.006,.014,.62,.52*snap);
-            c.Noise(.012,.045,.12,.31*snap);
-            c.Thump(.001,hz,89,decay,.76*skin);
-            c.Thump(.001,1.54*hz,41,.028,.35*skin);
-            c.Thump(.003,2.73*hz,135,.018,.32*skin);
-            c.Thump(.002,4.21*hz,213,.010,.27*snap);
-            c.Thump(.007,6.7*hz,167,.010,.14*snap);
-            return c.Clip(name,.55);
         }
 
         // Broad contact is a sequence of grain displacements. Layer the
@@ -274,9 +242,9 @@ namespace ProjectVolley
                     Emit(g,4,Water,g.Ball.Position,Mathf.Lerp(.22f,.84f,splash.w),cam);
                 }
             }
-            else if(g.Ball.Landed && (!landed || ballSpeed.y<-.75f && g.Ball.Velocity.y>=0) &&
+            else if(g.Ball.Landed && (!landed || g.Ball.FloorSpeed>.75f) &&
                 g.Clock-last[4]>.085f)
-                Emit(g,4,7,g.Ball.Position,Mathf.Lerp(.066f,.30f,Mathf.Abs(ballSpeed.y)/10),cam);
+                Emit(g,4,7,g.Ball.Position,Mathf.Lerp(.066f,.30f,g.Ball.FloorSpeed/10),cam);
         }
 
         private void Emit(BeachMatch g,int id,int cue,Vector3 pos,float level,int cam)
@@ -326,7 +294,8 @@ namespace ProjectVolley
         {
             if(clips[Water])UnityEngine.Object.Destroy(clips[Water]);
             if(clips[Brush])UnityEngine.Object.Destroy(clips[Brush]);
-            for(int i=Slide;i<Pass;i++)if(clips[i])UnityEngine.Object.Destroy(clips[i]);
+            if(clips[Slide])UnityEngine.Object.Destroy(clips[Slide]);
+            if(clips[Body])UnityEngine.Object.Destroy(clips[Body]);
         }
     }
 }

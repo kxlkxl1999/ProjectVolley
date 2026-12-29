@@ -16,6 +16,29 @@ namespace ProjectVolley
             internal Transform Palm => bones[0];
             internal float Wrap { get; private set; }
 
+            // Action changes can happen with both wrists still joined.
+            // Carry the finger joints along with the two forearms.
+            private readonly Quaternion[] entryGrip=new Quaternion[16];
+            private Vector3 entryThumb;
+            private float entryWrap;
+
+            internal void CaptureGrip()
+            {
+                entryWrap=Wrap;
+                entryThumb=bones[1].localPosition;
+                for(int j=1;j<16;j++) entryGrip[j]=bones[j].localRotation;
+            }
+
+            internal void LeaveGrip(float weight)
+            {
+                if(entryWrap<=.01f || weight>=1) return;
+                float unwind=side<0 ? Mathf.SmoothStep(0,1,(weight-.08f)/.85f) : weight;
+                Wrap=Mathf.Lerp(entryWrap,Wrap,unwind);
+                bones[1].localPosition=Vector3.Lerp(entryThumb,bones[1].localPosition,unwind);
+                for(int j=1;j<16;j++)
+                    bones[j].localRotation=Quaternion.Slerp(entryGrip[j],bones[j].localRotation,unwind);
+            }
+
             // After wrist roll, make a little room at the base of the
             // thumbs. Use the two real phalange chains, not a fixed hand
             // width. The forearms and palm centres stay where the athlete
@@ -141,7 +164,9 @@ namespace ProjectVolley
                         break;
                     case HandShape.Dig:
                         bend = 60; curl = 89; tip = 58; bias = 1;
-                        spread = .02f; open = 12; opposition = 73; press = 24; thumbTip = 29;
+                        // Close the fingers against the palm with the thumb
+                        // lying against the outside of the index knuckle.
+                        spread = .02f; open = 31; opposition = 75; press = 17; thumbTip = 25;
                         break;
                     case HandShape.Float:
                         bend = -2; curl = 3; tip = 2; bias = 0;
@@ -210,7 +235,7 @@ namespace ProjectVolley
                 Wrap=Mathf.Lerp(Wrap,clasp ? 1 : 0,weight);
                 float across = clasp ? 18 : shape == HandShape.Float ? -3 :
                     shape == HandShape.Spike || shape == HandShape.OverServe ? -6+20*pulse :
-                    shape == HandShape.Toss ? 16-16*pulse : 16;
+                    shape == HandShape.Toss ? 16-16*pulse : shape == HandShape.Dig ? 13 : 16;
                 // Offset the thumbs against the stagger of the two cupped
                 // palms, so their pads meet side by side above the fist.
                 Vector3 cmc = new Vector3(-side*.028f,-.006f,.026f-(clasp ? side*.006f : 0));

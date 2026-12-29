@@ -24,7 +24,7 @@ namespace ProjectVolley
             scheduledActionTime = start;
         }
         public string build, drill, title, mode, view, result, bodyPart, startedUtc, feedbackPhase;
-        public string group, action = "", prompt;
+        public string group, action = "", prompt, contactCue;
         public string buildId, sourceCommit, codeSha256, profileSha256;
         public bool modified;
         public int physicsHz;
@@ -371,6 +371,8 @@ namespace ProjectVolley
             if (IsSet && p.Grounded) LoadPlatform();
             if (IsNet || IsServe || IsSet) Body.MakeRoomForArm(setting:IsSet);
             if (!Diving) Body.JumpMotion(this);
+            if((Drill==Drill.Block || Drill==Drill.MoveBlock) && Report.jumpLanded && p.Grounded)
+                Body.WithdrawGuard(Clock-Report.jumpLandingTime);
             Body.LookAtBall(Ball.Position, Diving);
             if (!LockView && !Diving)
                 Body.LookAround(BodyLook,p.Pitch,Ease(Clock-lastLookLock,0,.22f));

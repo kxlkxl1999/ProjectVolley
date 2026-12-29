@@ -32,6 +32,9 @@ namespace ProjectVolley
         internal Quaternion Rotation { get; private set; } = Quaternion.Euler(13,44,-33);
         internal bool Air => air;
         public bool Landed { get; private set; }
+        // Landed survives rebounds. The sound needs a new sand impact
+        // in this step, not just any reversal of vertical velocity.
+        internal float FloorSpeed { get; private set; }
         public Vector3 FirstLanding { get; private set; }
         public int NetHits { get; private set; }
         internal bool HitPost { get; private set; }
@@ -68,6 +71,7 @@ namespace ProjectVolley
             net=obstacle.netBefore;
             net.time=(float)elapsed;
             NetHits=obstacle.hits;
+            FloorSpeed=0;
             HitPost=ridingNet=touchingNet=pendingFloor=obstacle.active=false;
         }
         internal Vector3 SpinAt(float fraction)
@@ -104,6 +108,7 @@ namespace ProjectVolley
             pendingFloor=false;
             Splash=default;
             Landed=false;
+            FloorSpeed=0;
             LandTime=0;
             FirstLanding=Vector3.zero;
             Position=beforeBounceEnd;
@@ -126,6 +131,7 @@ namespace ProjectVolley
             NetHits = 0;
             HitPost = false;
             Landed = false;
+            FloorSpeed=0;
             this.air = air;
             Strike(position, velocity, spin);
         }
@@ -203,7 +209,11 @@ namespace ProjectVolley
             }
             elapsed-=seconds;
             if (floating) releaseTime=elapsed;
+            // BeforeFloor has already removed any superseded bounce.
+            // A shoe on the outgoing arc must preserve a real impact.
+            float retained=FloorSpeed;
             Step(seconds);
+            FloorSpeed=Mathf.Max(retained,FloorSpeed);
         }
 
         // Angular velocity is in world radians/s. Integrate each interval
@@ -300,6 +310,7 @@ namespace ProjectVolley
         {
             if (dt < 0 || float.IsNaN(dt) || float.IsInfinity(dt))
                 throw new ArgumentOutOfRangeException(nameof(dt));
+            FloorSpeed=0;
             double left = dt;
             while (left > 0)
             {
@@ -453,13 +464,31 @@ namespace ProjectVolley
             Velocity*=retain;
         }
 
+        // The mesh can move in the normal direction, but there is no
+        // more fabric beyond the top, bottom or side seam. Work in the
+        // moving surface frame, retaining the tape's finite thickness.
+        private bool WithinNet(Vector3 point)
+        {
+            float x=Mathf.Max(0,Mathf.Abs(point.x)-(Beach ? 4.8f*8/9 : 4.8f));
+            float z=Mathf.Abs(point.z);
+            const float reach=Radius+.0007f;
+            bool Near(float y,float thickness)
+            {
+                float dz=Mathf.Max(0,z-thickness);
+                return x*x+y*y+dz*dz<=reach*reach;
+            }
+            float height=point.y;
+            return Near(height-Mathf.Clamp(height,2.36f,2.43f),.011f) ||
+                Near(height-Mathf.Clamp(height,1.48f,2.36f),.004f) ||
+                Near(height-Mathf.Clamp(height,1.43f,1.48f),.009f);
+        }
+
         // While pressed into the cords the ball can slide and fall along
         // the mesh, but its normal displacement is constrained to the net.
         private float FollowNet(float time, float remaining)
         {
             ref var wave = ref net.recent;
             float step = Mathf.Clamp(wave.End-time,0,remaining);
-            RotateSegment(remaining,step,air);
             float age = time-wave.start;
             var n = wave.normal;
             Vector3 along = Vector3.ProjectOnPlane(Velocity,n);
@@ -467,14 +496,40 @@ namespace ProjectVolley
             Weights(step,air,out float b,out float c);
             var slide = along*b + gravity*c;
             var before = net.previous.Offset(wave.point.x,wave.point.y,time);
+            var origin=Position-before+n*wave.Depth(age);
+            bool Beyond(float dt,Vector3 alongTape)
+            {
+                var free=origin+alongTape;
+                return !WithinNet(free) && !WithinNet(free-n*net.recent.Depth(age+dt));
+            }
+            bool detached=Beyond(step,slide);
+            if(detached)
+            {
+                // Keep the incident spin and velocity at the actual
+                // instant of separation. Advance() flies the remaining
+                // part of the step freely while this wave dies away.
+                float lower=0,upper=step;
+                for(int i=0;i<12;i++)
+                {
+                    float trial=.5f*(lower+upper);
+                    Weights(trial,air,out float u,out float v);
+                    if(!Beyond(trial,along*u+gravity*v))lower=trial;
+                    else upper=trial;
+                }
+                step=upper;
+                Weights(step,air,out b,out c);
+                slide=along*b+gravity*c;
+            }
+            RotateSegment(remaining,step,air);
             wave.point += new Vector2(slide.x,slide.y);
+            wave.point.y=Mathf.Clamp(wave.point.y,1.43f,2.43f);
             var after = net.previous.Offset(wave.point.x,wave.point.y,time+step);
             float carry = Vector3.Dot(after-before,n);
             Position += slide + n*(carry - wave.Depth(age+step)+wave.Depth(age));
             float rate = step < 1e-6f ? 0 : carry/step;
             Velocity = along + (gravity - along*(air ? (float)Drag : 0))*b + n*(rate-wave.Rate(age+step));
             if (air) Spin *= (float)Math.Exp(-.13*step);
-            ridingNet = wave.End-time > step + 1e-6f;
+            ridingNet = !detached && wave.End-time > step + 1e-6f;
             return step;
         }
 
@@ -652,6 +707,7 @@ namespace ProjectVolley
                     EnterSea(time);
                     return;
                 }
+                FloorSpeed=Mathf.Max(FloorSpeed,-Velocity.y);
             }
 
             float incoming = hit.NetRate-Vector3.Dot(Velocity, n);
@@ -926,6 +982,24 @@ namespace ProjectVolley
             ball.Strike(new Vector3(0, 2.50f, -0.2f), Vector3.forward * 50f, Vector3.zero);
             ball.Step(4*Tick);
             Check(ball.NetHits == 2 && ball.Velocity.y > 0, "top tape and retained stats");
+            // A downward shot just scraping the upper edge clears
+            // the band while the mesh is still vibrating. The free
+            // flight must agree with the same unimpeded air step.
+            foreach(float side in new[]{-1f,1f})
+            {
+                var brush=new VolleyBall {Beach=true};
+                brush.Launch(new Vector3(1.86f,2.5497f,-side*.02336f),
+                    new Vector3(-1.39f,-2.83f,side*8.07f),new Vector3(side*15,-14,5),true);
+                brush.Step(3*Tick);
+                Check(brush.NetHits==1 && brush.Net.Active && brush.Position.z*side>.15f,
+                    "ball leaves the loaded edge");
+                var free=new VolleyBall {Beach=true};
+                free.Launch(brush.Position,brush.Velocity,brush.Spin,true);
+                brush.Step(Tick);
+                free.Step(Tick);
+                Check((brush.Velocity-free.Velocity).magnitude<.0005f &&
+                    (brush.Position-free.Position).magnitude<.00005f,"no force after leaving the band");
+            }
             float Compression(float x,float y,float speed)
             {
                 ball.Launch(new Vector3(x,y,-.2f),Vector3.forward*speed,Vector3.zero,false);

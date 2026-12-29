@@ -23,6 +23,16 @@ foreach ($name in $required) {
 [void][IO.Directory]::CreateDirectory($artifacts)
 $notes = Get-Item -LiteralPath (Join-Path $root 'Docs\试玩说明.txt')
 $list = Get-Item -LiteralPath (Join-Path $root 'Docs\技术清单.html')
+# The printed profile path and both title lines must follow the build.
+$guide = [IO.File]::ReadAllText($notes.FullName)
+$checklist = [IO.File]::ReadAllText($list.FullName)
+if (-not $guide.Split("`n")[0].TrimEnd().EndsWith("Windows x64  $version")) {
+    throw 'Stale player guide title'
+}
+if (-not $guide.Contains("\Releases\v$version\<构建编号>\Feedback") -or
+    -not $checklist.Contains("PROJECTVOLLEY　/　$version</b>")) {
+    throw 'Profile path or checklist version does not match the build'
+}
 Copy-Item -LiteralPath $notes.FullName,$list.FullName -Destination $build
 $files = Get-ChildItem -LiteralPath $build -Force | Where-Object {
     $_.Name -in @('ProjectVolley.exe','ProjectVolley.build.json','UnityCrashHandler64.exe','ProjectVolley_Data','MonoBleedingEdge','D3D12',$notes.Name,$list.Name) -or $_.Extension -eq '.dll'

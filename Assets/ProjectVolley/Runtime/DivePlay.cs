@@ -843,13 +843,32 @@ namespace ProjectVolley
             float delta=Mathf.Max(want,3f)-prior;
             float target=prior+maxRate*(float)System.Math.Tanh(delta/maxRate);
             float bend=Mathf.Lerp(want,target,free);
-            if(want>6 && Mathf.Abs(bend-want)<.002f && length<.612f)return;
             var pole=limb.fore.localPosition-(shoulder+wrist)*.5f;
+            // As a nearly straight dive arm starts to accept weight, bend
+            // to the outside of the ribs. The extended forearm alone has
+            // no reliable side and can point to the opposite floor tangent.
+            float brace=Ramp(time,-.078f,.017f)*Ramp(time,.146f,.067f);
+            if(brace>0)
+            {
+                var guide=Vector3.ProjectOnPlane(new Vector3(i*2-1,.21f,-.37f),axis).normalized;
+                float open=brace*Ramp(want,37,8);
+                pole=Vector3.Slerp(pole.normalized,guide,open)*Mathf.Max(pole.magnitude,.05f*open);
+            }
             var carry=Quaternion.FromToRotation(previous,axis)*
                 Vector3.ProjectOnPlane(-nextFrame.forearms[i],previous).normalized;
             float certainty=Ramp(pole.magnitude,.008f,.047f);
             if(carry.sqrMagnitude>.5f)
-                pole=Vector3.RotateTowards(carry,pole.normalized,.135f*certainty,0);
+            {
+                float room=.135f*certainty+.28f*brace*Ramp(prior,16,3);
+                float travel=Vector3.Angle(carry,pole)*Mathf.Deg2Rad;
+                if(travel>.0001f)
+                {
+                    float turn=Mathf.Max(.001f,room);
+                    var aimed=Vector3.RotateTowards(carry,pole.normalized,
+                        turn*(float)System.Math.Tanh(travel/turn),0);
+                    pole=Vector3.Slerp(pole.normalized,aimed,free);
+                }
+            }
             if(pole.sqrMagnitude<.01f)pole=Vector3.Cross(axis.normalized,nextFrame.elbows[i]);
             float span=.628f*Mathf.Cos(bend*Mathf.Deg2Rad);
             float excess=length-span;
@@ -881,12 +900,12 @@ namespace ProjectVolley
         // A turning hip can drag a trailing shin through the stepping leg.
         // Keep both links in the outside half-plane of the moving pelvis.
         // The knee still lies on the circle set by both bone lengths.
-        private Vector3 BeachLegSpace(Vector3 hip,Vector3 ankle,Vector3 knee,Vector3 outward)
+        private Vector3 BeachLegSpace(Vector3 hip,Vector3 ankle,Vector3 knee,Vector3 outward,float lane)
         {
             var axis=ankle-hip;
             var centre=(ankle+hip)*.5f;
             var lateral=Vector3.ProjectOnPlane(outward,axis);
-            float need=.088f-Vector3.Dot(centre-hips.localPosition,outward);
+            float need=.088f+.5f*lane-Vector3.Dot(centre-hips.localPosition,outward);
             if(lateral.sqrMagnitude<.0001f || Vector3.Dot(knee-centre,lateral)>=need) return knee;
             float r2=Mathf.Max(0,.427f*.427f-axis.sqrMagnitude*.25f);
             float x=Mathf.Clamp(need/lateral.magnitude,-Mathf.Sqrt(r2),Mathf.Sqrt(r2));
@@ -900,7 +919,24 @@ namespace ProjectVolley
             var leg=limbs[i];
             var outward=(2*i-1)*BeachMatch.Flat(hips.localRotation*Vector3.right).normalized;
             float gap=Vector3.Dot(ankle-hips.localPosition,outward);
-            float spread=Ramp(recover+meetTime,0,.088f);
+            // During a crossover the trailing foot can be the one
+            // pushing. The other leg must stay on its own side of the
+            // planted ankle, even as the hips move across that footprint.
+            float elapsed=recover+meetTime;
+            int pivotSide=saveFeet[1].down<saveFeet[0].down ? 1 : 0;
+            var support=saveFeet[pivotSide];
+            float share=Ramp(elapsed,support.leave+.10f,support.leave*.77f);
+            float lane=0;
+            if(share>0 && support.down<support.leave)
+            {
+                var centre=root.InverseTransformPoint(support.origin+support.orientation*Vector3.up*.097f);
+                float sign=i==pivotSide ? 1 : -1;
+                float cross=sign*Vector3.Dot(centre-hips.localPosition,outward)-.081f;
+                float inset=Ramp(cross,-.01f,-.21f)*(i==pivotSide ? .017f : .091f);
+                lane=share*sign*Mathf.Min(0,cross-inset);
+                gap-=lane;
+            }
+            float spread=Ramp(elapsed,0,.071f);
             if(gap<.083f)
             {
                 var bend=knee-.5f*(hip+ankle);
@@ -942,7 +978,7 @@ namespace ProjectVolley
                 }
             }
             knee=BeachDiveKnee(i,hip,ankle,knee);
-            var clear=BeachLegSpace(hip,ankle,knee,outward);
+            var clear=BeachLegSpace(hip,ankle,knee,outward,lane);
             if(clear!=knee)
             {
                 var mid=.5f*(hip+ankle);

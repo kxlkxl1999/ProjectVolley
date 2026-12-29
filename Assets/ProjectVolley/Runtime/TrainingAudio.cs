@@ -21,6 +21,12 @@ namespace ProjectVolley
             source.dopplerLevel = 0;
             source.bypassReverbZones = true;
 
+            SetSound=Fingers();
+            SpikeSound=Leather("Palm",162,.052,1.26f,.78,89);
+            ServeSound=Leather("Service",181,.042,.91,.76,173);
+            PokeSound=Leather("Knuckles",224,.026,.42,.41,101);
+            BlockSound=Leather("Block",181,.037,.59,.68,163);
+
             var sound = new Contact(0.20, 173);
             sound.Thump(0, 164, 75, .046, .88);
             sound.Thump(.002, 417, 56, .019, .27);
@@ -82,7 +88,58 @@ namespace ProjectVolley
             right = sound.Clip("Right shoe", .12);
         }
 
-        public void Pass() => Play(pass);
+        private static AudioClip Fingers()
+        {
+            // Arrival on two hands, a few milliseconds apart. The fingers
+            // damp the low resonance before the wrists release the ball.
+            var c=new TrainingAudio.Contact(.152,311);
+            c.Noise(0,.011,.43,.66);
+            c.Noise(.006,.018,.29,.58);
+            c.Noise(.018,.014,.55,.44);
+            c.Thump(.005,224,68,.018,.32);
+            c.Thump(.009,483,82,.013,.16);
+            c.Thump(.017,715,133,.011,.08);
+            return c.Clip("Fingers",.42);
+        }
+
+        internal static AudioClip Leather(string name,double hz,double decay,double snap,double skin,int seed)
+        {
+            var c=new TrainingAudio.Contact(.23,seed);
+            // A short palm slap contains several broad modes and rushing
+            // air. Let the shell ring underneath with less energy than the
+            // attack, especially when the hand is open.
+            c.Noise(0,.009,.95,1.28*snap);
+            c.Noise(.002,.024,.31,.78*skin);
+            c.Noise(.006,.014,.62,.52*snap);
+            c.Noise(.012,.045,.12,.31*snap);
+            c.Thump(.001,hz,89,decay,.76*skin);
+            c.Thump(.001,1.54*hz,41,.028,.35*skin);
+            c.Thump(.003,2.73*hz,135,.018,.32*skin);
+            c.Thump(.002,4.21*hz,213,.010,.27*snap);
+            c.Thump(.007,6.7*hz,167,.010,.14*snap);
+            return c.Clip(name,.55);
+        }
+
+        internal readonly AudioClip SetSound,SpikeSound,ServeSound,PokeSound,BlockSound;
+        internal void PlayContact(TrainingTrial trial,bool audible)
+        {
+            var r=trial.Report;
+            bool platform=r.bodyPart!=null && r.bodyPart.Contains("前臂");
+            AudioClip clip=trial.IsServe ? ServeSound : r.action switch
+            {
+                "拦网" => BlockSound,
+                "扣球" => SpikeSound,
+                "吊球" or "处理球" or "二次进攻" => PokeSound,
+                "下手调整" => pass,
+                _ when trial.IsSet => SetSound,
+                _ when platform => pass,
+                _ when r.bodyPart=="左手" || r.bodyPart=="右手" || r.bodyPart=="手背" => fingers,
+                _ => pass
+            };
+            // Record the selected sample in offline input checks too.
+            r.contactCue=clip ? clip.name : "";
+            if(audible) Play(clip);
+        }
         public void Floor() => Play(floor);
         internal void Deflect(ReboundEvent[] events, int first)
         {
@@ -139,7 +196,8 @@ namespace ProjectVolley
             Silence();
             disposed = true;
             if (source) UnityEngine.Object.Destroy(source);
-            foreach (var clip in new[] { pass, floor, net, land, left, right, glance, fingers, instep })
+            foreach (var clip in new[] { pass, floor, net, land, left, right, glance, fingers, instep,
+                SetSound, SpikeSound, ServeSound, PokeSound, BlockSound })
                 if (clip) UnityEngine.Object.Destroy(clip);
         }
 

@@ -439,6 +439,8 @@ namespace ProjectVolley
             Present(0,true);
         }
 
+        internal void ContactSound(bool audible) => sounds.PlayContact(Trial,audible);
+
         internal void Step(MotionInput input)
         {
             var report = Trial.Report;
@@ -452,10 +454,10 @@ namespace ProjectVolley
             }
             var p = Trial.Player;
             float step = Mathf.Sin(p.Stride);
+            if (Trial.DidPass) ContactSound(!Testing);
             if (!Testing)
             {
-                if (Trial.DidPass) sounds.Pass();
-                else if (Trial.DidDeflect) sounds.Deflect(report.rebounds, touches);
+                if (!Trial.DidPass && Trial.DidDeflect) sounds.Deflect(report.rebounds, touches);
                 // The first bounce can share a step with a shoe brush on
                 // either side of it. Keep the contacts in physical order.
                 if (Trial.DidBounce) sounds.Floor();

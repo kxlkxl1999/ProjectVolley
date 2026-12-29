@@ -60,6 +60,9 @@ def inspect(path, output):
             print(r["trialId"], r["build"], r["buildId"], r["result"])
             print(r["feedbackPhase"], v["camera"], "time", round(v["time"], 5), "focus", v["focus"],
                   "eye", xyz(v["position"]), "FOV", v["fov"])
+            offset = r.get("openingDraw", -1)
+            if "randomSeed" in r:
+                print("Match seed", r["randomSeed"], "prior draws", offset if offset >= 0 else "unknown")
             print(h["frames"], "frames,", len(pose), "transforms. Player IDs 0,1,2,3")
         hit = s.get("impact") or {}
         impact = hit.get("tick") == s["tick"] and hit.get("radius", 0) > 0

@@ -22,13 +22,15 @@ namespace ProjectVolley
             PresentLive();
             var p=tape.Current;
             var r=Describe(p,Observation(p));
+            if(r.openingDraw!=game.OpeningDraw)
+                throw new InvalidOperationException("Beach trial opening cursor");
             using var file=File.Create(Path.Combine(auditDirectory,name+".jsonl.gz"));
             tape.Write(p,r,file);
         }
 
         // Separate source for targeted clips. It starts *after* the
         // first hit, so keep these out of the complete-match score audit.
-        private IEnumerator CheckChase(string folder,Action<string> shot)
+        private IEnumerator CheckChase(string folder,Action<string> shot,Action<string> failed)
         {
             if(!testing)yield break;
             string previous=auditDirectory;
@@ -65,8 +67,8 @@ namespace ProjectVolley
                     }
                     ExportPoint(code);
                     Debug.Log($"Beach chase {code} outside={chased} back={returned} hits={g.Hits} winner={score.Winner} reason={score.Reason}");
-                    if(!chased || !score.RallyOver || time>=1.62f && (!returned || g.Hits<4 || g.Hits==4 && score.Reason=="四次击球"))
-                        throw new InvalidOperationException("External chase "+code);
+                    if(!BeachMatch.ChaseResult(chased,returned,time,score,g.Hits))
+                        failed("External chase "+code);
                     yield return null;
                 }
                 foreach(int team in new[]{0,1})
@@ -98,7 +100,7 @@ namespace ProjectVolley
                     ExportPoint(code);
                     Debug.Log($"Beach pole {code} winner={score.Winner} reason={score.Reason}");
                     if(score.Winner!=1-team || score.Reason!=(height==0 ? "触网柱" : "触标志杆"))
-                        throw new InvalidOperationException("Pole decision "+code);
+                        failed("Pole decision "+code);
                 }
                 foreach(float gap in new[]{.27f,.97f})
                 {
@@ -125,9 +127,9 @@ namespace ProjectVolley
                         }
                     }
                     if((game.NetTouch!=null)!=(gap<.36f))
-                        throw new InvalidOperationException("Playing contact "+code);
+                        failed("Playing contact "+code);
                     for(int k=0;k<9000 && !score.RallyOver;k++)Step(default);
-                    if(!score.RallyOver)throw new InvalidOperationException("No result "+code);
+                    if(!score.RallyOver)failed("No result "+code);
                     ExportPoint(code);
                     var touch=game.NetTouch;
                     Debug.Log($"Beach mesh {code} hit={touch?.player}/{touch?.hand}/{touch?.probe} when={touch?.tick}+{touch?.fraction} reason={score.Reason}");

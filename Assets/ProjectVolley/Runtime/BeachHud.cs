@@ -123,7 +123,32 @@ namespace ProjectVolley
             string notice=lab.Dialog.Notice;
             Center(rect,string.IsNullOrEmpty(notice) ? "B   语音 / 文字反馈      ·      L   沙排反馈记录" : notice,16,Aqua);
         }
-        private string LastPlay => score.LastPlayer<0 ? "" : Names[score.LastPlayer]+"  "+game.LastAction;
+        private static readonly string[] Digits={"拇指","食指","中指","无名指","小指"};
+        private static string TouchArea(BeachMatch.ContactEvent hit)
+        {
+            if(hit==null || hit.radius<=0 || hit.probe<0)return "";
+            if(hit.hand<0)return hit.probe<BodySurface.Radii.Length ? BodySurface.Region(hit.probe) : "";
+            string side=hit.hand==0 ? "左" : "右";
+            int i=hit.probe;
+            if(i<HandSurface.PadCount)return side+"手掌";
+            if(i<HandSurface.Wrist)return side+Digits[(i-HandSurface.PadCount)/4];
+            return side+(i<HandSurface.Wrist+2 ? "手腕" : i<HandSurface.Wrist+9 ? "前臂" : "肘");
+        }
+        private string LastPlay
+        {
+            get
+            {
+                if(score.LastPlayer<0)return "";
+                var hit=game.Impact;
+                string action=game.LastAction;
+                if(action=="身体触球" && hit!=null && hit.player==score.LastPlayer)
+                {
+                    string part=TouchArea(hit);
+                    if(part.Length>0)action=part+"碰球";
+                }
+                return Names[score.LastPlayer]+"  "+action;
+            }
+        }
         private string Verdict
         {
             get
@@ -162,7 +187,9 @@ namespace ProjectVolley
                 {
                     a=!game.Tossed ? "左键抛球" : game.Players[0].action==BeachAction.Serve ? "挥臂发球" :
                         game.UntilServe>(easy ? .54f : .31f) ? "等球升起" : "现在点左键发球";
-                    b=$"站在端线外    ·    剩余 {Mathf.Max(0,5-game.Clock):0.0} 秒";
+                    b=cam==0 && game.Tossed && game.ManualView && game.UntilServe>.12f ?
+                        "自由视角    ·    鼠标上移看抛球" :
+                        $"站在端线外    ·    剩余 {Mathf.Max(0,5-game.Clock):0.0} 秒";
                 }
                 else {a=Names[score.Server]+"准备发球";b="WASD 调整站位，来球时点左键接球";}
             }
@@ -219,6 +246,9 @@ namespace ProjectVolley
                 float tolerance=set ? .19f : attack ? .30f : .27f;
                 bool far=!p.Air && gap.sqrMagnitude>tolerance*tolerance;
                 float axis=Mathf.Max(.095f,.42f*Mathf.Max(Mathf.Abs(gap.x),Mathf.Abs(gap.z)));
+                // A long run-up used to hide the final lateral step.
+                // Keep it visible while the airborne line can still be set.
+                if(attack && !p.Air)axis=Mathf.Min(axis,.298f);
                 string move=(gap.x< -axis?"左":gap.x>axis?"右":"")+(gap.z>axis?"前":gap.z< -axis?"后":"");
                 string action=attack ? "进攻" : set ? "二传" : dive ? "扑救" :
                     score.LastTeam!=0 ? "一传" : score.Touches==1 ? "垫传" : "处理球";
@@ -236,6 +266,7 @@ namespace ProjectVolley
                     {
                         a=close ? "左键扣球   ·   右键轻拍" : "准备挥臂";
                         b=gap.sqrMagnitude>.61f*.61f ? "球偏远，落地后准备补救" :
+                            Mathf.Abs(gap.x)>.335f ? (gap.x<0 ? "球偏左，留意触球距离" : "球偏右，留意触球距离") :
                             close ? "看球出手" : "等球降到挥臂范围";
                     }
                     else if(p.landAt>game.Clock){a="起跳中"; b="空中左键扣球，右键轻拍";}
@@ -243,7 +274,9 @@ namespace ProjectVolley
                     {
                         a=far && game.Until>.39f ? step+"   ·   保持蓄力" :
                             game.Until>.55f ? "保持蓄力" : "松开空格起跳";
-                        b=far && game.Until>.39f ? "保持助跑，靠近球再起跳" : "空中左键扣球，右键轻拍";
+                        b=far && game.Until>.39f ? "保持助跑，靠近球再起跳" :
+                            far && Mathf.Abs(gap.x)>.30f ? (gap.x<0 ? "球偏左，起跳前向左调整" : "球偏右，起跳前向右调整") :
+                            "空中左键扣球，右键轻拍";
                     }
                     else
                     {
@@ -259,6 +292,7 @@ namespace ProjectVolley
                     b=far && close ? "还要"+step :
                         attack ? "边助跑边按空格，松开起跳" :
                         set ? "站到球下，点左键传给队友" :
+                        easy && !dive && !far && cam==0 ? "左键迎球    ·    Easy 鼠标只转头，接球无需上划" :
                         !easy && score.LastTeam!=0 && !far ? "左键迎球    ·    前推送力，后拉卸力" :
                         "左键迎球    ·    Shift + 方向 + 左键扑救";
                 }
@@ -318,12 +352,14 @@ namespace ProjectVolley
                 if(cursor==b.Time){ hit=b;extra=true;break; }
             bool atTouch=hit!=null && hit.radius>0 && cursor==hit.Time;
             var label=extra ? hit.post ? "判分后碰球" : hit.fault ? "犯规触球" : "擦碰" : atTouch ? "触球" : "帧 "+sample.tick;
-            Text(new Rect(47,544,400,35),$"{(clip?"精彩时刻":"整球回放")}     {cursor:0.000} / {point.End:0.00} s    ·   {label}",17,Gold);
+            if(atTouch)label+=point.ContactOrder(hit);
+            Text(new Rect(47,544,420,35),$"{(clip?"精彩时刻":"整球回放")}     {cursor:0.000} / {point.End:0.00} s    ·   {label}",17,Gold);
             string who=sample.last<0?"准备":Names[sample.last]+"   第 "+sample.hits+" 次触球";
             string speed=atTouch ? $"{hit.incoming.magnitude*3.6f:0.0} → {hit.outgoing.magnitude*3.6f:0.0}" :
                 $"{sample.velocity.magnitude*3.6f:0.0}";
             if(extra)who=Names[hit.player]+"   "+label;
-            else if(atTouch)who+="   "+sample.action;
+            else if(atTouch && sample.action!="身体触球")who+="   "+sample.action;
+            if(atTouch)who+="   "+TouchArea(hit);
             Text(new Rect(445,544,789,35),$"{who}    /    球高 {sample.ball.y:0.00} m    /    球速 {speed} km/h",17,Paper,TextAnchor.MiddleRight);
             Box(new Rect(47,603,1186,6),Tile);
             float x=1186*cursor/Mathf.Max(.001f,point.End);

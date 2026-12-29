@@ -25,6 +25,7 @@ namespace ProjectVolley
         private readonly bool testing;
         private readonly List<GameObject> indoor=new List<GameObject>();
         private readonly float far;
+        private float roomNear;
         private int cam, lens, focus, reviewIndex, seed, first;
         private float accumulator, slow=1, freeYaw, freePitch, distance;
         private Vector3 freePos;
@@ -68,6 +69,10 @@ namespace ProjectVolley
         {
             foreach(var child in indoor) child.SetActive(false);
             root.SetActive(true);
+            // A thumb can pass just in front of the eyes during a set.
+            // Keep the same near plane in play and when revisiting a note.
+            roomNear=view.nearClipPlane;
+            view.nearClipPlane=Mathf.Min(.016f,roomNear);
             view.farClipPlane=Mathf.Max(far,450);
             Lobby();
         }
@@ -76,6 +81,7 @@ namespace ProjectVolley
             root.SetActive(false);
             foreach(var child in indoor) child.SetActive(true);
             view.farClipPlane=far;
+            view.nearClipPlane=roomNear;
             audio.Silence();
             tape.Reset(); Capture(false);
         }
@@ -138,6 +144,9 @@ namespace ProjectVolley
             for(int i=0;i<4;i++)
             {
                 var p=game.Players[i];
+                var partner=game.Players[i^1];
+                game.Rigs[i].Body.blockLane=Mathf.Abs(p.feet.z-partner.feet.z)<.83f && Mathf.Abs(partner.feet.z)<1.42f ?
+                    p.feet.x-partner.feet.x : 0;
                 bool ready=game.VisualReady(p);
                 var act=ready ? game.Need : p.action;
                 float age=ready ? -Mathf.Max(act==BeachAction.Spike ? .135f : .062f,game.Until) : game.Clock-p.meet;
@@ -146,6 +155,10 @@ namespace ProjectVolley
                     i==0 && !game.Auto ? Quaternion.Euler(game.ViewPitch,game.ViewYaw,0)*Vector3.forward : Vector3.zero,
                     i==game.Receiver && (game.Need==BeachAction.Spike || game.Need==BeachAction.Tip) ? game.Until : -1f,game.Ball.Velocity.magnitude,p.landAt-game.Clock,ready ? 0 : p.shotYaw,ready ? 0 : p.platformDrive,ready ? 0 : p.platformTurn,game.ServicePace(p));
             }
+            for(int i=0;i<4;i+=2)
+                AthleteView.ShareBeachSpace(game.Rigs[i].Body,game.Rigs[i+1].Body,
+                    game.VisualReady(game.Players[i]) ? game.Need : game.Players[i].action,
+                    game.VisualReady(game.Players[i+1]) ? game.Need : game.Players[i+1].action);
         }
         private void Step(MotionInput input)
         {

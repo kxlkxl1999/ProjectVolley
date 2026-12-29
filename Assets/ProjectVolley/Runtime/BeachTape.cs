@@ -59,6 +59,7 @@ namespace ProjectVolley
             internal readonly List<byte[]> poses=new List<byte[]>();
             internal readonly List<MotionInput> inputs=new List<MotionInput>();
             internal int highlight,server,set,us,them,winner,number,seed,decision;
+            internal int openingDraw=-1;
             internal bool swapped,quick,easy,auto;
             internal string id;
             internal float quality;
@@ -74,6 +75,24 @@ namespace ProjectVolley
                 return frames[i].Time;
             }
 
+            // Multiple contacts can round to the same millisecond.
+            // The ordinal describes this physics step, not team touches.
+            internal string ContactOrder(BeachMatch.ContactEvent hit)
+            {
+                if(hit==null || hit.tick<0 || hit.tick>=frames.Count)return "";
+                var frame=frames[hit.tick];
+                if(frame.brushes==null)return "";
+                int index=1,total=0;
+                void Count(BeachMatch.ContactEvent item)
+                {
+                    if(item==null || item.tick!=hit.tick || item.radius<=0)return;
+                    total++;
+                    if(item.fraction<hit.fraction)index++;
+                }
+                Count(frame.impact);
+                foreach(var other in frame.brushes)Count(other);
+                return total>1 ? $"  {index}/{total}" : "";
+            }
             internal float NextMark(float cursor,int direction)
             {
                 // The cursor comes from the same stored float when seeking.
@@ -156,7 +175,7 @@ namespace ProjectVolley
                 catch(IOException) {q.file=-1;}
             }
             history.Add(new Point{server=g.Rules.Server,set=g.Rules.SetNumber,number=g.PointNumber,
-                quick=g.Rules.Quick,easy=g.Easy,auto=g.Auto,seed=seed,swapped=g.Rules.Swapped,
+                quick=g.Rules.Quick,easy=g.Easy,auto=g.Auto,seed=seed,openingDraw=g.OpeningDraw,swapped=g.Rules.Swapped,
                 id="beach-"+matchId+"-"+g.PointNumber});
             Capture(g,gaze,default);
         }

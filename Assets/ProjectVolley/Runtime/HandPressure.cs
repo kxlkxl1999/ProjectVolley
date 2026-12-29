@@ -128,7 +128,8 @@ namespace ProjectVolley
             }
             float since=Clock-Report.contactTime;
             Body.PressFingers(pressureShift,!Player.Grounded,Ease(since,0,.052f)*Ease(since,.18f,.074f),
-                cushionTicks>1);
+                cushionTicks>1,IsSet && settingForm==SettingForm.Single ?
+                    Ease(since,(CushionTime-1)*Dt,.123f) : 1);
         }
 
         private void ReleaseOverhead()
@@ -164,7 +165,7 @@ namespace ProjectVolley
 
     public sealed partial class AthleteView
     {
-        internal void PressFingers(Vector3[] shift,bool flying,float protraction,bool holding)
+        internal void PressFingers(Vector3[] shift,bool flying,float protraction,bool holding,float unload)
         {
             Vector3 centre=flying ? BodyCentre() : Vector3.zero;
             for (int i=0;i<2;i++)
@@ -205,7 +206,11 @@ namespace ProjectVolley
                     // the sharp increase in elbow speed near lockout.
                     float tail=axis.magnitude-.568f;
                     float relaxed=.568f+.029f*(1-Mathf.Exp(-tail/.029f));
-                    limit=Mathf.Min(limit,Mathf.Lerp(axis.magnitude,relaxed,protraction));
+                    // A one-handed flick may still be opening when the
+                    // ball leaves. Ease in the recovery limit over the
+                    // free follow-through, without prolonging contact.
+                    float from=unload<1 ? Mathf.Min(limit,axis.magnitude) : axis.magnitude;
+                    limit=Mathf.Min(limit,Mathf.Lerp(from,relaxed,protraction*unload));
                 }
                 if (holding) shoulder+=axis.normalized*Mathf.Clamp(axis.magnitude-limit,0,.004f);
                 offset=Quaternion.Inverse(trunk.localRotation)*(shoulder-trunk.localPosition);

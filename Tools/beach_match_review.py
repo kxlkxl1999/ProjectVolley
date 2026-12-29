@@ -61,6 +61,8 @@ def inspect(path):
             return
         report = header["report"]
         samples = [json.loads(line) for line in f]
+    if "openingDraw" in report:
+        assert isinstance(report["openingDraw"], int) and report["openingDraw"] >= -1
     decision = report["decisionTick"]
     assert len(samples) == header["frames"] and samples[-1]["state"]["tick"] == decision + 240
     end = next(r["state"] for r in samples if r["state"]["tick"] == decision)
@@ -74,6 +76,13 @@ def inspect(path):
     for j, row in enumerate(samples):
         s = row["state"]
         strokes = s.get("brushes") or []
+        mesh = s.get("netTouch") or {}
+        if mesh.get("radius", 0) and mesh["tick"] == s["tick"]:
+            assert s["tick"] == decision and 0 <= mesh["fraction"] <= 1
+            if j in header["marks"]:
+                assert s["impact"]["fraction"] <= mesh["fraction"] + 1e-6
+            for event in strokes:
+                assert event["fraction"] <= mesh["fraction"] + 1e-6
         if not strokes and j not in header["marks"]:
             continue
         if "impact" not in s:
@@ -113,13 +122,19 @@ def inspect(path):
                 assert s["action"] != "发球"
                 if primary["hand"] < 0:
                     assert not primary["controlled"]
-                if stroke["hand"] >= 0 and primary["hand"] >= 0:
+                # A wrist-first spike may roll straight onto the palm and
+                # fingertips. Check the time at the beginning of this tick,
+                # just as the contact solver does before sweeping the skin.
+                follow = (primary["controlled"] and primary["hand"] >= 0 and primary["probe"] == 32
+                          and s["actors"][primary["player"]]["action"] == "Spike"
+                          and s["tick"] - primary["tick"] - primary["fraction"] < .030 * report["physicsHz"] + .001)
+                if stroke["hand"] >= 0 and primary["hand"] >= 0 and not follow:
                     action = s["actors"][s["last"]]["action"]
                     assert primary["probe"] < 32 and (action in ("Dive", "Pass") or
                                                       action == "Set" and not primary["controlled"])
                 if s["touches"] > 1:
                     adjacent = (primary["hand"] == stroke["hand"] >= 0
-                                and primary["probe"] < 32 and stroke["probe"] < 32)
+                                and (primary["probe"] < 32 or follow) and stroke["probe"] < 32)
                     if not adjacent and s["tick"] == primary["tick"]:
                         t = stroke["fraction"]
                         centre = tuple(primary["surfaceFrom"][k] * (1 - t) + primary["surfaceTo"][k] * t for k in "xyz")

@@ -98,9 +98,7 @@ namespace ProjectVolley
                 // examples have number zero and never enter the feedback UI.
                 trial.Report.number=number;
                 bool filming=firstPerson || !metricsOnly;
-                if (filming) lab.PrepareFilming();
                 var fresh = full ? new ReplayTake(nodes.Length) : null;
-                fresh?.Begin(trial.Report);
                 bool matchToss = retime && take!=null && trial.IsServe && trial.ServeJump;
                 bool stand = matchToss && take.Report.clickTime>=0 &&
                     (take.Report.jumps==0 || take.Report.jumpTime>take.Report.clickTime);
@@ -116,13 +114,13 @@ namespace ProjectVolley
                 float sign = drill.EndsWith("-R",StringComparison.Ordinal) ? 1 : -1;
                 Vector3 centre = trial.Player.Feet + Vector3.right * (trial.IsDive ? 1.83f : .92f)*sign;
                 if(trial.IsServe)
-                centre=trial.Player.Feet+Vector3.forward*(trial.ServeJump ? 2.55f : .16f);
-            int filmEnd=first+(count-1)*stride;
+                    centre=trial.Player.Feet+Vector3.forward*(trial.ServeJump ? 2.55f : .16f);
+                int filmEnd=first+(count-1)*stride;
                 int trackEnd=full && take!=null ? Mathf.Max(filmEnd,take.Count-1) : filmEnd;
                 // The taller toss can keep the ball in flight beyond the
                 // original archive. Simulate the tail with neutral inputs.
                 if (full && matchToss) trackEnd+=180;
-                for (int i=0;i<=trackEnd;i++)
+                MotionInput Controls(int i)
                 {
                     var controls = run ? RunExample(drill,i) : take == null ?
                         SkillExample(trial,i) : i<take.Count ? take.At(i).input : default;
@@ -139,8 +137,51 @@ namespace ProjectVolley
                     if (matchToss && !trial.WaitingServe)
                         trial.RetimeServeExample(ref controls,stand);
                     if (runBack) trial.ReturnExample(ref controls);
+                    return controls;
+                }
+                float overheadLens=trial.ServeJump ? 58 : trial.IsServe ? 41 : 35;
+                float groundLens=trial.ServeJump ? 46 : trial.IsServe ? 41 : 35;
+                float setback=4.25f;
+                if(court && !metricsOnly && !firstPerson && !trial.IsServe)
+                {
+                    // Measure the actual motion once. Left/right names and
+                    // the starting mark alone miss running attacks and
+                    // saves. Both inspection cameras then stay fixed.
+                    Bounds extent=default;
+                    for(int i=0;i<=filmEnd;i++)
+                    {
+                        trial.Tick(Controls(i));
+                        if(i<first || (i-first)%stride!=0)continue;
+                        if(i==first)extent=new Bounds(trial.Player.Feet,Vector3.zero);
+                        foreach(var node in nodes)extent.Encapsulate(node.position);
+                    }
+                    centre=extent.center;
+                    centre.y=0;
+                    float width=(extent.extents.x+.32f)/Mathf.Max(.5f,camera.aspect);
+                    float half=Mathf.Max(width,extent.extents.z+.32f);
+                    float distance=Mathf.Max(2.25f,5.8f-extent.max.y-.13f);
+                    overheadLens=Mathf.Max(35,2*Mathf.Atan2(half,distance)*Mathf.Rad2Deg);
+                    setback=Mathf.Max(4.25f,extent.extents.z+Mathf.Max(2.8f,width*2.25f));
+                    groundLens=Mathf.Max(35,2*Mathf.Atan2(Mathf.Max(1.13f,width),
+                        setback-extent.extents.z)*Mathf.Rad2Deg);
+                    if(take!=null)
+                        trial.Begin(SkillCatalog.All[index].Task,take.Report.mode=="Easy",
+                            Mathf.Max(0,TrainingTrial.Dt-take.At(0).clock));
+                    else StartExample(trial,SkillCatalog.All[index].Task,drill,!pro,run);
+                    trial.Report.number=number;
+                }
+                if(filming)lab.PrepareFilming();
+                fresh?.Begin(trial.Report);
+                for(int i=0;i<=trackEnd;i++)
+                {
+                    var controls=Controls(i);
                     if (filming) lab.Step(controls);
-                    else trial.Tick(controls);
+                    else
+                    {
+                        trial.Tick(controls);
+                        if(trial.DidPass && string.IsNullOrEmpty(trial.Report.contactCue))
+                            lab.ContactSound(false);
+                    }
                     // The sliding pre-toss buffer may begin in mid-stride.
                     // Its first row is the state AFTER the first stored input.
                     if (i==0 && take!=null && trial.WaitingServe && take.Launch==ReplayTake.Preparation)
@@ -257,14 +298,14 @@ namespace ProjectVolley
                         // A baseline serve would put a rear low camera
                         // outside the hall. Keep a fixed lateral view of
                         // both shoes through the approach and recovery.
-                        camera.fieldOfView = trial.ServeJump ? 46 : trial.IsServe ? 41 : 35;
+                        camera.fieldOfView = groundLens;
                         camera.transform.position = centre + (trial.IsServe ?
-                            new Vector3(5.25f,.29f,.84f) : new Vector3(0,.29f,-4.25f));
+                            new Vector3(5.25f,.29f,.84f) : new Vector3(0,.29f,-setback));
                         camera.transform.LookAt(centre+Vector3.up*.86f);
                         if (!SaveFrame(camera,id,floor)) throw new InvalidDataException("Empty ground view");
                         // Keep the end line and the whole run-up in one
                         // fixed view, including the forward landing step.
-                        if(trial.ServeJump)camera.fieldOfView=58;
+                        camera.fieldOfView=overheadLens;
                         camera.transform.position = centre + Vector3.up*(trial.ServeJump ? 8 : 5.8f);
                         camera.transform.rotation = Quaternion.LookRotation(Vector3.down,Vector3.forward);
                         if (!SaveFrame(camera,id,overhead)) throw new InvalidDataException("Empty overhead view");
@@ -275,7 +316,7 @@ namespace ProjectVolley
                     using var output = File.Create(Path.Combine(tracks,key+".jsonl.gz"));
                     fresh.Write(output,key,trial.SnapshotData("audit",false),nodes,lab.athlete,-1);
                 }
-                Debug.Log($"Input outcome {key}: active={trial.Report.passed} {trial.Report.action} {trial.Report.result}");
+                Debug.Log($"Input outcome {key}: active={trial.Report.passed} {trial.Report.action} {trial.Report.result} cue={trial.Report.contactCue}");
             }
             trial.ReviewOldGait = false;
         }

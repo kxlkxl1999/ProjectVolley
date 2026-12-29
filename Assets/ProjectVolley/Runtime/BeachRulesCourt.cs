@@ -49,6 +49,11 @@ namespace ProjectVolley
         // team keeps the right to play it. Remember *which* post, including
         // for a return crossing on the second touch. Zero means normal play.
         internal int OutsideLane { get; private set; }
+        // FIVB 8.4.5, 10.1.3 and definition of lower space. The posts
+        // delimit the opening under the net, even outside the sidelines.
+        private static bool LowerSpace(Vector3 at) => at.y<1.43f && Mathf.Abs(at.x)<4.8f;
+        private static bool ExternalSpace(Vector3 at) =>
+            !LowerSpace(at) && Mathf.Abs(at.x)+VolleyBall.Radius>4;
         private bool fullyAcross;
         private void FloorDecision()
         {
@@ -75,7 +80,7 @@ namespace ProjectVolley
                 return true;
             }
             var crossing=Vector3.Lerp(from,ball,Mathf.InverseLerp(from.z,ball.z,0));
-            bool outside=Mathf.Abs(crossing.x)+VolleyBall.Radius>4;
+            bool outside=ExternalSpace(crossing);
             if(OutsideLane!=0)
             {
                 if(!outside || crossing.x*OutsideLane<=0)
@@ -107,7 +112,7 @@ namespace ProjectVolley
             }
             // 10.1.3. While any part is still on the sending side under
             // the net it remains playable by the sending team.
-            if(crossing.y<1.43f)
+            if(LowerSpace(crossing))
             {
                 if(Mathf.Abs(ball.z)<=VolleyBall.Radius) return true;
                 Rules.Fault(Rules.LastPlayer,"从网下穿过");

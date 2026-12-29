@@ -54,9 +54,11 @@ namespace ProjectVolley
 
         // Rules 11.3 and 11.4. Check the attempted play through
         // landing. A ball driving the net into someone is exempt.
-        private bool PlayingContact()
+        private NetEntry pendingNet;
+        private void FindPlayingContact()
         {
-            if(nearNet==0 || !Rules.Live)return false;
+            pendingNet=null;
+            if(nearNet==0 || !Rules.Live)return;
             int mask=nearNet;
             var net=Ball.Net;
             for(int id=0;id<4;id++)
@@ -80,14 +82,30 @@ namespace ProjectVolley
                             var v=b[j]-net.Offset(b[j].x,b[j].y);
                             if(!VolleyBall.NetEntry(u,v,r[j],out t,out rod))continue;
                         }
-                        if(NetTouch!=null && NetTouch.fraction<=t || Ball.FloorBefore(t))continue;
-                        NetTouch=new NetEntry {tick=Tick,player=id,hand=hand,probe=j,radius=r[j],
+                        if(pendingNet!=null && pendingNet.fraction<=t)continue;
+                        pendingNet=new NetEntry {tick=Tick,player=id,hand=hand,probe=j,radius=r[j],
                             fraction=t,from=a[j],to=b[j],antenna=rod};
                     }
                 }
             }
-            if(NetTouch==null)return false;
-            var hit=NetTouch;
+        }
+
+        // A hand on the ball and a sleeve in the tape can be less than
+        // one tick apart. Resolve earlier legal play (or an earlier fault)
+        // first. A new deflection replaces the remaining flight interval.
+        private bool BeforeNet(float t) => pendingNet==null || t<pendingNet.fraction;
+
+        private bool CallNetFault()
+        {
+            if(pendingNet==null || !Rules.Live)return false;
+            var hit=pendingNet;
+            float start=brushes.Count!=0 ? brushes[brushes.Count-1].fraction :
+                Impact?.tick==Tick ? Impact.fraction : 0;
+            float local=Mathf.InverseLerp(start,1,hit.fraction);
+            pendingNet=null;
+            if(Ball.FloorBefore(local) ||
+                (Ball.HitPost || Ball.HitRod) && Ball.SplitFlight && Ball.SplitTime<=local)return false;
+            NetTouch=hit;
             Rules.Fault(hit.player,hit.antenna ? "击球动作触标志杆" : "击球动作触网");
             if(!hit.antenna)Ball.BrushNet(Vector3.Lerp(hit.from,hit.to,hit.fraction),
                 (hit.to-hit.from)/Dt,hit.fraction);
@@ -139,7 +157,14 @@ namespace ProjectVolley
         private float ContactSpan(Vector3 from)
         {
             const float close=.060f;
-            if(Impact==null || !FirstPlatform() || clearedReception==Hits)return close;
+            // While the ball is still nestled between the torso and
+            // arms, a late rebound must remain physical even on the
+            // second or third touch. It does not inherit a first-touch
+            // exemption. Releasing the skin ends this extended sweep.
+            if(Impact==null)return close;
+            if(!FirstPlatform())
+                return Impact.hand<0 && !Impact.controlled && releasedHit!=Hits ? .14f : close;
+            if(clearedReception==Hits)return close;
             int id=Impact.player;
             var p=Players[id];
             bool dive=p.action==BeachAction.Dive;
@@ -186,7 +211,7 @@ namespace ProjectVolley
             // A forearm-to-head deflection can cross a short air gap.
             bool ongoing=Rules.LastBlock ? releasedHit!=Hits : Impact!=null &&
                 (FirstPlatform() || Impact.hand<0 && !Impact.controlled ||
-                 SoftHand() && releasedHit!=Hits) &&
+                 (SoftHand() || FollowFingers()) && releasedHit!=Hits) &&
                 Players[Rules.LastPlayer].turn!=Hits;
             float span=!Ball.SplitFlight && !serving && ongoing && Clock-Dt-hitAt<.29f ? ContactSpan(from) : 0;
             if(span>0 && Clock-Dt-hitAt<span &&
@@ -272,7 +297,7 @@ namespace ProjectVolley
                     }
                 }
             }
-            if(first.id<0 || !Ball.BeforeFloor(first.time))return false;
+            if(first.id<0 || !BeforeNet(first.time) || !Ball.BeforeFloor(first.time))return false;
             if(beforeObstacle)Ball.InterceptBeforeObstacle();
             var point=from+travel*((first.time-start)/(1-start));
             var contact=new ContactEvent{
@@ -294,6 +319,41 @@ namespace ProjectVolley
             }
             DeflectLimb(contact,previousNetHits);
             return true;
+        }
+
+        // A dead ball wedged between a diving chest and the sand
+        // takes weight. Feed the constraint into both sides of the
+        // collision before sweeping the last bounce. The feet and
+        // hips continue their slide, only the chest pivots.
+        private void SupportDiver()
+        {
+            var ball=Ball.Position;
+            for(int i=0;i<4;i++)
+            {
+                var p=Players[i];
+                bool close=p.action==BeachAction.Dive && ball.y<VolleyBall.Radius+.056f &&
+                    (nearBall&(1<<i))!=0 && !Ball.InSea;
+                if(!close && p.chestTilt<=0)continue;
+                var body=Rigs[i].Body;
+                float need=0;
+                if(close)
+                {
+                    body.ContactBody(currentSkin.body);
+                    need=body.ChestClearance(currentSkin.body,ball);
+                }
+                if(need>p.chestTilt)
+                {
+                    p.chestTilt=Mathf.Min(need,p.chestTilt+3.7f);
+                    p.chestDrop=0;
+                }
+                else
+                {
+                    p.chestDrop=Mathf.Min(p.chestDrop+Dt*1250f,220f);
+                    p.chestTilt=Mathf.Max(need,p.chestTilt-Mathf.Min(
+                        Dt*p.chestDrop,.025f+p.chestTilt*.18f));
+                }
+                if(p.chestTilt>0)body.BraceChest(p.chestTilt);
+            }
         }
 
         // The whistle freezes the verdict, not the ball. Sweep the last free
@@ -347,17 +407,16 @@ namespace ProjectVolley
                 {
                     v.y=Mathf.Max(v.y,-(c.point.y-VolleyBall.Radius)/Dt);
                     var flat=Flat(c.normal);
-                    float extent=Mathf.Max(.26f,flat.magnitude);
                     float depth=VolleyBall.Radius+c.radius-Vector3.Distance(c.point,
                         Vector3.Lerp(c.surfaceFrom,c.surfaceTo,c.fraction));
                     float compression=Mathf.Clamp(depth/.035f,0,.65f);
-                    // Satisfy relative separation along the contact normal
-                    // as far as the ground allows, limiting the lateral
-                    // speed for a nearly vertical squeeze.
-                    float target=((c.surfaceVelocity.y-v.y)*c.normal.y+compression)/extent;
-                    var outwards=flat.normalized;
-                    float slip=Vector3.Dot(v-c.surfaceVelocity,outwards);
-                    v+=outwards*Mathf.Clamp(Mathf.Min(3.5f,target)-slip,0,3.2f);
+                    // The supporting sand blocks the downward component.
+                    // A nearly vertical squeeze mostly indents the soft
+                    // surfaces. Keep the tangential impulse bounded as the
+                    // load rolls from chest to sleeve, even at zero slope.
+                    float closing=Vector3.Dot(c.surfaceVelocity-v,c.normal);
+                    var push=flat*(Mathf.Max(0,closing+compression)/(flat.sqrMagnitude+.26f));
+                    v+=Vector3.ClampMagnitude(push,1.24f);
                 }
                 visited|=1<<c.player;
                 Release(c,v,spin,true);
@@ -394,7 +453,7 @@ namespace ProjectVolley
 
         private void FinishBounce(int player,bool block,Vector3 point,int previousNetHits)
         {
-            if(Rules.RallyOver)return;
+            if(Rules.RallyOver || CallNetFault())return;
             if(Ball.HitRod)Rules.Fault(Rules.LastPlayer,"触标志杆");
             else if(Ball.HitPost)Rules.Fault(Rules.LastPlayer,"触网柱");
             else if(Ball.Landed)FloorDecision();
@@ -406,6 +465,17 @@ namespace ProjectVolley
                 if(!CheckCourt(point,Ball.Position,previousNetHits!=Ball.NetHits))return;
                 if(previousNetHits!=Ball.NetHits)ReadNet();
             }
+        }
+
+        // When the heel of a hitting hand arrives before the fingers,
+        // the same stroke can sweep through the outgoing ball. End this
+        // immediately on a physical gap or a change of play.
+        private bool FollowFingers()
+        {
+            return !Rules.LastServe && !Rules.LastBlock && Impact!=null &&
+                Impact.controlled && Impact.hand>=0 && Impact.probe==HandSurface.Wrist &&
+                releasedHit!=Hits && Clock-Dt-hitAt<.030f &&
+                Players[Impact.player].action==BeachAction.Spike;
         }
 
         private bool SoftHand()
@@ -485,13 +555,13 @@ namespace ProjectVolley
                 else
                 {
                     Check(before.body.position,currentSkin.body.position,BodySurface.Radii,-1,BodySurface.Radii.Length);
-                    if(Impact.hand<0 || SoftHand())
+                    if(Impact.hand<0 || SoftHand() || FollowFingers())
                     {
                         Check(before.left.centres,currentSkin.left.centres,HandSurface.radii,0,HandSurface.radii.Length);
                         Check(before.right.centres,currentSkin.right.centres,HandSurface.radii,1,HandSurface.radii.Length);
                     }
                 }
-                if(hit.id<0 || !Ball.BeforeFloor(hit.time))break;
+                if(hit.id<0 || !BeforeNet(Mathf.Lerp(start,1,hit.time)) || !Ball.BeforeFloor(hit.time))break;
                 var c=new ContactEvent{tick=Tick,player=id,hand=hit.hand,probe=hit.probe,block=block,
                     startFraction=start,fraction=Mathf.Lerp(start,1,hit.time),from=from,to=from+travel,
                     point=from+hit.time*travel,surfaceFrom=hit.start,surfaceTo=hit.end,radius=hit.radius,
@@ -507,7 +577,7 @@ namespace ProjectVolley
                     // unbroken hand contact is one physical patch. For
                     // other surfaces, test separation at this exact time.
                     bool adjacent=c.hand>=0 && c.hand==Impact.hand &&
-                        c.probe<HandSurface.Wrist && Impact.probe<HandSurface.Wrist &&
+                        c.probe<HandSurface.Wrist && (Impact.probe<HandSurface.Wrist || FollowFingers()) &&
                         releasedHit!=Hits;
                     int k=Impact.probe;
                     Vector3 Centre(LimbFrame frame) => Impact.hand<0 ? frame.body.position[k] :
@@ -517,7 +587,9 @@ namespace ProjectVolley
                     if(!adjacent && gap>.005f)
                     {
                         c.fault=true;
-                        Rules.Fault(id,"连击");
+                        // Use the same fourth-hit / consecutive-hit
+                        // precedence as any other separated touch.
+                        Rules.Touch(id);
                         break;
                     }
                 }

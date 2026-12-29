@@ -60,7 +60,7 @@ namespace ProjectVolley
             return new BeachReport{
                 trialId=p.id,build=Application.version,buildId=stamp.buildId,modified=stamp.modified,
                 sourceCommit=stamp.sourceCommit,codeSha256=stamp.codeSha256,physicsHz=120,
-                randomSeed=p.seed,round=p.set,number=p.number,us=p.us,them=p.them,server=p.server,
+                randomSeed=p.seed,openingDraw=p.openingDraw,round=p.set,number=p.number,us=p.us,them=p.them,server=p.server,
                 winner=p.winner,reason=p.reason,swapped=p.swapped,decisionTick=p.decision,highlight=p.highlight,quick=p.quick,
                 auto=p.auto,mode=p.easy ? "Easy" : "Pro",feedbackPhase=v.phase,view=v.camera,beachView=v,
                 title=$"沙排  {v.time:0.000} s  ·  {v.camera}",result=$"{p.us}–{p.them}  {p.reason}"};

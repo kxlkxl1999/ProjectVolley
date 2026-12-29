@@ -259,8 +259,21 @@ namespace ProjectVolley
                     aimUpper=Vector3.Slerp(outside.normalized*aimUpper.magnitude,aimUpper,release);
                     aimFore=Vector3.Slerp(down.normalized*aimFore.magnitude,aimFore,release);
                 }
-                var elbow=shoulder+Vector3.Slerp(upper,aimUpper,swing);
-                var wrist=elbow+Vector3.Slerp(fore,aimFore,swing);
+                // The shortest arc can switch sides when the upper arm
+                // rises from a backswing to a ball behind the head. Pass
+                // the elbow around the ribs and bring the hand up in front.
+                Vector3 Arc(Vector3 a,Vector3 b,bool elbowArc)
+                {
+                    float bend=from==beachEntry ? Ramp(Vector3.Dot(a.normalized,b.normalized),-.08f,-.81f) : 0;
+                    if(bend<=0 || swing>=1 || swing<=0)return Vector3.Slerp(a,b,swing);
+                    int side=2*i-1;
+                    var guide=elbowArc ? new Vector3(side,.34f,.38f) : new Vector3(.08f*side,.84f,1);
+                    guide=guide.normalized*.315f;
+                    var arc=Vector3.Slerp(Vector3.Slerp(a,guide,swing),Vector3.Slerp(guide,b,swing),swing);
+                    return bend>=1 ? arc : Vector3.Slerp(Vector3.Slerp(a,b,swing),arc,bend);
+                }
+                var elbow=shoulder+Arc(upper,aimUpper,true);
+                var wrist=elbow+Arc(fore,aimFore,false);
                 l.shoulder.localPosition=shoulder;
                 PlaceArm(l,shoulder,elbow,wrist);
                 l.hand.SetLocalPositionAndRotation(wrist,Quaternion.Slerp(palm,aimHand,swing));
