@@ -1,0 +1,110 @@
+using System;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace ProjectVolley
+{
+    // Display only. Never ask the live solver to speculate, reserve a hit or move a player.
+    internal sealed class FlightGuide : IDisposable
+    {
+        const string Preference = "ProjectVolley.Easy.FlightGuide";
+        const int Steps = 480;
+        const float Dt = TrainingTrial.Dt;
+        readonly VolleyBall ghost = new VolleyBall();
+        readonly Vector3[] path = new Vector3[Steps+1];
+        readonly Vector3[] points = new Vector3[2*(Steps+1)], tangents = new Vector3[2*(Steps+1)];
+        readonly Vector2[] coords = new Vector2[2*(Steps+1)];
+        readonly int[] indices = new int[Steps*6];
+        readonly GameObject obj;
+        readonly MeshRenderer line;
+        readonly Mesh mesh;
+        readonly Material material;
+        readonly bool testing;
+        internal bool Enabled {get;private set;}
+        internal bool Green => line.enabled && ready;
+        internal bool Visible => line.enabled;
+        bool ready;
+        internal int State => !Visible ? 0 : Green ? 2 : 1;
+        internal string Label => !Enabled ? "Y   球路辅助    关" : Green ?
+            "Y   球路辅助    站位已到" : "Y   球路辅助    绿线表示站位已到";
+
+        internal FlightGuide(bool testing)
+        {
+            this.testing=testing;
+            Enabled=testing || PlayerPrefs.GetInt(Preference,1)!=0;
+            obj=new GameObject("Easy · predicted flight");
+            mesh=new Mesh{name="Ball path"};
+            mesh.MarkDynamic();
+            obj.AddComponent<MeshFilter>().sharedMesh=mesh;
+            line=obj.AddComponent<MeshRenderer>();
+            line.enabled=false;
+            line.shadowCastingMode=ShadowCastingMode.Off;
+            line.receiveShadows=false;
+            material=new Material(Resources.Load<Shader>("Volley/FlightGuide"));
+            line.sharedMaterial=material;
+            for(int j=0;j<Steps;j++)
+            {
+                int k=6*j, v=2*j;
+                indices[k]=v; indices[k+1]=v+1; indices[k+2]=v+2;
+                indices[k+3]=v+1; indices[k+4]=v+3; indices[k+5]=v+2;
+            }
+        }
+
+        internal void Toggle()
+        {
+            Enabled=!Enabled;
+            if(!Enabled) Hide();
+            if(testing) return;
+            PlayerPrefs.SetInt(Preference,Enabled ? 1 : 0);
+            PlayerPrefs.Save();
+        }
+
+        internal void Hide() => line.enabled=false;
+
+        // Stop at the first landing. This is where the ball would go with
+        // no further touches. Re-evaluate from the current flight after a hit.
+        internal void Show(VolleyBall source, TrainingTrial gym, bool sandReady)
+        {
+            if(!Enabled || source.Landed || (gym!=null && (!gym.Easy || !gym.Tracking || gym.IsServe ||
+                gym.Drill==Drill.Head || gym.Drill==Drill.Chest)))
+            {Hide();return;}
+            ghost.PreviewFrom(source);
+            int count=1;
+            path[0]=source.Position;
+            ready=sandReady;
+            for(int i=1;i<=Steps;i++)
+            {
+                ghost.Step(Dt);
+                if(ghost.Landed)
+                {
+                    path[count++]=ghost.FirstLanding;
+                    break;
+                }
+                path[count++]=ghost.Position;
+                if(!ready && gym!=null && gym.CanReachTouch(ghost.Position,i*Dt)) ready=true;
+            }
+            for(int i=0;i<count;i++)
+            {
+                int k=i*2;
+                points[k]=points[k+1]=path[i];
+                tangents[k]=tangents[k+1]=path[Math.Min(i+1,count-1)]-path[Math.Max(0,i-1)];
+                coords[k]=new Vector2(-1,i*Dt);
+                coords[k+1]=new Vector2(1,i*Dt);
+            }
+            mesh.Clear();
+            mesh.SetVertices(points,0,2*count);
+            mesh.SetNormals(tangents,0,2*count);
+            mesh.SetUVs(0,coords,0,2*count);
+            mesh.SetTriangles(indices,0,6*(count-1),0);
+            material.SetFloat("_Ready",ready ? 1 : 0);
+            line.enabled=true;
+        }
+
+        public void Dispose()
+        {
+            UnityEngine.Object.Destroy(obj);
+            UnityEngine.Object.Destroy(mesh);
+            UnityEngine.Object.Destroy(material);
+        }
+    }
+}

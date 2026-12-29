@@ -29,7 +29,7 @@ namespace ProjectVolley
             GUI.Label(new Rect(x, y, w, 30), value, style);
         }
 
-        public void Draw(TrainingTrial trial, string camera, bool auto, bool slow, string notice, ReplayPlayer replay)
+        public void Draw(TrainingTrial trial, string camera, bool auto, bool slow, string notice, ReplayPlayer replay, FlightGuide guide)
         {
             if (style == null) style = new GUIStyle { font = font, clipping = TextClipping.Clip };
             float scale = Mathf.Min(Screen.width / 1220f, Screen.height / 708f);
@@ -51,6 +51,11 @@ namespace ProjectVolley
                 p.Speed > 3.3f ? "冲刺" : p.Speed > 0.1f ? "移动" : "站立";
             Text(w-266, 54, 245, $"{motion}    {p.Speed:F1} m/s    跳高 {100 * p.LastRise:0} cm", 15, White);
 
+            if (trial.Easy && !trial.IsServe && trial.Drill!=Drill.Head && trial.Drill!=Drill.Chest)
+            {
+                Block(w-284,96,262,30,Dark);
+                Text(w-266,96,238,guide.Label,14,guide.Green ? Mint : White);
+            }
             string hint = "";
             if (notice.Length > 0) hint = notice;
             else if (trial.NetTest && r.landed) hint = (r.contacted ? r.result : "触网落地")+"    V 回放  ·  J 触网特写";
@@ -64,7 +69,7 @@ namespace ProjectVolley
                 hint = $"{r.result}   ·   最高 {r.passApex:F2} m   ·   距网 {Mathf.Abs(r.setterCrossing.z):F2} m";
             else if (r.contacted) hint = r.passed ? $"{r.result}    ·    触球高度 {r.contactPoint.y:F2} m" : r.result;
             else if (r.landed) hint = r.presses == 0 ? "未接到    ·    试试在触球前按左键" :
-                r.clickTime < r.predictedTime - (trial.Easy ? 0.72f : 0.26f) ? "出手偏早    ·    再晚一点" :
+                r.clickTime < r.predictedTime - PlayerMotor.ReceiveHold(trial.Easy) ? "出手偏早    ·    再晚一点" :
                 r.clickTime > r.predictedTime ? "出手偏晚    ·    提早并臂" : "没碰到球    ·    试试调整脚步";
             if (hint.Length > 0 && !Help)
             {

@@ -19,9 +19,65 @@ namespace ProjectVolley
                 Array.IndexOf(Environment.GetCommandLineArgs(), "-volleyCheck") < 0) return;
             var lab = UnityEngine.Object.FindAnyObjectByType<FeedPreview>();
             if (lab == null) { Application.Quit(1); return; }
-            if (Array.IndexOf(Environment.GetCommandLineArgs(),"-beachCheck")>=0)
+            var args=Environment.GetCommandLineArgs();
+            int guide=Array.IndexOf(args,"-guideCheck");
+            if (guide>=0 && guide+1<args.Length)
+                lab.StartCoroutine(CheckGuide(lab,args[guide+1]));
+            else if (Array.IndexOf(args,"-beachCheck")>=0)
                 lab.StartCoroutine(BeachCourt.Check(lab));
             else lab.StartCoroutine(Check(lab));
+        }
+
+        // Opt-in render check. Uses a private preference and leaves the
+        // normal motion review free of overlays. Compare identical views.
+        private static IEnumerator CheckGuide(FeedPreview lab,string folder)
+        {
+            Directory.CreateDirectory(folder);
+            var target=new RenderTexture(1280,720,24,RenderTextureFormat.ARGB32);
+            target.antiAliasing=4;
+            target.Create();
+            lab.view.targetTexture=target;
+            var t=lab.Trial;
+            var guide=lab.Guide;
+            bool ok=true;
+            void Capture(string name,int expected)
+            {
+                lab.Present(0,true);
+                guide.Show(t.Ball,t,false);
+                int state=guide.State;
+                Debug.Log($"Guide {name} visible={state} expected={expected} feet={t.Player.Feet} clock={t.Clock:F3}");
+                ok &= state==expected && SaveFrame(lab.view,name,folder);
+                if(state==0)return;
+                guide.Toggle();
+                guide.Show(t.Ball,t,false);
+                ok &= !guide.Visible && SaveFrame(lab.view,name+"-off",folder);
+                guide.Toggle();
+            }
+            yield return null;
+            t.Begin(Drill.Left,true,0);
+            for(int i=0;i<30;i++) lab.Step(default);
+            Capture("left",1);
+            lab.SwitchCamera();
+            Capture("left-wide",1);
+            for(int i=0;i<80;i++)lab.Step(new MotionInput{Move=i<56 ? Vector2.left : Vector2.zero});
+            Capture("arrived-wide",2);
+            lab.SwitchCamera();
+            lab.SwitchCamera();
+            Capture("arrived",2);
+            for(int i=0;i<85;i++)lab.Step(new MotionInput{Pass=i==18});
+            ok &= t.Report.passed;
+            Capture("played",0);
+            t.Begin(Drill.Front,true,0);
+            for(int i=0;i<47;i++)lab.Step(default);
+            Capture("front",2);
+            t.Begin(Drill.Front,false,0);
+            for(int i=0;i<47;i++)lab.Step(default);
+            Capture("pro",0);
+            lab.view.targetTexture=null;
+            target.Release();
+            UnityEngine.Object.Destroy(target);
+            Debug.Log("Guide check "+(ok ? "PASS" : "FAIL"));
+            Application.Quit(ok ? 0 : 2);
         }
 
         private static IEnumerator Check(FeedPreview lab)

@@ -79,6 +79,7 @@ namespace ProjectVolley
                     if(letters.Contains("r"))keys.Add(Key.LeftShift);
                     if(letters.Contains("j"))keys.Add(Key.Space);
                     if(letters.Contains("t"))keys.Add(Key.T);
+                    if(letters.Contains("y"))keys.Add(Key.Y);
                     if(letters.Contains("n"))
                     {
                         if(page==Page.Result)ExportPoint("pilot"+game.PointNumber);

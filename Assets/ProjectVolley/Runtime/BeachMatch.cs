@@ -414,6 +414,20 @@ namespace ProjectVolley
                 float aim=Mathf.LerpAngle(serviceHeading,p.controlYaw,t);
                 p.yaw=Mathf.SmoothDampAngle(p.yaw,aim,ref p.yawSpeed,.135f,300f,Dt);
             }
+            else if(!Bot(p.id) && Rules.Live && p.id==Receiver && GoalTeam==0 &&
+                Need==BeachAction.Pass && OutsideLane==0 && p.turn==Hits && p.action==Need &&
+                Until<=StepTime && Until>=0)
+            {
+                // Pivot the trunk towards a lateral platform. Player input
+                // and camera keep their original headings. Track the last
+                // stride so that a runner centred at impact stays square.
+                var to=Flat(Goal-p.feet)-Flat(p.velocity)*Mathf.Min(.105f,Until);
+                var relative=Quaternion.Euler(0,-p.controlYaw,0)*to;
+                float turn=Mathf.Atan2(relative.x,Mathf.Max(.24f,relative.z))*Mathf.Rad2Deg;
+                float weight=Mathf.InverseLerp(.08f,.33f,Mathf.Abs(relative.x));
+                float aim=p.controlYaw+Mathf.Clamp(turn,-48,48)*weight;
+                p.yaw=Mathf.SmoothDampAngle(p.yaw,aim,ref p.yawSpeed,.096f,355,Dt);
+            }
             else if(present || p.setLook>0 || Mathf.Abs(p.yawSpeed)>.2f || p.landAt>Clock-.14f)
             {
                 float aim=present ? p.setYaw : p.controlYaw;
@@ -943,11 +957,15 @@ namespace ProjectVolley
             {
                 // No single-frame loss of horizontal momentum at liftoff.
                 float remaining=Mathf.Max(0,p.jumpAt-Clock);
-                if(Bot(p.id) && p.id==Receiver && High(Need) && Until>.18f)
+                bool bot=Bot(p.id);
+                bool plant=!bot && !walking && Rules.Live && GoalTeam==0 &&
+                    Flat(HittingBase(p)-p.feet).sqrMagnitude<=StepRange*StepRange;
+                if((bot || plant) && p.id==Receiver && High(Need) && Until>.18f)
                 {
                     float hang=Mathf.Max(.1f,Until-remaining);
-                    var carry=(Flat(Spot-p.feet)-Flat(p.velocity)*(.5f*remaining))/(hang+.5f*remaining);
-                    intent=Vector3.ClampMagnitude(carry,1.42f);
+                    var mark=bot ? Spot : HittingBase(p);
+                    var carry=(Flat(mark-p.feet)-Flat(p.velocity)*(.5f*remaining))/(hang+.5f*remaining);
+                    intent=Vector3.ClampMagnitude(carry,bot ? 1.42f : Easy ? 1.32f : 1.15f);
                 }
                 else intent*=.27f;
                 // The takeoff commits the whole flight, including the
@@ -1159,6 +1177,7 @@ namespace ProjectVolley
         private void Human(Runner p,MotionInput input)
         {
             float s=Forward(0);
+            ReadPlatform(p);
             ReadLook(p,input);
             if (input.JumpDown && p.recover<Clock && !p.Air && p.landAt<Clock-.09f)
             {
@@ -1174,8 +1193,8 @@ namespace ProjectVolley
                     // The body needs a supported drive before takeoff,
                     // even when the short Easy timing window is about to close.
                     float delay=Mathf.Lerp(.089f,.154f,h);
-                    if(Easy && Receiver==0 && High(Need) && Until<.69f && Until>.35f)
-                        delay=Mathf.Clamp(Until-Mathf.Sqrt(2*rise/9.81f),delay,.23f);
+                    if(Receiver==0 && High(Need) && Until<.69f && Until>.35f)
+                        delay=Mathf.Clamp(Until-Mathf.Sqrt(2*rise/9.81f),delay,Easy ? .23f : .19f);
                     Jump(p,Clock+delay,rise);
                     charging=false;
                 }
@@ -1215,10 +1234,31 @@ namespace ProjectVolley
                 target=Forecast(Offset(act).y+(High(act) ? .6f : 0),out float dt);
                 at=dt+Clock;
             }
-            float lead=High(act) ? .21f : act==BeachAction.Dive ? .26f : .15f;
-            bool prepared=VisualReady(p) && (Need==act || High(Need) && High(act));
-            float windup=prepared ? .038f : act==BeachAction.Dive ? .135f : High(act) ? .122f : .091f;
-            float when=Mathf.Clamp(at,Clock+Mathf.Max(windup,Easy ? .028f : .061f),Clock+lead+(Easy ? .31f : .082f));
+            bool local=GoalTeam==0 && Receiver==0 && (Need==act || High(Need) && High(act));
+            // Don't consume this entire possession with a click before
+            // the player has even started the run-up. A later click can
+            // still initiate the intended shot.
+            if(local && Until>PlayLead(act))return;
+            if(local && High(act) && p.landAt>arrival && p.jumpAt<arrival)
+            {
+                // Re-read the descending set at this jump's actual hand
+                // height. The flight and the player's takeoff stay fixed.
+                float air=arrival-p.jumpAt;
+                float rise=air*(Mathf.Sqrt(19.62f*p.jumpHeight)-4.905f*air);
+                if(rise>.27f)
+                {
+                    var point=Forecast(Offset(act).y+rise,out float dt);
+                    if(Mathf.Abs(dt-Until)<.058f && dt>.03f)
+                    {
+                        target=point;
+                        at=Clock+dt;
+                    }
+                }
+            }
+            bool prepared=local && VisualReady(p);
+            float windup=prepared ? (High(act) ? .052f : .025f) :
+                act==BeachAction.Dive ? .135f : High(act) ? .122f : .091f;
+            float when=Mathf.Clamp(at,Clock+windup,Clock+PlayLead(act));
             Prepare(p,act,when,target);
         }
 

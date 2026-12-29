@@ -133,6 +133,11 @@ namespace ProjectVolley
             // A single-arm reach can keep the trailing shoe planted right
             // through impact. The trunk and the hands retain their own clock.
             if (ReachPass && !Player.Charging && !Player.Pushing && !Report.jumpLanded) return 1;
+            // A small lateral adjustment on a nominally straight feed
+            // still needs a supporting shoe while the hands come together.
+            if (!LateralPass && AdjustmentStep && Tracking && !Player.Charging && !Player.Pushing &&
+                Remaining<PlayerMotor.StepWindow(Easy))
+                return Mathf.Max(body,Ease(Mathf.Abs(Vector3.Dot(Player.Velocity,Player.Right)),.18f,1.05f));
             if (!LateralPass || Ball.Landed || Report.contacted) return body;
             // Leave the final wide plant and two-part recovery to the pass.
             return Mathf.Max(Ease(Remaining,.43f,.64f),Ease(Player.Speed,.30f,1.46f));
@@ -160,11 +165,12 @@ namespace ProjectVolley
             {
                 plantStart = plantGoal = Player.Feet;
                 plantFacing = Quaternion.Euler(0,bodyYaw,0);
-                if (Easy)
+                if (AdjustmentStep)
                 {
                     var forecast = Player.PredictiveCopy();
+                    var mark = AdjustmentMark;
                     for (float t=Dt;t<=Remaining;t+=Dt)
-                        forecast.Tick(Dt,default,Clock+t,true,true,stance,Remaining-t);
+                        forecast.Tick(Dt,default,Clock+t,Easy,true,mark,Remaining-t,freeJump:true,adjustStep:true);
                     plantGoal = forecast.Feet;
                 }
                 if ((plantGoal-plantStart).sqrMagnitude < .26f*.26f) plantBlend = 1;

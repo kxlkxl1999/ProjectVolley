@@ -37,6 +37,14 @@ namespace ProjectVolley
             if (IsNet) return NetHint();
             if (IsDive) return DiveHint();
             if (Drill == Drill.Head || Drill == Drill.Chest) return "先不按键  ·  观察被动反弹";
+            if (AdjustmentStep && Report.presses==0)
+            {
+                var delta=AdjustmentMark-Player.Feet;
+                delta.y=0;
+                if(delta.sqrMagnitude>PlayerMotor.StepRange(Easy)*PlayerMotor.StepRange(Easy) &&
+                   PlayerMotor.CanStride(delta,Player.Forward,Remaining,Easy))
+                    return "现在点左键   ·   跨步接球";
+            }
             if (!Easy) return "左键接球  ·  来球末段滑动微调";
             return Remaining < .42f ? "现在点左键" : "等球飞近时点左键";
         }
@@ -284,7 +292,7 @@ namespace ProjectVolley
             // Report independent drill failures together on a batch run.
             var failures = new System.Collections.Generic.List<Exception>();
             foreach (var check in new Action<TrainingTrial>[] {
-                VerifyPassVariants, VerifyServes, VerifySetting, VerifyNet, VerifyDive })
+                VerifyPassVariants, VerifyAdjustmentStep, VerifyServes, VerifySetting, VerifyNet, VerifyDive })
             {
                 try { check(t); }
                 catch (InvalidOperationException e) { Debug.LogException(e); failures.Add(e); }
@@ -318,6 +326,80 @@ namespace ProjectVolley
                     (item.Task == Drill.ReachRight && r.action != "右手"))
                     throw new InvalidOperationException($"Practice {item.Id} {r.action} {r.result} gap {r.closestArmGap} " +
                         $"click {r.clickTime} contact {r.contactTime} landing {r.landingCenter} net {t.Ball.NetHits}");
+            }
+        }
+
+        // Reproduce a short extra A/D step on a straight feed, then release
+        // the key. Use the same motor and actual skin as live play.
+        private static void VerifyAdjustmentStep(TrainingTrial t)
+        {
+            foreach (bool easy in new[] {true,false})
+            foreach (int side in new[] {-1,1})
+            {
+                foreach (var drill in new[] {Drill.Front,Drill.SetHigh})
+                {
+                    t.Begin(drill,easy,0);
+                    float worst = 0;
+                    bool ready = false;
+                    bool set = t.IsSet;
+                    int click = set ? (easy ? 43 : 31) : (easy ? 56 : 44);
+                    // Follow the full outgoing arc through the descending
+                    // setter plane and first landing.
+                    for (int n=Mathf.RoundToInt(t.Remaining/Dt);n>=-390 && !t.Ball.Landed;n--)
+                    {
+                        if (n==65)
+                        {
+                            var meet = set ? t.netFeedPoint : t.stance+new Vector3(0,1.03f,.67f);
+                            ready = t.CanReachTouch(meet,t.Remaining);
+                        }
+                        var previous = t.Player.Velocity;
+                        t.Tick(new MotionInput {
+                            Move = n<=144 && n>116 ? side*Vector2.right : Vector2.zero,
+                            Pass = n==click
+                        });
+                        if (t.Report.contacted) continue;
+                        worst = Mathf.Max(worst,Vector3.Distance(t.Player.Feet,t.Report.trialStart));
+                        if (Vector3.Distance(previous,t.Player.Velocity)>(t.brakeRate+.01f)*Dt)
+                            throw new InvalidOperationException($"Unbounded step {drill} {previous} to {t.Player.Velocity}");
+                    }
+                    var r=t.Report;
+                    if (!ready || worst<.28f || Vector3.Distance(r.playerAtTouch,r.trialStart)>.09f ||
+                        !r.landed || !r.passed || r.action!=(set ? "高球" : "双臂垫球") || r.passiveTouches!=0 ||
+                        r.presses!=1 || r.outgoing.y<4 || (!set && !r.measuredAtSetter))
+                        throw new InvalidOperationException($"Adjustment {drill}/{r.mode}/{side} " +
+                            $"ready={ready} travel={worst:F3} at={r.playerAtTouch:F3} {r.action} v={r.outgoing:F3}");
+                }
+
+                // A click on the jump-release frame belongs to the upcoming
+                // swing. The plant still takes every scheduled ground step.
+                t.Begin(Drill.Spike,easy,0);
+                for (int n=Mathf.RoundToInt(t.Remaining/Dt);n>=-60 && !t.Report.contacted;n--)
+                {
+                    var input=AttackExample(n,false,easy);
+                    input.Pass = n==48 && side>0;
+                    input.RightClick = n==48 && side<0;
+                    t.Tick(input);
+                }
+                var attack=t.Report;
+                if (!attack.passed || attack.action!=(side>0 ? "扣球" : "吊球") || attack.presses!=1 ||
+                    Mathf.Abs(attack.jumpTime-attack.clickTime-PlantTicks*Dt)>.001f || attack.passiveTouches!=0)
+                    throw new InvalidOperationException($"Buffered attack {attack.mode}/{side} " +
+                        $"press={attack.clickTime:F3} jump={attack.jumpTime:F3} {attack.action}");
+
+                t.Begin(side<0 ? Drill.StepLeft : Drill.StepRight,easy,0);
+                int early=easy ? 66 : 51;
+                for(int n=Mathf.RoundToInt(t.Remaining/Dt);n>=-46 && !t.Report.contacted;n--)
+                    t.Tick(new MotionInput {Pass=n==early});
+                if(!t.Report.passed || side*t.Player.Feet.x<.51f)
+                    throw new InvalidOperationException($"Committed step {t.Drill}/{t.Report.mode} {t.Player.Feet:F3} {t.Report.action}");
+                t.Begin(side<0 ? Drill.StepLeft : Drill.StepRight,easy,0);
+                while(t.Remaining>.25f)t.Tick(default);
+                if (t.CanReachTouch(t.stance+new Vector3(0,1.03f,.67f),t.Remaining))
+                    throw new InvalidOperationException($"Unreachable side cue {t.Drill}/{t.Report.mode}");
+                for (int n=Mathf.RoundToInt(t.Remaining/Dt);n>=-80 && !t.Ball.Landed;n--)
+                    t.Tick(new MotionInput {Pass=n==28});
+                if (t.Report.contacted || t.Player.Feet!=t.Report.trialStart)
+                    throw new InvalidOperationException($"Automatic chase {t.Drill}/{t.Report.mode}");
             }
         }
 
@@ -433,7 +515,6 @@ namespace ProjectVolley
                     t.Tick(new MotionInput {
                         Move = n<=103 && n>=51 ? side*Vector2.right : Vector2.zero,
                         // Pro #4 pressed 278 ms before the nominal meet.
-                        // One tick late here would be a passive deflection.
                         Pass = n==(easy ? 21 : 34)
                     });
                     t.Body.ReadFootwork(ref pose);

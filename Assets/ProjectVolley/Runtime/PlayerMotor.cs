@@ -9,6 +9,8 @@ namespace ProjectVolley
         public bool Sprint, JumpDown, JumpUp, Pass;
         public bool RightClick, Held;
         public int SetTarget, Wheel;
+        // Last displayed path when this input arrived. 0 hidden, 1 white, 2 green.
+        public int Guide;
         public Vector2 Mouse;
     }
 
@@ -44,6 +46,20 @@ namespace ProjectVolley
         public bool Active => Receive > 0.23f && pressAge < holdPose + 0.04f;
         internal bool ReceivingAt(float contact) => Receive>.23f &&
             contact-LastPress<holdPose+.04f;
+
+        // Read a nearby ball early enough to take one braking step. A
+        // longer run still needs a direction from the player.
+        internal static float StepRange(bool easy) => easy ? .78f : .62f;
+        internal static float StepWindow(bool easy) => easy ? .64f : .55f;
+        internal static float StepSpeed(bool easy) => easy ? 2.45f : 2.1f;
+        internal static float ReceiveHold(bool easy) => easy ? .72f : .425f;
+
+        // One early committed lateral step can span a wider gap. Keep
+        // forward chases and very late reaches outside this allowance.
+        internal const float StrideSpeed=3.05f;
+        internal static bool CanStride(Vector3 offset,Vector3 forward,float lead,bool easy) =>
+            lead>=.395f && lead<=ReceiveHold(easy)+.02f && Mathf.Abs(Vector3.Dot(offset,forward))<.25f &&
+            offset.sqrMagnitude<1.095f*1.095f;
 
         public PlayerMotor(AthleteProfile athlete)
         {
@@ -88,7 +104,8 @@ namespace ProjectVolley
 
         public void Tick(float dt, MotionInput input, float time, bool easy, bool tracking,
             Vector3 desiredFeet, float remaining, bool setting = false, bool blocking = false,
-            bool freeJump = false, int plantSteps = 0, bool coast = false, bool servingJump = false)
+            bool freeJump = false, int plantSteps = 0, bool coast = false, bool servingJump = false,
+            bool adjustStep = false)
         {
             LandedSpeed = 0;
             if (!tracking)
@@ -103,11 +120,11 @@ namespace ProjectVolley
                 // keeps the platform up without snapping the hands back to the hips.
                 LastPress = time;
                 pressAge = 0;
-                holdPose = easy ? 0.72f : 0.25f;
+                holdPose = freeJump ? ReceiveHold(easy) : easy ? .72f : .25f;
             }
             pressAge += dt;
             Receive = Mathf.MoveTowards(Receive, pressAge <= holdPose ? 1 : 0,
-                dt * (pressAge <= holdPose ? (easy ? 14 : 9) : 6));
+                dt * (pressAge <= holdPose ? (easy ? 14 : freeJump ? 12 : 9) : 6));
             nextJump -= dt;
             if (Grounded && !Pushing)
             {
@@ -153,7 +170,21 @@ namespace ProjectVolley
                 goal *= 1-.45f*gather;
                 var offset = desiredFeet - Feet;
                 offset.y = 0;
-                if (easy && tracking && remaining < 0.36f && remaining > 0 && offset.magnitude < 0.52f)
+                bool stride=freeJump && adjustStep && CanStride(offset,Forward,remaining+pressAge,easy);
+                if (adjustStep && tracking && !Charging && remaining > 0 && remaining < StepWindow(easy) &&
+                    (offset.sqrMagnitude < StepRange(easy)*StepRange(easy) || stride))
+                {
+                    // Anticipate the stop, so the last centimetres are taken
+                    // by the arms and not a reversal on the supporting foot.
+                    // An explicit cut away from the play remains possible.
+                    float distance = offset.magnitude;
+                    float stop = Mathf.Sqrt(2*profile.braking*Mathf.Max(0,distance-.022f));
+                    float speed = Mathf.Min(stride ? StrideSpeed : StepSpeed(easy),Mathf.Max(0,stop-profile.braking*dt));
+                    bool closing = Vector3.Dot(goal,offset)>0;
+                    if (axis.sqrMagnitude < .01f || (closing && (Active || setting)))
+                        goal = offset.normalized*speed;
+                }
+                else if (!adjustStep && easy && tracking && remaining < 0.36f && remaining > 0 && offset.magnitude < 0.52f)
                 {
                     // A real braking step. No position correction or teleport on contact.
                     if (Active || axis.sqrMagnitude < 0.01f)

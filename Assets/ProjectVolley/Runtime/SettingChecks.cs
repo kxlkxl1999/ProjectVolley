@@ -270,11 +270,11 @@ namespace ProjectVolley
             }
             if (!t.Report.passed || t.Report.bodyPart!="双手")
                 throw new InvalidOperationException($"Early setter lost overhead option {t.browPoint} at {t.Player.Feet} gap={t.Report.closestArmGap}");
-            foreach (int lead in new[] {34,55})
+            foreach (int lead in new[] {34,38,44,55})
             foreach (bool easy in new[] {true,false})
             {
                 var timing = Play(Drill.SetHigh,easy,lead:lead);
-                bool expected = easy && lead==34;
+                bool expected = lead<=38 || easy && lead==44;
                 if (timing.passed!=expected || (expected && !timing.contacted) ||
                     (!expected && timing.contacted && timing.passiveTouches==0))
                     throw new InvalidOperationException($"Setter timing Easy={easy} lead={lead} expected={expected} " +

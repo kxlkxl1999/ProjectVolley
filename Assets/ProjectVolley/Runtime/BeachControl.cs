@@ -39,6 +39,7 @@ namespace ProjectVolley
             walking=keepBearing=Steer=false; lastLook=suppressLook=manualPitch=-10;
             releaseLow=lowLook=0;
             lastLookHits=-1;
+            platformRead=-1;
             AssistedMove=Intent=Vector3.zero;
         }
         // Anticipate a player moving through a teammate's passing lane.
@@ -74,8 +75,98 @@ namespace ProjectVolley
         {
             if(p.id!=0 || Auto || !LocalPlay(p) || p.turn==Hits || Until<0 ||
                 p.action!=BeachAction.Ready || p.recover>Clock)return false;
-            return Need==BeachAction.Set ? Until<=.21f : Need==BeachAction.Pass ? Until<=.166f :
-                Need==BeachAction.Spike && p.Air && Until<=.236f;
+            return Need==BeachAction.Set ? Until<=.265f : Need==BeachAction.Pass ? Until<=.19f :
+                Need==BeachAction.Spike && p.Air && Until<=.31f;
+        }
+
+        // An assigned player's last step is still accelerated and braked
+        // by Drive. Visual guidance and movement use the same limits.
+        private float StepRange => (Need==BeachAction.Set ? .61f : .72f)-(Easy ? 0 : .09f);
+        private float StepSpeed => Easy ? 2.83f : 2.46f;
+        private float StepTime => Easy ? .43f : .37f;
+        private float PlayLead(BeachAction act) => High(act) ? (Easy ? .58f : .46f) :
+            act==BeachAction.Dive ? (Easy ? .57f : .415f) : (Easy ? .64f : .50f);
+
+        internal bool PlayableNow
+        {
+            get
+            {
+                var p=Players[0];
+                bool block=Blocker==0 && Rules.LastTeam==1 && !Rules.LastServe;
+                if(Auto || !Rules.Live || OutsideLane!=0 ||
+                    !block && (GoalTeam!=0 || Receiver!=0 || Rules.LastPlayer==0 && !Rules.LastBlock ||
+                    Rules.LastTeam==0 && Rules.Touches>=3))return false;
+                float t=block ? blockAt-Clock : Until;
+                bool committed=p.turn==Hits;
+                if(t<0 || !committed && p.recover>Clock)return false;
+                if(block || High(Need))
+                {
+                    if(!block && committed && !High(p.action))return false;
+                    if(p.landAt<=Clock)
+                    {
+                        // Still in position to jump. Space and the stroke
+                        // remain the player's choice even with a green line.
+                        if(t<(block ? .235f : .295f) || p.landAt>Clock-.09f)return false;
+                    }
+                    else
+                    {
+                        float air=Clock+t-p.jumpAt;
+                        float rise=air*(Mathf.Sqrt(19.62f*p.jumpHeight)-4.905f*air);
+                        if(air<=0 || rise<(block ? .24f : Goal.y-Offset(Need).y-.19f))return false;
+                    }
+                    if(block)
+                    {
+                        var d=Flat(blockPoint-p.feet)-Flat(p.velocity)*(p.Air ? t : Mathf.Min(.10f,t));
+                        return Mathf.Abs(d.x)<.50f && Mathf.Abs(p.feet.z)<1.18f &&
+                            Mathf.Abs(d.z-Forward(0)*Offset(BeachAction.Block).z)<.37f;
+                    }
+                    float margin=p.Air ? .32f : walking ? .37f : StepRange;
+                    return GuidanceGap.sqrMagnitude<margin*margin;
+                }
+                if(p.landAt>Clock || Need==BeachAction.Hold)return false;
+                if(Need==BeachAction.Dive)
+                    return !DiveBehind && !DiveTight && !DiveAir && (committed || t>.22f) &&
+                        DiveGap(Goal-p.feet,p.velocity,t)<1.42f && DiveLaneOpen(p,Mathf.Max(t,Dt));
+                var v=Flat(p.velocity);
+                var delta=Flat(Spot-p.feet);
+                float span=Mathf.Min(t,StepTime);
+                // Estimate momentum through a supported stop. A player
+                // still sprinting past the ball may have to turn back.
+                var residual=delta-v*Mathf.Min(span,.5f*v.magnitude/14.8f);
+                // A lateral platform can turn to either side. The same
+                // extra distance directly behind the chest is not playable.
+                float lateral=Mathf.Abs(Vector3.Dot(Right(p.yaw),residual.normalized));
+                float reach=Need==BeachAction.Set ? .39f : .40f+.14f*lateral*lateral;
+                if(!walking && delta.magnitude<=StepRange)
+                    reach=Mathf.Min(StepRange,reach+RangeToStop(span,0,StepSpeed));
+                if(Need==BeachAction.Pass && Vector3.Dot(Face(p.yaw),Flat(Goal-p.feet))<.05f)return false;
+                return residual.sqrMagnitude<reach*reach;
+            }
+        }
+
+        // A diagonal attack can pass the wrists well before descending to
+        // the nominal .91 m platform. Read it once, before the arms join.
+        // The replacement is another point on the identical incoming arc.
+        private int platformRead;
+        private void ReadPlatform(Runner p)
+        {
+            if(!Rules.Live || Receiver!=0 || GoalTeam!=0 || Need!=BeachAction.Pass ||
+                OutsideLane!=0 || p.turn==Hits || platformRead==Hits || Until>.24f || Until<.118f)return;
+            platformRead=Hits;
+            var basePoint=p.feet+Flat(p.velocity)*.085f+Face(p.controlYaw)*Offset(Need).z;
+            var error=Flat(Goal-basePoint);
+            if(error.sqrMagnitude<.40f*.40f || error.sqrMagnitude>1.16f*1.16f)return;
+            var velocity=Flat(Ball.Velocity);
+            if(velocity.sqrMagnitude<16)return;
+            float lead=Mathf.Clamp(Vector3.Dot(error,velocity)/velocity.sqrMagnitude,0,.069f);
+            if(lead<.012f)return;
+            float height=Mathf.Min(1.24f,Goal.y+lead*Mathf.Max(0,9.81f*Until-Ball.Velocity.y));
+            var point=Forecast(height,out float dt);
+            if(dt<.07f || dt>=Until || point.z*Forward(0)>0 ||
+                Flat(point-basePoint).magnitude+.14f>=error.magnitude)return;
+            Goal=point;
+            Spot=Stance(Goal,Need,0);
+            arrival=Clock+dt;
         }
 
         private void ReadLook(Runner p,MotionInput input)
@@ -195,23 +286,20 @@ namespace ProjectVolley
         {
             AssistedMove=Vector3.zero;
             Intent=(Face(MoveYaw)*input.Move.y+Right(MoveYaw)*input.Move.x).normalized*(input.Sprint ? 5.65f : 3.72f);
-            // Never override a held direction or move an idle observer. The
-            // short Easy adjustment requires a deliberate attempt to play.
-            if(Easy && !walking && !p.Air && LocalPlay(p) && Until>.035f && Until<.28f &&
-                (input.Pass || input.RightClick || p.turn==Hits))
+            // Neither looking at a ball nor a held direction gives the
+            // motor permission to steer. Commit with the click or crouch.
+            if(input.Move.sqrMagnitude>.01f || p.Air || p.recover>Clock || !Rules.Live || GoalTeam!=0 ||
+                Receiver!=0 || OutsideLane!=0 || Until<=0 || p.landAt>Clock)return Intent;
+            bool approach=High(Need) && charging && Until>.32f && Until<.84f;
+            bool take=(Need==BeachAction.Pass || Need==BeachAction.Set) && Until<StepTime &&
+                (input.Pass || p.turn==Hits && p.action==Need);
+            if(!approach && !take)return Intent;
+            var d=(approach ? HittingBase(p) : Spot)-Flat(p.feet);
+            float gap=d.magnitude;
+            if(gap<=StepRange && gap>.012f)
             {
-                Vector3 delta=Flat(Spot-p.feet);
-                if(delta.magnitude<=.40f && delta.magnitude>.045f && Flat(p.velocity).magnitude<1.65f)
-                    AssistedMove=Vector3.ClampMagnitude(delta*6.7f,1.38f);
-            }
-            // Pressing jump commits to the last step. In Easy, assist a
-            // short plant only during the crouch and only with WASD released.
-            if(Easy && !walking && charging && !p.Air && Rules.Live && Receiver==0 &&
-                GoalTeam==0 && High(Need) && Until>.32f && Until<.81f)
-            {
-                var d=HittingBase(p)-Flat(p.feet);
-                if(d.sqrMagnitude<.44f*.44f && Flat(p.velocity).magnitude<1.6f)
-                    AssistedMove=Vector3.ClampMagnitude(d*4.8f,1.25f);
+                float speed=Mathf.Min(StepSpeed,Mathf.Sqrt(24*gap));
+                AssistedMove=d.normalized*Mathf.Min(speed,14*gap);
             }
             return Intent+AssistedMove;
         }

@@ -24,9 +24,11 @@ namespace ProjectVolley
         private SkillMenu menu;
         private PlayerShowcase showcase;
         private BeachCourt sand;
+        internal FlightGuide Guide {get; private set;}
         internal BeachCourt OpenBeach()
         {
             pending=default;
+            Guide.Hide();
             browsing=false;
             sounds.Silence();
             sand ??= new BeachCourt(this,font,ball,sounds);
@@ -66,6 +68,7 @@ namespace ProjectVolley
             CourtView.Create(transform, gym);
             NetView=new WovenNet(transform,gym);
             font = Font.CreateDynamicFontFromOSFont(new[] { "Microsoft YaHei UI", "Microsoft YaHei", "SimHei" }, 18);
+            Guide = new FlightGuide(Testing);
             hud = new TrainingHud(font);
             Progress = new SkillProgress(Testing ? PreviewSmokeTest.Scratch : ReleaseInfo.Root);
             menu = new SkillMenu(font);
@@ -373,6 +376,7 @@ namespace ProjectVolley
                 if (k.tabKey.wasPressedThisFrame) SwitchCamera();
                 if (k.fKey.wasPressedThisFrame) slow = !slow;
                 if (k.gKey.wasPressedThisFrame) automatic = !automatic;
+                if (Trial.Easy && k.yKey.wasPressedThisFrame) Guide.Toggle();
                 if (k.hKey.wasPressedThisFrame) hud.Help = !hud.Help;
                 if (k.nKey.wasPressedThisFrame) { Adjacent(1); return; }
                 if (k.pKey.wasPressedThisFrame) { Adjacent(-1); return; }
@@ -470,6 +474,7 @@ namespace ProjectVolley
             previousStep = step;
             Trial.DidPass = Trial.DidBounce = Trial.DidDeflect = Trial.DidNet = false;
             ball.rotation=Trial.Ball.Rotation;
+            input.Guide=Guide.State;
             Replay.Capture(Trial,Cameras[cameraIndex],slow,input);
         }
 
@@ -615,6 +620,7 @@ namespace ProjectVolley
                 view.transform.LookAt(new Vector3(0, 1.65f, Trial.IsServe ? -7.05f : -2.75f));
                 view.fieldOfView = 46;
             }
+            if (!Testing) Guide.Show(b,Trial,false);
             Replay.CaptureView(Trial);
         }
 
@@ -636,6 +642,13 @@ namespace ProjectVolley
             map.SetPixels32(pixels);
             map.Apply(true, true);
             return map;
+        }
+
+        private void LateUpdate()
+        {
+            if (Guide==null) return;
+            if (Dialog.IsOpen || Archive.Visible || browsing || Replay.Active || showcase?.Visible==true ||
+                sand?.Visible==true && !sand.Playing) Guide.Hide();
         }
 
         private void OnGUI()
@@ -674,7 +687,7 @@ namespace ProjectVolley
                 {
                     var notice = !Replay.Available && Time.unscaledTime < replayHintUntil
                         ? "触球或落地后按 V 查看回放" : Dialog.Notice;
-                    hud.Draw(Trial, Cameras[cameraIndex], automatic, slow, notice,Replay);
+                    hud.Draw(Trial, Cameras[cameraIndex], automatic, slow, notice,Replay,Guide);
                 }
             }
         }
@@ -682,6 +695,7 @@ namespace ProjectVolley
         private void OnDestroy()
         {
             if (!Testing) Capture(false);
+            Guide?.Dispose();
             sand?.Dispose();
             Dialog?.Dispose();
             sounds?.Dispose();

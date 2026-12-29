@@ -607,12 +607,18 @@ namespace ProjectVolley
             bool palm=sample<=HandSurface.Wrist+1;
             if(serving)return p.action==BeachAction.Serve && hand==1 && palm && age>=-.036f && age<=.082f;
             if(p.turn!=Hits || when-hitAt<.035f)return false;
+            // This is reached only after a closing sweep against actual
+            // skin. Allow a small timing error on the selected player's
+            // stroke, never on a collision with the torso or a free arm.
+            bool local=!Bot(p.id) && Receiver==p.id && GoalTeam==0 &&
+                (Need==p.action || High(Need) && High(p.action));
+            float extra=local ? (Easy ? .033f : .024f) : 0;
             switch(p.action)
             {
                 case BeachAction.Spike:
-                case BeachAction.Tip:return hand==1 && palm && age>=-.032f && age<=.052f;
-                case BeachAction.Set:return palm && age>=-.043f && age<=.068f;
-                case BeachAction.Pass:
+                case BeachAction.Tip:return hand==1 && palm && age>=-.032f-extra && age<=.052f+extra;
+                case BeachAction.Set:return palm && age>=-.043f-extra && age<=.068f+extra;
+                case BeachAction.Pass:return age>=-.057f-extra && age<=.08f+extra;
                 case BeachAction.Dive:return age>=-.057f && age<=.08f;
                 default:return false;
             }
@@ -710,6 +716,21 @@ namespace ProjectVolley
             return true;
         }
 
+        // A player driving into a slightly offset ball can still turn the
+        // wrists into the line of the pass. Restrict that allowance to a
+        // loaded surface near the intended platform or setting window.
+        private bool SupportedReach(ContactEvent c,BeachAction action)
+        {
+            if(Bot(c.player) || Receiver!=c.player || GoalTeam!=0 || Need!=action ||
+                action!=BeachAction.Set && action!=BeachAction.Pass || c.hand<0)return false;
+            var p=Players[c.player];
+            var offset=Quaternion.Euler(0,-p.yaw,0)*(c.point-p.feet)-Offset(action);
+            float reach=action==BeachAction.Set ? .44f : .53f;
+            var speed=c.surfaceVelocity-c.incoming;
+            return p.turn==Hits && Mathf.Abs(offset.y)<.26f && Flat(offset).sqrMagnitude<reach*reach &&
+                Vector3.Dot(speed,c.normal)>.38f*speed.magnitude;
+        }
+
         private bool SupportShot(ContactEvent c,BeachAction action,ref Vector3 v)
         {
             bool set=action==BeachAction.Set;
@@ -717,19 +738,33 @@ namespace ProjectVolley
             var impulse=v-c.incoming;
             var support=ContactSupport(c,impulse.normalized,out bool platform);
             float alignment=Vector3.Dot(support,impulse.normalized);
+            bool loaded=SupportedReach(c,action);
             // A grazing fingertip cannot deliver the same high, precise
             // pass as two planted forearms. Permit a smaller deflection,
             // with the actual patch steering the ball on a wide contact.
-            if(alignment<(set ? .925f : .64f))return false;
-            if(set)return true;
+            if(set)return ReleaseSet(c,support,loaded,ref v);
+            if(alignment<(loaded ? .585f : .64f))return false;
             bool finger=!platform && c.probe>=HandSurface.PadCount && c.probe<HandSurface.Wrist;
-            float grip=finger ? .255f : .341f;
+            float grip=loaded ? (finger ? .40f : .56f) : finger ? .255f : .341f;
             var aim=Vector3.RotateTowards(support,impulse.normalized,grip,0);
             var approach=c.surfaceVelocity-c.incoming;
             float reach=action==BeachAction.Dive ? 1.84f : finger ? 1.62f : 1.95f;
             float max=reach*Mathf.Max(0,Vector3.Dot(approach,aim));
             v=c.incoming+aim*Mathf.Min(impulse.magnitude,max);
             return Vector3.Dot(v-c.surfaceVelocity,c.normal)>=.12f*Vector3.Dot(approach,c.normal);
+        }
+
+        private static bool ReleaseSet(ContactEvent c,Vector3 support,bool loaded,ref Vector3 v)
+        {
+            float alignment=Vector3.Dot(support,(v-c.incoming).normalized);
+            if(alignment>=.925f)return true;
+            if(!loaded || alignment<.78f)return false;
+            // A one-sided set loses range as the load moves off the pads.
+            // Keep it in the setter's delivery plane and recheck the work
+            // and separation bounds after trading distance for control.
+            float loss=Mathf.InverseLerp(.925f,.78f,alignment);
+            v-=Flat(v)*(.32f*loss)+Vector3.up*(v.y*.12f*loss);
+            return SetInPlane(c,ref v) && Vector3.Dot(support,(v-c.incoming).normalized)>=.78f;
         }
 
         // A controlled contact supplies a net launch impulse and a moment

@@ -140,6 +140,25 @@ namespace ProjectVolley
 
         // A ball compressing the net can still be travelling into it.
         // Let the prediction finish the *same* wave before reading its exit.
+        // The player's guide must follow the actual spin, serve wake and
+        // moving net, including the air setting of a recorded training feed.
+        // Wake samples are read-only during prediction. Launch owns new arcs.
+        internal void PreviewFrom(VolleyBall ball)
+        {
+            Beach=ball.Beach;
+            Launch(ball.Position,ball.Velocity,ball.Spin,ball.air);
+            NetHits=ball.NetHits;
+            elapsed=ball.elapsed;
+            net=ball.net;
+            ridingNet=ball.ridingNet;
+            touchingNet=ball.touchingNet;
+            floating=ball.floating;
+            releaseTime=ball.releaseTime;
+            driftAxis=ball.driftAxis;
+            wakeScale=ball.wakeScale;
+            wakeKnots=ball.wakeKnots;
+        }
+
         internal void PredictFrom(VolleyBall ball)
         {
             Launch(ball.Position,ball.Velocity,ball.Spin,true);
@@ -835,6 +854,26 @@ namespace ProjectVolley
                 if (!ok) throw new InvalidOperationException("VolleyBall verification failed: " + test);
             }
 
+            // Follow the same free flight and the same first ground contact.
+            // Exercise a slow float, spin, a tape brush and drag-free refeeding.
+            var prediction=new VolleyBall();
+            for(int kind=0;kind<4;kind++)
+            {
+                var live=new VolleyBall{Beach=kind<2};
+                var guideOrigin=new Vector3(-1.24f,3.03f,6.03f);
+                var speed=new Vector3(.7f,kind==2 ? .87f : 2.3f,-14);
+                live.Launch(guideOrigin,speed,new Vector3(6,2,-3),kind!=3);
+                if(kind==0)live.FloatServe(guideOrigin,speed,917);
+                for(int i=0;i<(kind==2 ? 57 : 18);i++) live.Step(Tick);
+                var here=live.Position;
+                prediction.PreviewFrom(live);
+                for(int i=0;i<480 && !prediction.Landed;i++)prediction.Step(Tick);
+                Check(live.Position==here && !live.Landed,"preview moved a live ball");
+                for(int i=0;i<480 && !live.Landed;i++)live.Step(Tick);
+                Check(prediction.Landed && live.Landed && prediction.FirstLanding==live.FirstLanding &&
+                    prediction.LandTime==live.LandTime && live.NetHits==prediction.NetHits && (kind!=2 || live.NetHits>0),
+                    "preview diverged "+kind+" "+live.NetHits+" / "+prediction.NetHits);
+            }
             var sand=new VolleyBall {Beach=true};
             // A finger may meet this ball just before the mesh or just
             // after it. Only the latter should leave a wave in the replay.

@@ -5,6 +5,114 @@ namespace ProjectVolley
 {
     internal sealed partial class BeachMatch
     {
+        // Legacy captures start at the first input of a particular rally.
+        // Restore the tournament's RNG cursor before service selection.
+        internal void SeekCheckDraw(int cursor)
+        {
+            if(Tick!=0 || draws!=0 || cursor<0 || cursor>1000000)
+                throw new InvalidOperationException("Invalid beach input RNG cursor");
+            while(draws<cursor)Range(0,1);
+            OpeningDraw=draws;
+        }
+
+        // Use a genuine serve / pass / set rule state for each assignment.
+        // The offset is relative to the technique's base, not the ball.
+        private void ArrangePlayer(BeachAction act,bool easy,float side,float time)
+        {
+            Begin(true,easy,2);
+            if(!Rules.Serve(2) || act==BeachAction.Set && !Rules.Touch(1) ||
+                act==BeachAction.Spike && (!Rules.Touch(0) || !Rules.Touch(1)))
+                throw new InvalidOperationException("Player outreach setup");
+            Hits=act==BeachAction.Pass ? 1 : act==BeachAction.Set ? 2 : 3;
+            GoalTeam=sideOfBall=Receiver=0;
+            Need=act;
+            arrival=time;
+            Goal=new Vector3(-1.4f,High(act) ? 2.842f : Offset(act).y,-2.45f);
+            Spot=Stance(Goal,act,0);
+            attackBase=Players[1].feet;
+            if(act==BeachAction.Set)SetStance();
+            Players[0].feet=Spot+Vector3.right*side;
+            Players[2].action=BeachAction.Ready;
+            var from=Goal+Vector3.up*.83f+Vector3.forward*.29f;
+            Ball.Launch(from,VolleyBall.Aim(from,Goal,time,true),Vector3.zero,true);
+        }
+
+        private void VerifyPlayerReach()
+        {
+            foreach(bool easy in new[]{true,false})
+            foreach(int wing in new[]{-1,1})
+            foreach(var act in new[]{BeachAction.Pass,BeachAction.Set,BeachAction.Spike})
+            {
+                bool attack=High(act);
+                float time=attack ? .74f : .35f;
+                ArrangePlayer(act,easy,wing*.43f,time);
+                var p=Players[0];
+                var start=p.feet;
+                if(!PlayableNow)throw new InvalidOperationException("Unrecognised player stance "+act);
+                SetManualView(true);
+                // No click, no step. A held direction still belongs to the
+                // player, including the tick the player asks for the ball.
+                if(Movement(p,default)!=Vector3.zero ||
+                    Movement(p,new MotionInput{Pass=true,Move=Vector2.right})!=Intent ||
+                    AssistedMove!=Vector3.zero)
+                    throw new InvalidOperationException("Beach step without consent");
+                int end=Mathf.RoundToInt(time/Dt);
+                for(int k=1;k<=end;k++)
+                {
+                    var input=new MotionInput {JumpDown=attack && k==1,JumpUp=attack && k==30,
+                        Pass=k==(attack ? end-42 : 1)};
+                    Step(input);
+                }
+                float error=Flat(p.feet-Spot).magnitude;
+                if(p.turn!=Hits || p.action!=act || Mathf.Abs(p.meet-arrival)>.062f ||
+                    error>.145f || Vector3.Dot(start-p.feet,Vector3.right)*wing<=.25f ||
+                    p.controlYaw!=0 || LookAssist!=0 || attack && !p.Air)
+                    throw new InvalidOperationException($"Player step {act} easy={easy} side={wing} residual={error:F3}");
+                // A click far outside the short step must still miss.
+                ArrangePlayer(act,easy,wing*1.41f,time);
+                start=p.feet;
+                Step(new MotionInput{Pass=!attack,JumpDown=attack});
+                if(PlayableNow || AssistedMove!=Vector3.zero || p.feet!=start)
+                    throw new InvalidOperationException("Beach remote correction "+act);
+            }
+        }
+
+        private void VerifyMovingSet()
+        {
+            // A running setter meets the ball on the left middle fingertip.
+            // Only the neighbouring index/middle pads support the release.
+            // This loaded but off-centre case used to fail the .925 gate.
+            ArrangePlayer(BeachAction.Set,true,0,.35f);
+            var p=Players[0];
+            p.turn=Hits;
+            p.action=BeachAction.Set;
+            p.yaw=76;
+            var c=new ContactEvent {
+                player=0,hand=0,probe=23,
+                point=p.feet+Quaternion.Euler(0,p.yaw,0)*new Vector3(-.257f,2.095f,.134f),
+                normal=new Vector3(-.338f,.874f,-.349f).normalized,
+                surfaceVelocity=new Vector3(2.29f,1.73f,2.55f),
+                incoming=new Vector3(-1.02f,-8.26f,1.56f)
+            };
+            var support=new Vector3(-.293f,.951f,-.097f).normalized;
+            var desired=new Vector3(2.47f,7.80f,.636f);
+            var v=desired;
+            if(!SetInPlane(c,ref v) || ReleaseSet(c,support,false,ref v) ||
+                !ReleaseSet(c,support,SupportedReach(c,p.action),ref v) ||
+                v.y<6 || v.y>=desired.y || v.x<1.5f || Vector3.Angle(Flat(v),Flat(desired))>.1f)
+                throw new InvalidOperationException("Moving one-sided set");
+            var impulse=v-c.incoming;
+            if(impulse.sqrMagnitude>1.95f*Vector3.Dot(c.surfaceVelocity-c.incoming,impulse)+.001f ||
+                Vector3.Dot(v-c.surfaceVelocity,c.normal)<=0 ||
+                ReleaseSet(c,Vector3.left,true,ref v))
+                throw new InvalidOperationException("Unloaded or separating set");
+            p.turn=-1;
+            if(SupportedReach(c,p.action))throw new InvalidOperationException("Set without command");
+            p.turn=Hits;
+            c.hand=-1;
+            if(SupportedReach(c,p.action))throw new InvalidOperationException("Directed body contact");
+        }
+
         private void VerifyTargets()
         {
             Begin(true,true);
@@ -477,6 +585,8 @@ namespace ProjectVolley
             new BeachMatch().VerifyCourtRules();
             new BeachMatch().VerifyOrderAndFacing();
             new BeachMatch().VerifySetTurn();
+            new BeachMatch().VerifyPlayerReach();
+            new BeachMatch().VerifyMovingSet();
             new BeachMatch {Auto=true}.VerifyTargets();
         }
         // Use the actual articulated bodies and contact solver even for

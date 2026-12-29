@@ -78,6 +78,7 @@ namespace ProjectVolley
         }
         internal void Close()
         {
+            lab.Guide.Hide();
             root.SetActive(false);
             foreach(var child in indoor) child.SetActive(true);
             view.farClipPlane=far;
@@ -149,7 +150,7 @@ namespace ProjectVolley
                     p.feet.x-partner.feet.x : 0;
                 bool ready=game.VisualReady(p);
                 var act=ready ? game.Need : p.action;
-                float age=ready ? -Mathf.Max(act==BeachAction.Spike ? .135f : .062f,game.Until) : game.Clock-p.meet;
+                float age=ready ? -Mathf.Max(act==BeachAction.Spike ? .075f : .036f,game.Until) : game.Clock-p.meet;
                 game.Rigs[i].Tick(p.feet,p.velocity,p.yaw,game.Ball.Position,act,age,
                     ready ? game.Goal : p.target,firstPerson && i==0,p.squat,p.jumpAt-game.Clock,
                     i==0 && !game.Auto ? Quaternion.Euler(game.ViewPitch,game.ViewYaw,0)*Vector3.forward : Vector3.zero,
@@ -169,6 +170,7 @@ namespace ProjectVolley
             game.Step(input);
             UpdateEyes(false);
             sandSound.Tick(game,speed,landed,cam,game.Ball.NetHits>nets,EyePoint(0,game.Players[0].yaw),eyes[0]);
+            input.Guide=lab.Guide.State;
             tape.Capture(game,eyes,input);
             if(score.RallyOver)
             {
@@ -200,6 +202,10 @@ namespace ProjectVolley
         {
             ShowBall(game.Ball.Position,game.Ball.Rotation,game.Ball.Net,game.Ball.Splash);
             LiveView();
+            if(Playing && easy && !game.Auto && (!testing || pilot) && !hide && score.Live &&
+               (game.GoalTeam==0 || game.Blocker==0))
+                lab.Guide.Show(game.Ball,null,game.PlayableNow);
+            else lab.Guide.Hide();
         }
         private void Look(Vector3 pos,Vector3 at,float fov)
         {
@@ -466,6 +472,8 @@ namespace ProjectVolley
                 return false;
             }
             if(Watching) {ReviewInput(k,m,dt);return false;}
+            if(easy && (Playing || page==Page.Lobby || page==Page.Paused) &&
+               (k.yKey.wasPressedThisFrame || !Playing && Hit(GuideButton))) lab.Guide.Toggle();
             if(page==Page.Lobby)
             {
                 if(back || Hit(Home))return true;

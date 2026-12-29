@@ -3,9 +3,10 @@ namespace ProjectVolley
 {
     internal sealed partial class BeachCourt
     {
+        private static readonly Rect GuideButton=new Rect(84,389,408,36);
         private static readonly Rect Quick=new Rect(84,253,198,78),Full=new Rect(294,253,198,78),
             Mode=new Rect(84,345,198,40),ServeSide=new Rect(294,345,198,40),
-            Begin=new Rect(84,533,408,57),Home=new Rect(84,607,408,37),Setup=new Rect(84,475,408,40),
+            Begin=new Rect(84,533,408,57),Home=new Rect(84,607,408,37),Setup=new Rect(84,487,408,36),
             Review=new Rect(325,602,190,52),Moment=new Rect(529,602,193,52),Continue=new Rect(736,602,224,52),
             Prior=new Rect(36,31,62,41),Later=new Rect(306,31,62,41),Back=new Rect(1059,31,186,41),
             ToggleClip=new Rect(849,31,193,41),SwitchLens=new Rect(959,641,276,42),Rate=new Rect(205,641,116,42),
@@ -88,9 +89,10 @@ namespace ProjectVolley
                 Text(new Rect(84,340,406,35),"退出比赛会清除本场临时回放。",16,Gold);
                 Button(Setup,"R     结束本场，重新选赛制");
             }
-            Text(new Rect(84,401,420,32),"WASD 移动  ·  Shift 加速  ·  空格松开起跳",17,Paper);
-            Text(new Rect(84,435,420,32),"左键接、传、扣  ·  右键轻拍  ·  按住左键拦网",17,Paper);
-            Text(new Rect(84,469,420,32),start?"左键抛球，再点左键挥臂    /    L  沙排反馈":"",16,Gold);
+            if(easy) Button(GuideButton,lab.Guide.Label,lab.Guide.Enabled);
+            Text(new Rect(84,428,420,30),"WASD 移动  ·  Shift 加速  ·  空格松开起跳",17,Paper);
+            Text(new Rect(84,457,420,30),"左键接、传、扣  ·  右键轻拍  ·  按住左键拦网",17,Paper);
+            Text(new Rect(84,486,420,30),start?"左键抛球，再点左键挥臂    /    L  沙排反馈":"",16,Gold);
             Button(Begin,start?"开始比赛      Enter":"继续比赛      Enter",true,true);
             Button(Home,start?"返回训练场      Esc":"退出本场并返回训练      M");
         }
@@ -113,6 +115,12 @@ namespace ProjectVolley
             {
                 var hint=new Rect(32,159,334,29);
                 Box(hint,Tile);Center(hint,game.ManualView ? "T   全程自由视角" : "T   触球短跟随",15,Paper);
+            }
+            if(Playing && easy && !game.Auto)
+            {
+                var guide=new Rect(32,cam==0 ? 190 : 159,334,29);
+                Box(guide,Tile);
+                Center(guide,lab.Guide.Label,15,lab.Guide.Green ? Aqua : Paper);
             }
             Box(new Rect(960,28,286,40),Night);
             Center(new Rect(960,28,286,40),$"{Cams[cam]}   Tab    ·   {(slow<1?"慢速":"常速")} F   ·   Esc",15,Paper);
@@ -244,7 +252,7 @@ namespace ProjectVolley
                 bool set=game.Need==BeachAction.Set;
                 bool dive=game.Need==BeachAction.Dive;
                 float tolerance=set ? .19f : attack ? .30f : .27f;
-                bool far=!p.Air && gap.sqrMagnitude>tolerance*tolerance;
+                bool far=!p.Air && gap.sqrMagnitude>tolerance*tolerance && !(easy && game.PlayableNow);
                 float axis=Mathf.Max(.095f,.42f*Mathf.Max(Mathf.Abs(gap.x),Mathf.Abs(gap.z)));
                 // A long run-up used to hide the final lateral step.
                 // Keep it visible while the airborne line can still be set.

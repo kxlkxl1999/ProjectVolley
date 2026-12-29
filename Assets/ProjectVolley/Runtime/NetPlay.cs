@@ -29,6 +29,7 @@ namespace ProjectVolley
         private Vector3 netFeedPoint;
         private float swingStart, handWeight, blockLift;
         private const float AttackLead = .18f;
+        private float AttackBuffer => Easy ? .46f : .415f;
         private Vector3 attackAim;
         private float attackDrop;
         private bool planAttack;
@@ -187,6 +188,17 @@ namespace ProjectVolley
                 peakTime = Clock;
             }
             if (advancing) Player.BrakeForPlant(ref input, distance);
+            // Put a close high set over the hitting shoulder during the
+            // approach. Leave a deliberate lateral input and a stretched,
+            // low safety ball alone. The actual jump keeps its momentum.
+            float sideError = lateral - .20f;
+            if (Tracking && netFeedPoint.y>=2.54f && Mathf.Abs(input.Move.x)<.01f &&
+                Mathf.Abs(sideError)<(Easy ? .74f : .63f) && distance>.06f && plantTicks==0)
+            {
+                float close = Mathf.Max(0,Mathf.Abs(sideError)-.035f);
+                float steer = Mathf.Min(1.45f,Mathf.Sqrt(2*brakeRate*close));
+                input.Move.x = Mathf.Sign(sideError)*steer/Mathf.Max(.1f,profile.lateralSpeed);
+            }
         }
 
         // The plant and the landing both own their support pose. Cross-fade
@@ -331,13 +343,16 @@ namespace ProjectVolley
                 adjustment = r.mouseAdjustment = Vector2.zero;
             }
             attackLocked = locked && IsAttack;
-            if (!locked) return;
-            if (!Easy && Clock >= r.adjustmentStart && Remaining >= -0.12f)
+            // Releasing jump commits the final step. Accept a swing tapped
+            // during that step, keeping mouse control free until take-off.
+            bool planting = IsAttack && Tracking && plantTicks>0 && Remaining<=AttackBuffer;
+            if (!locked && !planting) return;
+            if (locked && !Easy && Clock >= r.adjustmentStart && Remaining >= -0.12f)
             {
                 adjustment.x = Mathf.Clamp(adjustment.x + input.Mouse.x, -185, 185);
                 r.mouseAdjustment = adjustment / 185f;
             }
-            input.Mouse = Vector2.zero;
+            if (locked) input.Mouse = Vector2.zero;
             bool alternate = input.RightClick && !blocking && (!setting || NetTarget != 7);
             if (!click && !alternate) return;
             if (!blocking && r.presses > 0 && Clock - swingStart < 0.27f) return;
@@ -346,7 +361,9 @@ namespace ProjectVolley
             r.clickTime = Clock;
             if (IsAttack)
             {
-                swingStart = ActionTiming.Start(Clock, r.predictedTime - Dt, AttackLead, Easy);
+                float ideal = r.predictedTime - Dt - AttackLead;
+                swingStart = Mathf.Clamp(ideal,Clock-(Easy ? .105f : .098f),
+                    Clock+AttackBuffer-Dt-AttackLead);
                 planAttack = true;
             }
             else swingStart = setting ? SetSwingStart() : Clock;
@@ -359,7 +376,7 @@ namespace ProjectVolley
         private void PlanAttack()
         {
             planAttack = false;
-            float drift = Mathf.Clamp(Remaining,0,.34f);
+            float drift = Mathf.Clamp(Remaining,0,AttackBuffer);
             Vector3 relative = netFeedPoint - Player.Feet - Player.Velocity*drift;
             float side = Vector3.Dot(relative, Player.Right);
             float ahead = Vector3.Dot(relative, Player.Forward);
@@ -383,7 +400,7 @@ namespace ProjectVolley
         private void NetPose()
         {
             Body.ResetStrikeSocket();
-            if (planAttack) PlanAttack();
+            if (planAttack && !Player.Grounded) PlanAttack();
             if (netRole == NetRole.Setter) SettingPose();
             else AttackOrBlockPose();
             if (netRole == NetRole.Blocker || netRole == NetRole.Setter && settingForm != SettingForm.Platform)
@@ -401,7 +418,15 @@ namespace ProjectVolley
         private void AttackOrBlockPose()
         {
             float age = Clock - swingStart;
-            if (IsAttack) ApproachPose(swingStart < 0 ? -1 : age);
+            if (IsAttack)
+            {
+                // A late press can shorten the already loaded backswing.
+                // Take up the difference over several samples, so the
+                // forearm still passes smoothly from draw to acceleration.
+                float catchup = Mathf.Max(0,Report.clickTime-swingStart-.036f);
+                if (swingStart>=0) age -= catchup*Ease(Clock-Report.clickTime,.062f,0);
+                ApproachPose(swingStart < 0 ? -1 : age);
+            }
             if (netRole == NetRole.Blocker)
             {
                 float height = Player.Feet.y/Mathf.Max(.01f,Player.LastRise);

@@ -284,6 +284,7 @@ namespace ProjectVolley
         private void LoadPlatform() => Body.LowerPlatform(PlatformDrop());
 
         private const float SetLead = .16f;
+        private float SetBuffer => Easy ? .40f : .33f;
         private float SetSwingStart()
         {
             platformAttempt = settingForm==SettingForm.Platform;
@@ -297,6 +298,11 @@ namespace ProjectVolley
             float braking = Mathf.Min(.18f,Player.Speed/brakeRate);
             setLoadTime = settingForm == SettingForm.Platform && Easy ?
                 Mathf.Clamp(meet-Clock-SetLead,0,braking) : 0;
+            // A timely press can be queued during the gather. Once that
+            // window is missed, play the stroke out and let it expire.
+            float ideal = meet-SetLead-setLoadTime;
+            if (meet-Clock-setLoadTime<=SetBuffer)
+                return Mathf.Max(ideal,Clock-(Easy ? .060f : .044f));
             return ActionTiming.Start(Clock,meet,SetLead+setLoadTime,Easy);
         }
 

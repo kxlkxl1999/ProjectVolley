@@ -9,7 +9,7 @@ namespace ProjectVolley
     {
         [Serializable] private sealed class InputRun
         {
-            public int seed=0,server=0,number=0;
+            public int seed=0,server=0,number=0,openingDraw=0;
             public bool easy=true;
             public Vector3 velocity=default;
             public MotionInput[] inputs=null;
@@ -298,7 +298,9 @@ namespace ProjectVolley
                     var run=JsonUtility.FromJson<InputRun>(File.ReadAllText(file));
                     first=run.server; easy=run.easy;
                     Start(false,run.seed);
-                    game.PointNumber=run.number;
+                    game.SeekCheckDraw(run.openingDraw);
+                    tape.Current.openingDraw=game.OpeningDraw;
+                    game.PointNumber=tape.Current.number=run.number;
                     game.AuditServe=run.velocity;
                     int following=0,assist=0,steps=0;
                     float maxError=0,peak=0,oldYaw=game.ViewYaw,worstTurn=0;

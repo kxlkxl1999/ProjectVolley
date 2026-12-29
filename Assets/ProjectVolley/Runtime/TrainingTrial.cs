@@ -416,6 +416,114 @@ namespace ProjectVolley
             return Mathf.Max(absorb, Player.Charging ? Load(Player.PlantTime,Remaining) : 0);
         }
 
+        private bool AdjustmentStep => IsSet ? browTime==Report.predictedTime && netFeedPoint.z<-.22f :
+            !IsNet && !IsDive && !IsServe && !NetTest && !ReachPass && Drill!=Drill.Head && Drill!=Drill.Chest;
+
+        private Vector3 AdjustmentMark => IsSet ? browPoint-.265f*Player.Forward :
+            stance+(Vector3.forward-Player.Forward)*(Drill==Drill.High ? .37f : .67f);
+
+        // Evaluate a sample on the unplayed flight. This is a stance cue:
+        // allow an on-time button press, but never assume a new run-up.
+        // Check the real posed skin separately in the contact sweep.
+        internal bool CanReachTouch(Vector3 position,float secondsAhead)
+        {
+            if (!Tracking || IsServe || secondsAhead<0 || position.y<VolleyBall.Radius ||
+                position.z>(IsNet && !IsAttack && !IsSet ? .20f : 0)) return false;
+            float until = Remaining-secondsAhead;
+            if (until>.27f || until<-.22f) return false;
+            var player = Player;
+            var feet = player.Feet;
+            var velocity = player.Velocity;
+            float t = secondsAhead;
+            if (Diving)
+            {
+                if (Mathf.Abs(saveAge+t-reachAt)>.09f || position.y>.60f) return false;
+                var reach = position-feet-driveVelocity*t;
+                float extension = Vector3.Dot(reach,saveDir);
+                return extension>.65f && extension<1.36f &&
+                    Mathf.Abs(Vector3.Dot(reach,Vector3.Cross(Vector3.up,saveDir)))<.54f;
+            }
+            bool airborne = !player.Grounded;
+            float rise = 0;
+            if (airborne)
+            {
+                feet += velocity*t;
+                feet.y = Mathf.Max(0,feet.y-4.905f*t*t);
+            }
+            else
+            {
+                // Estimate a stop from the current velocity. An already
+                // committed jump keeps the horizontal carry after push-off.
+                float speed = player.Speed;
+                float stop = Mathf.Min(t,speed/brakeRate);
+                float travel = stop*(1-.5f*brakeRate*stop/Mathf.Max(.001f,speed));
+                bool committed = player.Pushing || IsAttack && plantTicks>0;
+                if (IsNet)
+                {
+                    float plant = IsAttack ? (committed ? plantTicks : PlantTicks)*Dt :
+                        player.Pushing ? (1-player.PushPhase)*player.PlantDuration : ExtensionTicks*Dt;
+                    float height = IsSet ? Mathf.Min(.4f,profile.standingRise) :
+                        IsAttack ? Mathf.Lerp(profile.standingRise,profile.runningRise,
+                            Mathf.InverseLerp(1.5f,4.6f,Mathf.Max(speed,approachPeak))) : profile.standingRise;
+                    float up = Mathf.Sqrt(19.62f*height);
+                    float air = Mathf.Max(0,t-plant);
+                    if (!committed) air = Mathf.Min(air,up/9.81f);
+                    rise = Mathf.Max(0,air*(up-4.905f*air));
+                    if (committed) travel = Mathf.Min(t,plant)+air*(player.Pushing ? .70f : .48f);
+                }
+                feet += velocity*travel;
+                if (AdjustmentStep && !committed && !player.Charging)
+                {
+                    var offset = AdjustmentMark-feet;
+                    offset.y=0;
+                    float window=Mathf.Min(PlayerMotor.ReceiveHold(Easy),Remaining);
+                    bool stride=!IsNet && PlayerMotor.CanStride(offset,player.Forward,
+                        Report.presses==0 ? window : Remaining+Clock-player.LastPress,Easy);
+                    if (offset.sqrMagnitude<PlayerMotor.StepRange(Easy)*PlayerMotor.StepRange(Easy) || stride)
+                    {
+                        float limit=stride && Report.presses==0 ? window : PlayerMotor.StepWindow(Easy);
+                        float time = Mathf.Max(0,Mathf.Min(t,limit)-stop);
+                        float ramp = Mathf.Min(time,(stride ? PlayerMotor.StrideSpeed : PlayerMotor.StepSpeed(Easy))/Mathf.Max(.01f,profile.acceleration));
+                        feet += Vector3.ClampMagnitude(offset,profile.acceleration*ramp*(time-.5f*ramp));
+                    }
+                }
+            }
+            var delta = position-feet;
+            float side = Mathf.Abs(Vector3.Dot(delta,player.Right));
+            float ahead = Vector3.Dot(delta,player.Forward);
+            float high = delta.y-rise;
+            if (IsAttack)
+                return (airborne || rise>.08f) && (Report.presses>0 || t>.085f) &&
+                    ahead>=-.045f && ahead<=.76f && side<=.70f && delta.y>1.74f &&
+                    high<=profile.standingReach+VolleyBall.Radius;
+            if (IsSet)
+            {
+                if (Report.presses==0 && t<.025f) return false;
+                if (delta.y>=1.86f)
+                {
+                    if (netFeedPoint.z>-.22f && side>.16f)
+                        return (airborne || rise>.14f) && side<=.64f && ahead>=.05f &&
+                            ahead<=.49f && high<=2.24f;
+                    return ahead>=-.025f && ahead<=.45f && side<=.245f && high<=2.21f;
+                }
+                return delta.y>=.72f && delta.y<=1.35f && ahead>=.38f && ahead<=.88f && side<=.39f;
+            }
+            if (IsNet)
+                return (airborne || rise>.08f) && (blockLift>.46f || t>.06f) &&
+                    ahead>.15f && ahead<.70f && side<.43f &&
+                    delta.y>1.78f && high<=profile.standingReach+VolleyBall.Radius;
+            if (IsDive && delta.y<.48f && t>.19f)
+            {
+                float range = 1.10f+Mathf.Min(.525f,t)*3.27f+player.Speed*.075f;
+                return ahead>-.43f && ahead*ahead+side*side<=range*range;
+            }
+            if (!player.Active && t<.025f) return false;
+            if (delta.y>1.52f)
+                return delta.y<2.20f && side<.36f && ahead>.18f && ahead<.65f;
+            float span = ReachPass ? .79f : LateralPass ? .47f : .37f;
+            return delta.y>.71f && side<span && ahead>.38f && ahead<.89f;
+        }
+
         public void Tick(MotionInput input)
         {
             MotionInput original = input;
@@ -444,10 +552,16 @@ namespace ProjectVolley
             float speed = Player.Speed;
             if (IsDive) DiveInput(ref input);
             if (Drill == Drill.Short) BrakeShort(ref input);
+            // Square the receiving line to the actual heading. A chase,
+            // a one-hand reach at the tape and a net rebound each have
+            // their own footwork. Never move the feet during a jump.
+            bool receive = !IsNet && !IsDive && !IsServe;
+            bool step = AdjustmentStep;
+            var mark = step ? AdjustmentMark : stance;
             Applied = input;
-            if (!Diving) Player.Tick(Dt, input, Clock, Easy && !IsNet && !IsDive && !IsServe,
-                LockView, stance, Remaining, IsSet, Drill == Drill.Block || Drill == Drill.MoveBlock,
-                freeJump: !IsNet && !IsServe && !IsDive,
+            if (!Diving) Player.Tick(Dt, input, Clock, Easy && (receive || step),
+                LockView, mark, tracking ? Remaining : 0, IsSet, Drill == Drill.Block || Drill == Drill.MoveBlock,
+                freeJump: receive, adjustStep: step,
                 coast: !ReviewOldGait && footworkMotion.CoastOnRelease &&
                     (!LockView && !DedicatedSteps && !ReachPass || IsSet && r.contacted),
                 plantSteps: IsSet || IsServe || Drill==Drill.Block || Drill==Drill.MoveBlock ? ExtensionTicks : 0,
@@ -672,7 +786,18 @@ namespace ProjectVolley
         {
             var r = Report;
             float side = Vector3.Dot(at - Player.Feet, Player.Right);
-            float mismatch = Mathf.Clamp01(Mathf.Abs(side) / 0.29f +
+            // A deliberate side platform can be well centred on the ball
+            // while the hips are still outside it. Charge full lateral
+            // error only for the part the paired forearms did not cover.
+            float bias = side;
+            if (passType=="双臂垫球")
+            {
+                var wrists = Vector3.Lerp(last.Hands,now.Hands,1-r.contactTailSeconds/Dt);
+                float covered = Vector3.Dot(wrists-Player.Feet,Player.Right)*Mathf.Sign(side);
+                float directed = Mathf.Clamp(covered,0,Mathf.Abs(side));
+                bias -= Mathf.Sign(side)*directed*(Easy ? .87f : .68f);
+            }
+            float mismatch = Mathf.Clamp01(Mathf.Abs(bias) / 0.29f +
                 (1 - Player.Receive) * 0.65f + Player.Speed * 0.064f);
             float off = Mathf.Clamp01(Mathf.Abs(Vector3.Dot(Player.Forward, Vector3.right)));
             float instability = Mathf.Clamp01(mismatch + off * 0.5f);
@@ -695,7 +820,7 @@ namespace ProjectVolley
             float rebound = Easy ? 0 : heavy * Mathf.Clamp01(1 + 1.25f * trim.y);
             float depth = trim.y * Mathf.Lerp(.85f, .14f, Mathf.Max(light, heavy));
             float steer = trim.x * (trim.x < 0 ? 3.08f : 2.25f);
-            Vector3 goal = new Vector3(1.04f + side * 2.5f + dx + steer +
+            Vector3 goal = new Vector3(1.04f + bias * 2.5f + dx + steer +
                 Mathf.Clamp(Player.Forward.x * (Easy ? 0.3f : 1.6f), -1.6f, 1.6f),
                 PassPlane, -1.04f + dz + depth + rebound * 2.65f);
             float duration = 1.51f + trim.y * (.12f + light*.065f) * (1 - heavy)

@@ -97,11 +97,18 @@ namespace ProjectVolley
             yield return null;
             lab.TickMenu();
             Require(c.Visible && c.page==Page.Lobby,"menu to court");
+            Require(lab.Guide.Enabled,"Easy guide default");
+            yield return Press(Key.Y);
+            Require(!lab.Guide.Enabled,"disable guide");
+            yield return Press(Key.Y);
+            Require(lab.Guide.Enabled,"enable guide");
             yield return Press(Key.Digit2);
             yield return Press(Key.Q);
             yield return Press(Key.R);
             yield return Press(Key.Enter);
             Require(c.Playing && !c.score.Quick && !c.game.Easy && c.score.Server==2,"start a Pro match");
+            yield return Press(Key.Y);
+            Require(!lab.Guide.Visible && lab.Guide.Enabled,"Pro leaves Easy preference alone");
             while(c.Playing && c.game.Tick<1440)c.Step(default);
             Require(c.page==Page.Result,"point");
             int us=c.score.Points(0),them=c.score.Points(1);
@@ -511,6 +518,12 @@ namespace ProjectVolley
                 yield break;
             }
             yield return c.CheckSteering();
+            if(Array.IndexOf(args,"-beachInputs")>=0)
+            {
+                c.Close();
+                Application.Quit(0);
+                yield break;
+            }
             if(scout)yield return c.CheckReception(folder);
             c.Lobby();
             c.Start(true,348);
