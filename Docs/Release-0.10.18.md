@@ -72,4 +72,4 @@ Easy 默认显示球路。按 **Y** 开关，训练场和沙排共用这项设�
 
 角色碰撞依靠骨架和体表采样，头发不参与判罚。重心、沙地受力和网面回弹使用近似模型。多人贴身救球、极限伸手和连续擦碰仍可能有遗漏。第一人称下手臂可能短暂遮挡来球。
 
-参见[反馈记录](Feedback.md)、[审查岗位](ReviewChecklist.md)和[真人比赛对照](BeachFilmReview.md)。
+参见[新版球路与实机复核](Review-0.10.18.md)、[反馈记录](Feedback.md)、[审查岗位](ReviewChecklist.md)和[真人比赛对照](BeachFilmReview.md)。

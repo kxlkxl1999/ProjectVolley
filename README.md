@@ -8,7 +8,7 @@
 
 Easy 球路辅助只用白、绿两色提示站位。**白线看球路、调整脚步，绿线表示靠小步和姿态微调就有机会到位。** 起跳和挥臂时机由你看球判断。
 
-[0.10.18 试打说明](Docs/Release-0.10.18.md) · [每轮独立审查清单](Docs/ReviewChecklist.md) · [0.10.17 实机复核](Docs/Review-0.10.17.md) · [0.10.16 复核](Docs/Review-0.10.16.md) · [0.10.15 对照](Docs/Review-0.10.15.md) · [真人比赛参考卡](Docs/BeachFilmReview.md)
+[0.10.18 试打说明](Docs/Release-0.10.18.md) · [每轮独立审查清单](Docs/ReviewChecklist.md) · [0.10.18 实机复核](Docs/Review-0.10.18.md) · [0.10.17 复核](Docs/Review-0.10.17.md) · [0.10.16 复核](Docs/Review-0.10.16.md) · [0.10.15 对照](Docs/Review-0.10.15.md) · [真人比赛参考卡](Docs/BeachFilmReview.md)
 
 完整解压 `ProjectVolley-v0.10.18-Windows-x64.zip` 后双击 `ProjectVolley.exe`。本版构建目录为 `Builds/v0.10.18/`。训练进度、反馈和回放按版本独立保存。旧记录仍由原包读取。
 
