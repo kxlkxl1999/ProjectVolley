@@ -8,7 +8,7 @@
 
 Easy 常规接球在球到身前时点左键，角色自动调整接球姿势。手臂没来得及合拢，球先碰到身体也可应急起球。Pro 保留手臂接触和击球时机判定。
 
-[每轮独立审查清单](Docs/ReviewChecklist.md) · [0.10.14 实机复核](Docs/Review-0.10.14.md) · [0.10.16 试打说明](Docs/Release-0.10.16.md) · [真人比赛参考卡](Docs/BeachFilmReview.md)
+[每轮独立审查清单](Docs/ReviewChecklist.md) · [0.10.16 实机复核](Docs/Review-0.10.16.md) · [0.10.15 对照](Docs/Review-0.10.15.md) · [0.10.16 试打说明](Docs/Release-0.10.16.md) · [真人比赛参考卡](Docs/BeachFilmReview.md)
 
 完整解压 `ProjectVolley-v0.10.16-Windows-x64.zip` 后双击 `ProjectVolley.exe`。本机最新构建位于 `Builds/v0.10.16/`。本版独立保存训练进度、反馈和回放。旧记录仍由原包读取。
 
