@@ -213,7 +213,17 @@ namespace ProjectVolley
             // this response changes trajectory but not the touch count.
             // Exiting a probe is not the same as starting a new action.
             // A forearm-to-head deflection can cross a short air gap.
-            bool ongoing=Rules.LastBlock ? releasedHit!=Hits : Impact!=null &&
+            // A tipped ball can briefly clear both hands on its way to
+            // the blocker's head. Only extend the short glance window
+            // during that very jump, before a new play or a net bounce.
+            bool sameJump=false;
+            if(Rules.LastBlock && Impact!=null && Impact.player==Rules.LastPlayer)
+            {
+                var blocker=Players[Rules.LastPlayer];
+                sameJump=blocker.Air && blocker.action==BeachAction.Block &&
+                    Mathf.Abs(blocker.feet.z)<1.18f && blocker.turn!=Hits;
+            }
+            bool ongoing=Rules.LastBlock ? releasedHit!=Hits || sameJump : Impact!=null &&
                 (FirstPlatform() || Impact.hand<0 && !Impact.controlled ||
                  SoftHand() && releasedHit!=Hits) &&
                 Players[Rules.LastPlayer].turn!=Hits;
@@ -556,6 +566,9 @@ namespace ProjectVolley
                 }
                 if(block)
                 {
+                    // Count the whole block once, but resolve and record
+                    // wrist-to-head and arm deflections as separate impulses.
+                    Check(before.body.position,currentSkin.body.position,BodySurface.Radii,-1,BodySurface.Radii.Length);
                     Check(before.left.centres,currentSkin.left.centres,HandSurface.radii,0,HandSurface.radii.Length);
                     Check(before.right.centres,currentSkin.right.centres,HandSurface.radii,1,HandSurface.radii.Length);
                 }

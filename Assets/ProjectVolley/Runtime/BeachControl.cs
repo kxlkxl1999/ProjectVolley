@@ -348,6 +348,10 @@ namespace ProjectVolley
             walking=move;
             if(Steer)
             {
+                // During a manual serve X trims the line. Y remains
+                // available to look up throughout the toss and swing.
+                if(serve && ManualView)
+                    pitchTarget=Mathf.Clamp(pitchTarget-.092f*input.Mouse.y,-81,76);
                 Trim=Mathf.Clamp(Trim+input.Mouse.x/370,-1,1);
                 if(taking && !block && Rules.LastTeam!=0 && (Need==BeachAction.Pass || Need==BeachAction.Dive))
                     PassDrive=Mathf.Clamp(PassDrive+input.Mouse.y/285,-1,1);
