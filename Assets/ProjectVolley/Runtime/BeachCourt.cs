@@ -149,7 +149,7 @@ namespace ProjectVolley
                 game.Rigs[i].Body.blockLane=Mathf.Abs(p.feet.z-partner.feet.z)<.83f && Mathf.Abs(partner.feet.z)<1.42f ?
                     p.feet.x-partner.feet.x : 0;
                 bool ready=game.VisualReady(p);
-                var act=ready ? game.Need : p.action;
+                var act=ready ? game.HandsHigh ? BeachAction.HighPass : game.Need : p.action;
                 float age=ready ? -Mathf.Max(act==BeachAction.Spike ? .075f : .036f,game.Until) : game.Clock-p.meet;
                 game.Rigs[i].Tick(p.feet,p.velocity,p.yaw,game.Ball.Position,act,age,
                     ready ? game.Goal : p.target,firstPerson && i==0,p.squat,p.jumpAt-game.Clock,

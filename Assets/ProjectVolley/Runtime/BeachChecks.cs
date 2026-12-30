@@ -37,6 +37,38 @@ namespace ProjectVolley
             Ball.Launch(from,VolleyBall.Aim(from,Goal,time,true),Vector3.zero,true);
         }
 
+        private void VerifyReceiveChoices()
+        {
+            foreach(bool easy in new[]{true,false})
+            foreach(bool high in new[]{false,true})
+            {
+                ArrangePlayer(BeachAction.Pass,easy,0,.38f);
+                var p=Players[0];
+                p.yaw=0;
+                var at=p.feet+new Vector3(.07f,high ? 2.06f : 1.29f,high ? .33f : .58f);
+                Goal=p.feet+Vector3.up*.91f;
+                Ball.Launch(at+new Vector3(0,.36f,1.1f),new Vector3(0,-3,-11),Vector3.zero,true);
+                ReadBodyPass(p);
+                if(frontRead!=Hits || HandsHigh!=high || Until>.19f || p.turn==Hits)
+                    throw new InvalidOperationException("Shoulder-height pass read or uncommanded touch");
+            }
+            ArrangePlayer(BeachAction.Spike,true,0,.71f);
+            GoalTeam=1;
+            Receiver=2;
+            Need=BeachAction.Pass;
+            var cover=Players[3];
+            cover.turn=Hits;
+            cover.feet=Spot=new Vector3(-1,0,1.12f);
+            Goal=Spot+Offset(Need);
+            Players[2].feet=new Vector3(1,0,5);
+            cover.landAt=Clock+.15f;
+            ReadShortBall();
+            if(Receiver!=2)throw new InvalidOperationException("Airborne cover");
+            cover.landAt=Clock;
+            ReadShortBall();
+            if(Receiver!=3 || cover.turn==Hits)throw new InvalidOperationException("Unclaimed short ball");
+        }
+
         private void VerifyPlayerReach()
         {
             foreach(bool easy in new[]{true,false})
@@ -712,6 +744,7 @@ namespace ProjectVolley
             new BeachMatch().VerifyOrderAndFacing();
             new BeachMatch().VerifyNetApproach();
             new BeachMatch().VerifySetTurn();
+            new BeachMatch().VerifyReceiveChoices();
             new BeachMatch().VerifyPlayerReach();
             new BeachMatch().VerifyReactionCues();
             new BeachMatch().VerifyMovingSet();

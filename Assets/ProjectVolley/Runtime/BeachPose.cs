@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace ProjectVolley
 {
-    internal enum BeachAction { Ready, Hold, Serve, Pass, Dive, Set, Spike, Tip, Block }
+    internal enum BeachAction { Ready, Hold, Serve, Pass, Dive, Set, Spike, Tip, Block, HighPass }
 
     // One controller per player. Movement, ball flight and touch decisions live
     // in the match, never inside a renderer. All clocks use simulation seconds.
@@ -122,7 +122,7 @@ namespace ProjectVolley
             bool tip=action==BeachAction.Tip;
             bool hit=spike || tip || action==BeachAction.Serve;
             bool block=action==BeachAction.Block;
-            bool setting=action==BeachAction.Set;
+            bool setting=action==BeachAction.Set || action==BeachAction.HighPass;
             // A new contact replaces the forecast in the match record.
             // Reaching again for that corrected point *after* impact would
             // jump the arms sideways in a single frame. Keep the pre-hit
@@ -152,7 +152,10 @@ namespace ProjectVolley
             }
             if(start) slowLift=action==BeachAction.Pass ? Fade(arrival,12.5f,7.75f) :
                 setting ? Fade(arrival,5.0f,2.0f) : 0;
-            float pass=action==BeachAction.Pass ? Fade(age,-.17f,-.018f)*Fade(age,.24f,.05f) : 0;
+            // A running defender raises the platform before the ball
+            // reaches the upper arm. Keep the ordinary low dig unchanged.
+            float brace=Fade(target.y-feet.y,1.08f,1.33f)*Fade(BeachMatch.Flat(velocity).magnitude,2.6f,4.7f);
+            float pass=action==BeachAction.Pass ? Fade(age+brace*.067f,-.17f,-.018f)*Fade(age,.24f,.05f) : 0;
             // The set gives the attacker time to sweep both hands behind
             // the hips before the jump command. Follow the actual plant
             // once it starts, and abandon the draw if the player stays down.
@@ -339,8 +342,8 @@ namespace ProjectVolley
             // calibrated pass pose and moving shoulder support independent.
             var drive=grounded ? motor.Velocity*(1-moving) : velocity;
             float side=Mathf.Clamp(local.x+.022f,-.32f,.32f);
-            float platform=Mathf.Clamp(local.y-.181f+age*1.80f+.146f*slowLift*(Fade(age,-.097f,.060f)-.5f)
-                +.066f*platformDrive*(Fade(age,-.085f,.085f)-.5f),.31f,1.37f);
+            float platform=Mathf.Clamp(local.y-.181f+.262f*Fade(local.y,1.09f,1.35f)+brace*.16f+age*1.80f+.146f*slowLift*(Fade(age,-.097f,.060f)-.5f)
+                +.066f*platformDrive*(Fade(age,-.085f,.085f)-.5f),.31f,1.45f+.10f*brace);
             float cushion=Fade(age,.003f,.065f)*Fade(age,.178f,.069f)*pass*.58f;
             // A hitter transfers weight into the target on the downswing.
             // A setter or blocker stays much more upright under the ball.

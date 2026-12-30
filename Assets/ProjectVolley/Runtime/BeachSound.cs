@@ -167,6 +167,7 @@ namespace ProjectVolley
                 int cue=g.Event switch {
                     "发球"=>Serve,"扣球"=>Spike,"轻拍"=>Poke,"拦网"=>Block,
                     "二传" when g.Players[contact.player].action==BeachAction.Set=>Set,
+                    "一传" when g.Players[contact.player].action==BeachAction.HighPass=>Set,
                     "一传" or "二传" or "扑救"=>Pass,_=>Body
                 };
                 float touch=Mathf.InverseLerp(1,23,impulse);

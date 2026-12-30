@@ -40,6 +40,7 @@ namespace ProjectVolley
             releaseLow=lowLook=0;
             lastLookHits=-1;
             platformRead=-1;
+            recoveryHit=-1;turnEnd=-1;
             AssistedMove=Intent=Vector3.zero;
         }
         // Anticipate a player moving through a teammate's passing lane.
@@ -75,7 +76,7 @@ namespace ProjectVolley
         {
             if(p.id!=0 || Auto || !LocalPlay(p) || p.turn==Hits || Until<0 ||
                 p.action!=BeachAction.Ready || p.recover>Clock)return false;
-            return Need==BeachAction.Set ? Until<=.265f : Need==BeachAction.Pass ? Until<=.19f :
+            return Need==BeachAction.Set ? Until<=.265f : Need==BeachAction.Pass ? Until<=(HandsHigh ? .29f : frontRead==Hits ? .245f : .19f) :
                 Need==BeachAction.Spike && p.Air && Until<=.31f;
         }
 
@@ -148,8 +149,10 @@ namespace ProjectVolley
             }
             p.squat=.33f+.67f*h;
             if(!input.JumpUp)return;
-            float rise=Mathf.Lerp(.38f,.75f,h);
-            float delay=Mathf.Lerp(.089f,.154f,h);
+            bool block=Rules.Live && Rules.LastTeam==1 && !Rules.LastServe &&
+                Mathf.Abs(p.feet.z)<1.18f && (Blocker==0 || !Crossed);
+            float rise=block ? Mathf.Lerp(.636f,.693f,h) : Mathf.Lerp(.38f,.75f,h);
+            float delay=block ? Mathf.Lerp(.092f,.121f,h) : Mathf.Lerp(.089f,.154f,h);
             if(Receiver==0 && High(Need) && Until<.69f && Until>.35f)
                 delay=Mathf.Clamp(Until-Mathf.Sqrt(2*rise/9.81f),delay,Easy ? .23f : .19f);
             Jump(p,Clock+delay,rise);
@@ -379,7 +382,7 @@ namespace ProjectVolley
                 Receiver!=0 || OutsideLane!=0 || Until<=0 || p.landAt>Clock)return Intent;
             bool approach=High(Need) && charging && Until>.32f && (Gathering || Until<.84f);
             bool take=(Need==BeachAction.Pass || Need==BeachAction.Set) && Until<StepTime &&
-                (input.Pass || p.turn==Hits && p.action==Need);
+                (input.Pass || p.turn==Hits && (p.action==Need || p.action==BeachAction.HighPass));
             if(!approach && !take)return Intent;
             var d=(approach ? HittingBase(p) : Spot)-Flat(p.feet);
             float gap=d.magnitude;
@@ -391,9 +394,55 @@ namespace ProjectVolley
             return Intent+AssistedMove;
         }
 
+        // Follow a missed block only. Track the ball over the shoulder
+        // first, then square the stance to the defender after landing.
+        // Any new movement or mouse input owns the view immediately.
+        private int recoveryHit=-1;
+        private float trackEnd,turnEnd,turnSide;
+        private bool RecoverBlock(Runner p,Vector3 eye)
+        {
+            bool eligible=Rules.Live && !Auto && !ManualView && CameraMode!=2;
+            if(eligible && Hits!=recoveryHit && Rules.LastTeam==1 && !Rules.LastServe &&
+                !Rules.LastBlock && LastAction=="扣球" && p.action==BeachAction.Block &&
+                p.landAt>Clock && GoalTeam==0 && Receiver==1 && Until>.26f && Clock-hitAt<.032f)
+            {
+                recoveryHit=Hits;
+                trackEnd=hitAt+(arrival-hitAt)/3;
+                turnEnd=Mathf.Min(arrival+.11f,p.landAt+.42f);
+                Vector3 lane=Flat(Goal-p.feet);
+                turnSide=Mathf.Sign(Vector3.Dot(Right(p.yaw),lane));
+            }
+            if(recoveryHit<0 || Clock>=turnEnd)return false;
+            if(!eligible || walking || Clock<suppressLook || Hits!=recoveryHit &&
+               (Hits!=recoveryHit+1 || Rules.LastPlayer!=1))
+            {
+                turnEnd=-1;
+                return false;
+            }
+            var ball=Ball.Position-eye;
+            var mate=Players[1].feet+Vector3.up*1.48f-eye;
+            bool landing=Clock>=trackEnd;
+            var look=landing ? mate : ball+VolleyBall.FeedTravel(Ball.Velocity,.067f,true);
+            float delta=Mathf.DeltaAngle(p.yaw,Mathf.Atan2(look.x,look.z)*Mathf.Rad2Deg);
+            if(Mathf.Abs(delta)>155)delta=turnSide*Mathf.Abs(delta);
+            float limit=p.Air ? 78 : 180;
+            float aim=p.yaw+Mathf.Clamp(delta,-limit,limit);
+            float tilt=Mathf.Clamp(-Mathf.Atan2(look.y,Mathf.Max(.3f,Flat(look).magnitude))*Mathf.Rad2Deg,-52,38);
+            ViewYaw=Mathf.SmoothDampAngle(ViewYaw,aim,ref eyeTurn,.092f,p.Air ? 254 : 370,Dt);
+            ViewPitch=Mathf.SmoothDamp(ViewPitch,tilt,ref eyeLift,.13f,205,Dt);
+            yawTarget=p.controlYaw=ViewYaw;
+            pitchTarget=Pitch=ViewPitch;
+            yawRate=pitchRate=0;
+            LookAssist=Mathf.MoveTowards(LookAssist,1,Dt*6);
+            releaseYaw=ViewYaw;releasePitch=ViewPitch;
+            lastLook=-10;
+            return true;
+        }
+
         internal void UpdatePlayerEye(Vector3 eye)
         {
             var p=Players[0];
+            if(RecoverBlock(p,eye))return;
             bool serve=Serving && Rules.Server==0 && Tossed;
             bool block=p.action==BeachAction.Block && blocking && p.Air;
             float left=serve ? UntilServe : Until;

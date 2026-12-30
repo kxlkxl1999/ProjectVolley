@@ -615,12 +615,13 @@ namespace ProjectVolley
             // skin. Allow a small timing error on the selected player's
             // stroke, never on a collision with the torso or a free arm.
             bool local=!Bot(p.id) && Receiver==p.id && GoalTeam==0 &&
-                (Need==p.action || High(Need) && High(p.action));
+                (Need==p.action || High(Need) && High(p.action) || HandsHigh && p.action==BeachAction.HighPass);
             float extra=local ? (Easy ? .033f : .024f) : 0;
             switch(p.action)
             {
                 case BeachAction.Spike:
                 case BeachAction.Tip:return hand==1 && palm && age>=-.032f-extra && age<=.052f+extra;
+                case BeachAction.HighPass:
                 case BeachAction.Set:return palm && age>=-.043f-extra && age<=.068f+extra;
                 case BeachAction.Pass:return age>=-.057f-extra && age<=.08f+extra;
                 case BeachAction.Dive:return age>=-.057f && age<=.08f;
@@ -725,7 +726,7 @@ namespace ProjectVolley
         // loaded surface near the intended platform or setting window.
         private bool SupportedReach(ContactEvent c,BeachAction action)
         {
-            if(Bot(c.player) || Receiver!=c.player || GoalTeam!=0 || Need!=action ||
+            if(Auto || Bot(c.player) && action!=BeachAction.Set || Receiver!=c.player || GoalTeam!=c.player/2 || Need!=action ||
                 action!=BeachAction.Set && action!=BeachAction.Pass || c.hand<0)return false;
             var p=Players[c.player];
             var offset=Quaternion.Euler(0,-p.yaw,0)*(c.point-p.feet)-Offset(action);
@@ -742,17 +743,19 @@ namespace ProjectVolley
             var impulse=v-c.incoming;
             var support=ContactSupport(c,impulse.normalized,out bool platform);
             float alignment=Vector3.Dot(support,impulse.normalized);
-            bool loaded=SupportedReach(c,action);
+            bool highPass=action==BeachAction.HighPass;
+            bool bodyPass=c.player==0 && frontRead==Hits && action==BeachAction.Pass && platform;
+            bool loaded=SupportedReach(c,action) || highPass && alignment>.56f || bodyPass;
             // A grazing fingertip cannot deliver the same high, precise
             // pass as two planted forearms. Permit a smaller deflection,
             // with the actual patch steering the ball on a wide contact.
             if(set)return ReleaseSet(c,support,loaded,ref v);
             if(alignment<(loaded ? .585f : .64f))return false;
             bool finger=!platform && c.probe>=HandSurface.PadCount && c.probe<HandSurface.Wrist;
-            float grip=loaded ? (finger ? .40f : .56f) : finger ? .255f : .341f;
+            float grip=highPass || bodyPass ? .85f : loaded ? (finger ? .40f : .56f) : finger ? .255f : .341f;
             var aim=Vector3.RotateTowards(support,impulse.normalized,grip,0);
             var approach=c.surfaceVelocity-c.incoming;
-            float reach=action==BeachAction.Dive ? 1.84f : finger ? 1.62f : 1.95f;
+            float reach=action==BeachAction.Dive ? 1.84f : finger && !highPass ? 1.62f : 1.95f;
             float max=reach*Mathf.Max(0,Vector3.Dot(approach,aim));
             v=c.incoming+aim*Mathf.Min(impulse.magnitude,max);
             return Vector3.Dot(v-c.surfaceVelocity,c.normal)>=.12f*Vector3.Dot(approach,c.normal);
@@ -890,7 +893,7 @@ namespace ProjectVolley
         internal static Vector3 PatchSpin(BeachAction action,Vector3 initial,Vector3 relative,
             Vector3 normal,Vector3 wrist,Vector3 impulse,bool forearm)
         {
-            bool overhead=action==BeachAction.Set;
+            bool overhead=action==BeachAction.Set || action==BeachAction.HighPass;
             bool strike=action==BeachAction.Spike;
             bool serve=action==BeachAction.Serve;
             // A broad platform spreads the incoming shear. A pair of
