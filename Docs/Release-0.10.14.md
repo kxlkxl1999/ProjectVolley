@@ -42,4 +42,4 @@
 
 这是训练与沙排试玩版。角色碰撞依靠骨架和体表采样，头发不参与判罚。重心、沙地受力和网面回弹使用近似模型。多人贴身救球、极限伸手、同时碰网和擦碰、干扰与连续击球仍可能有遗漏。第一人称允许手臂遮住部分视野，手动抬头也可能让低球离开画面。
 
-参见[反馈记录](Feedback.md)、[审查岗位](ReviewChecklist.md)和[真人比赛对照](BeachFilmReview.md)。
+参见[反馈记录](Feedback.md)、[审查岗位](ReviewChecklist.md)、[本轮实机复核](Review-0.10.14.md)和[真人比赛对照](BeachFilmReview.md)。
