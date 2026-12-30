@@ -11,6 +11,7 @@ namespace ProjectVolley
         internal AthleteView Body { get; }
         internal Vector3 Head => Body.HeadPoint;
         internal bool Planted => gait.landed;
+        internal bool lowReceive;
         internal Vector3 LeftHand => Body.BeachPalm(0);
         internal Vector3 RightHand => Body.BeachPalm(1);
         internal Vector3 LeftElbow => Body.BeachElbow(0);
@@ -48,6 +49,7 @@ namespace ProjectVolley
 
         internal void Reset(Vector3 feet,float yaw)
         {
+            lowReceive=false;
             Body.ResetArticulation();
             Body.ResetNetArms();
             Body.ResetSpacing();
@@ -363,6 +365,17 @@ namespace ProjectVolley
             float side=Mathf.Clamp(local.x+.022f,-.32f,.32f);
             float platform=Mathf.Clamp(local.y-.181f+.262f*Fade(local.y,1.09f,1.35f)+brace*.16f+age*1.80f+.146f*slowLift*(Fade(age,-.097f,.060f)-.5f)
                 +.066f*platformDrive*(Fade(age,-.085f,.085f)-.5f),.31f,1.45f+.10f*brace);
+            if(lowReceive && action==BeachAction.Pass)
+            {
+                // Keep the wrists below the descending centre. Lifting
+                // through chest height presents fingertips to the ball
+                // before either forearm can support the upward pass.
+                // A retreating defender meets a fast ball higher up the
+                // forearms. Keep the rising brace for that jammed pass.
+                float retreat=-Vector3.Dot(velocity,BeachMatch.Face(yaw));
+                float rise=Fade(retreat,.48f,2.1f)*Fade(local.y,1.20f,1.45f);
+                platform=Mathf.Lerp(Mathf.Clamp(local.y-.175f+age*1.65f,.31f,1.21f),platform,rise);
+            }
             float cushion=Fade(age,.003f,.065f)*Fade(age,.178f,.069f)*pass*.58f;
             // A hitter transfers weight into the target on the downswing.
             // A setter or blocker stays much more upright under the ball.

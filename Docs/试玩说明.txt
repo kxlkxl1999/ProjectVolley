@@ -1,9 +1,10 @@
-ProjectVolley  /  技术试打与单球回放  /  Windows x64  0.10.14
+ProjectVolley  /  技术试打与单球回放  /  Windows x64  0.10.15
 
 请先完整解压，再双击 ProjectVolley.exe。保留旁边所有数据目录和运行库。
 
 选择模式
-    左侧训练场 F1，右侧沙滩排球 2v2 F2。也可以左右方向键选择后按 Enter，或直接点击。
+    首页循环播放游戏内沙排片段。点击左下训练场或右下沙滩排球按钮，也可用左右方向键选择后按 Enter。
+    F1 直接进入训练场，F2 直接进入沙排。点击比赛背景不会开始游戏。
     初次进入技术清单或沙排赛前界面时，按 Esc 回到模式选择。室内练习中可按 Home 返回。
 
 Easy 球路辅助
@@ -13,6 +14,8 @@ Easy 球路辅助
     线末端的同色实心圆表示无人触球时预计的第一次落点。落地后结束提示，其他人触球后重新判断。Pro 不显示辅助线。沙排 U 隐藏提示时也隐藏球路。
 
 沙滩排球 2v2
+    对方扣球越过你的拦网时，镜头会沿球路带向身后，再转向后排搭档。按 T 可改为全程自由视角。
+    Easy 接球提前按一次左键，系统会按来球高度和步伐调整下蹲与手臂。二传出手后搭档会让出助跑路线。
     从技术清单点击「沙滩排球 2 v 2」或按 F2。你是蓝队 1 号。
     1 快速一局（7 分），2 三局两胜（21 / 21 / 15 分），均须净胜 2 分。
     Q 选 Easy / Pro，R 选发球队，Enter 开赛。发球倒计时 5 秒。
@@ -129,7 +132,7 @@ Easy 球路辅助
     只显示当前发行包的反馈。要复查旧版，请打开原来的游戏包。
 
 记录目录
-    %USERPROFILE%\AppData\LocalLow\ProjectVolley\ProjectVolley\Releases\v0.10.14\<构建编号>\Feedback
+    %USERPROFILE%\AppData\LocalLow\ProjectVolley\ProjectVolley\Releases\v0.10.15\<构建编号>\Feedback
     每条意见有 JSON、同名 .jsonl.gz 逐帧轨迹和可选 WAV。构建编号见 ProjectVolley.build.json。
     反馈框点「查看本地目录」可以找到这些文件。不要在未保存时按 Esc。
 

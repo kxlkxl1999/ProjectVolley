@@ -4,58 +4,78 @@ using UnityEngine.InputSystem;
 
 namespace ProjectVolley
 {
-    // One continuous painting, cropped around the centre of each court.
-    // The two hit regions always agree with the visible divider.
+    // IMGUI and pointer input use the same two bounds, including hover lift.
     internal sealed class ModeSelect : IDisposable
     {
         internal enum Choice { None, Training, Beach, Quit }
         readonly Font font;
-        readonly Texture2D painting,shade;
+        readonly Texture2D gym, beach, shade;
         GUIStyle style;
         int selected, pressed=-1;
         Vector2 pointer;
         float emphasis;
+        static readonly Color Gold=new Color32(255,204,88,255);
+        static readonly Color Sea=new Color32(108,248,215,255);
+        static readonly Color Ink=new Color32(9,26,44,255);
 
         internal ModeSelect(Font font)
         {
             this.font=font;
-            painting=Resources.Load<Texture2D>("Volley/ModeSelect");
+            gym=Resources.Load<Texture2D>("Volley/TrainingIcon");
+            beach=Resources.Load<Texture2D>("Volley/BeachIcon");
             shade=new Texture2D(1,128,TextureFormat.RGBA32,false);
             for(int i=0;i<128;i++)
             {
                 float y=i/127f;
-                float a=Mathf.SmoothStep(.93f,0,Mathf.InverseLerp(.035f,.43f,y))+
-                    .43f*Mathf.SmoothStep(0,1,Mathf.InverseLerp(.84f,1,y));
+                float a=Mathf.SmoothStep(.70f,0,Mathf.InverseLerp(0,.34f,y))+
+                    .51f*Mathf.SmoothStep(0,1,Mathf.InverseLerp(.78f,1,y));
                 shade.SetPixel(0,i,new Color(.018f,.055f,.104f,a));
             }
             shade.wrapMode=TextureWrapMode.Clamp;
             shade.Apply(false,true);
         }
 
-        internal void Open(bool beach)
+        internal void Open(bool sand)
         {
             pressed=-1;
-            emphasis=selected=beach ? 1 : 0;
+            emphasis=selected=sand ? 1 : 0;
             pointer=Mouse.current?.position.ReadValue() ?? Vector2.zero;
         }
-
         internal void Cancel() => pressed=-1;
+        static float Scale => Mathf.Min(Screen.width/1280f,Screen.height/720f);
+        float Weight(int i) => i==0 ? 1-emphasis : emphasis;
 
+        Rect Bounds(int i)
+        {
+            float w=Screen.width/Scale, h=Screen.height/Scale;
+            float x=w*.5f+(i==0 ? -1 : 1)*Mathf.Min(.275f*w,425);
+            float y=h-159;
+            return new Rect(x-174,y-94,348,188);
+        }
+
+        bool Hit(int i,Vector2 point)
+        {
+            // Include the raised lip and the shadow throughout the hover.
+            // Lifting a card must not break an already pressed pointer.
+            var hit=Bounds(i);
+            hit.yMin-=Weight(i)*6;
+            return hit.Contains(point);
+        }
         internal Choice Tick()
         {
             var k=Keyboard.current;
             var m=Mouse.current;
-            if(m!=null)
+            if(m!=null && Scale>0)
             {
                 var at=m.position.ReadValue();
-                bool inside=at.x>=0 && at.x<Screen.width && at.y>=0 && at.y<Screen.height;
-                int side=at.x<Screen.width*.5f ? 0 : 1;
-                if(inside && (pointer!=at || m.leftButton.wasPressedThisFrame))selected=side;
+                var point=new Vector2(at.x,Screen.height-at.y)/Scale;
+                int side=Hit(0,point) ? 0 : Hit(1,point) ? 1 : -1;
+                if(side>=0 && (pointer!=at || m.leftButton.wasPressedThisFrame)) selected=side;
                 pointer=at;
-                if(m.leftButton.wasPressedThisFrame)pressed=inside ? side : -1;
+                if(m.leftButton.wasPressedThisFrame)pressed=side;
                 if(m.leftButton.wasReleasedThisFrame)
                 {
-                    bool pick=inside && pressed==side;
+                    bool pick=side>=0 && pressed==side;
                     pressed=-1;
                     if(pick)return side==0 ? Choice.Training : Choice.Beach;
                 }
@@ -70,7 +90,7 @@ namespace ProjectVolley
                 if(k.enterKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame)
                     return selected==0 ? Choice.Training : Choice.Beach;
             }
-            emphasis=Mathf.MoveTowards(emphasis,selected,Time.unscaledDeltaTime*6);
+            emphasis=Mathf.MoveTowards(emphasis,selected,Time.unscaledDeltaTime*7);
             return Choice.None;
         }
 
@@ -84,74 +104,61 @@ namespace ProjectVolley
             GUI.Label(rect,text,style);
         }
 
-        static void Fill(Rect rect,Color tint)
+        static void Fill(Rect r,Color tint,float radius=0)
         {
-            GUI.color=tint;
-            GUI.DrawTexture(rect,Texture2D.whiteTexture);
+            GUI.color=Color.white;
+            GUI.DrawTexture(r,Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,tint,0,radius);
         }
 
-        internal void Draw()
+        void Button(int i)
         {
-            if(Event.current.type!=EventType.Repaint || Screen.width<1 || Screen.height<1)return;
+            var r=Bounds(i);
+            bool train=i==0;
+            float a=Weight(i);
+            Color accent=train ? Gold : Sea;
+            r.y-=a*6;
+            if(pressed==i)r.y+=3;
+            var shadow=Bounds(i);
+            shadow.y+=7;
+            Fill(shadow,new Color(.012f,.045f,.08f,.28f),17);
+            Fill(r,Color.Lerp(new Color(1,1,1,.42f),accent,a),17);
+            float line=1.5f+1.7f*a;
+            r=new Rect(r.x+line,r.y+line,r.width-2*line,r.height-2*line);
+            Fill(r,Color.Lerp(new Color32(9,29,48,244),new Color32(17,48,69,255),a),15);
+            float x=r.center.x, y=r.center.y;
+            float v=139+6*a;
+            GUI.color=Color.white;
+            GUI.DrawTexture(new Rect(x-v*.5f,y-83,v,v*.75f),train ? gym : beach,ScaleMode.ScaleToFit);
+            Fill(new Rect(r.x+15,r.y+14,41,25),accent,5);
+            Text(new Rect(r.x+15,r.y+13,41,25),train?"F1":"F2",15,Ink,true,TextAnchor.MiddleCenter);
+            Text(new Rect(x-156,y+19,312,44),train?"训练场":"沙滩排球",32,Color.white,true,TextAnchor.MiddleCenter);
+            Text(new Rect(x-156,y+58,312,22),train?"自由练习    /    技术清单":"2 v 2    /    AI 搭档",17,accent,false,TextAnchor.MiddleCenter);
+        }
+
+        internal void Draw(float fade)
+        {
+            if(Event.current.type!=EventType.Repaint || Scale<=0)return;
             style??=new GUIStyle {font=font,clipping=TextClipping.Clip};
             var tint=GUI.color;
             var matrix=GUI.matrix;
-            float w=Screen.width,h=Screen.height;
             try
             {
-                GUI.matrix=Matrix4x4.identity;
-                float ratio=(w/h)*painting.height/painting.width;
-                float half=w*.5f;
-                for(int i=0;i<2;i++)
-                {
-                    float active=i==0 ? 1-emphasis : emphasis;
-                    float zoom=.995f-.018f*active;
-                    float rw=.5f*Mathf.Min(ratio,1)*zoom, rh=Mathf.Min(1/ratio,1)*zoom;
-                    // Hold the top of the painting on wide displays so the
-                    // ball remains visible above the hitter's fingertips.
-                    var uv=new Rect(i*.5f+(.5f-rw)*.5f,(1-rh)*.93f,rw,rh);
-                    var area=new Rect(i*half,0,half,h);
-                    GUI.color=Color.white;
-                    GUI.DrawTextureWithTexCoords(area,painting,uv,false);
-                    Fill(area,new Color(.013f,.044f,.1f,.23f*(1-active)));
-                }
-                GUI.color=Color.white;
-                GUI.DrawTexture(new Rect(0,0,w,h),shade,ScaleMode.StretchToFill);
-                Fill(new Rect(half-1,0,2,h),new Color(1,1,1,.7f));
-
-                float scale=Mathf.Min(w/1280,h/720);
+                float scale=Scale,w=Screen.width/scale,h=Screen.height/scale;
                 GUI.matrix=Matrix4x4.Scale(new Vector3(scale,scale,1));
-                float width=w/scale,height=h/scale;
-                half=width/2;
-                var ink=new Color32(9,25,43,255);
-                var soft=new Color32(222,235,244,255);
-                var gold=new Color32(255,202,83,255);
-                var aqua=new Color32(102,249,222,255);
-                for(int i=0;i<2;i++)
-                {
-                    bool gym=i==0;
-                    float left=half*i, x=left+48;
-                    float weight=gym ? 1-emphasis : emphasis;
-                    Color accent=gym ? gold : aqua;
-                    float y=height-221-9*weight;
-                    Fill(new Rect(x,y,45,25),accent);
-                    Text(new Rect(x,y-1,45,26),gym ? "F1" : "F2",16,ink,true,TextAnchor.MiddleCenter);
-                    Text(new Rect(x+58,y-1,320,26),gym ? "TRAINING" : "BEACH VOLLEYBALL",16,accent,true);
-                    Text(new Rect(x-3,y+28,half-90,82),gym ? "训练场" : "沙滩排球 2v2",50,Color.white,true);
-                    Text(new Rect(x,y+111,half-86,35),gym ? "自由练习各项技术，逐球回放动作" : "与 AI 搭档组队，挑战双人沙排",20,soft);
-                    Fill(new Rect(left+48,height-62,half-96,1),new Color(1,1,1,.34f));
-                    Fill(new Rect(left+48,height-64,(half-96)*weight,4),accent);
-                }
-                Fill(new Rect(46,35,6,26),gold);
-                Fill(new Rect(56,35,6,26),aqua);
-                Text(new Rect(75,27,400,40),"PROJECT VOLLEY",23,Color.white,true);
-                Text(new Rect(width-310,26,262,40),"v"+Application.version,17,Color.white,false,TextAnchor.MiddleRight);
-                Text(new Rect(48,height-51,half-60,38),"←  →    选择模式       Enter    进入",16,soft);
-                Text(new Rect(width-274,height-51,226,38),"Esc    退出游戏",16,soft,false,TextAnchor.MiddleRight);
+                if(fade>0)Fill(new Rect(0,0,w,h),new Color(.018f,.06f,.1f,fade));
+                GUI.color=Color.white;
+                GUI.DrawTexture(new Rect(0,0,w,h),shade);
+                Fill(new Rect(41,34,6,27),Gold);
+                Fill(new Rect(51,34,6,27),Sea);
+                Text(new Rect(70,26,400,40),"PROJECT VOLLEY",23,Color.white,true);
+                Text(new Rect(w-286,25,244,40),"v"+Application.version,17,Color.white,false,TextAnchor.MiddleRight);
+                Button(0);
+                Button(1);
+                Text(new Rect(40,h-52,500,38),"←  →    选择模式       Enter    进入",17,Color.white);
+                Text(new Rect(w-286,h-52,244,38),"Esc    退出游戏",17,Color.white,false,TextAnchor.MiddleRight);
             }
             finally {GUI.color=tint;GUI.matrix=matrix;}
         }
-
         public void Dispose() => UnityEngine.Object.Destroy(shade);
     }
 }

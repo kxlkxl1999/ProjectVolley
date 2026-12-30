@@ -65,7 +65,65 @@ namespace ProjectVolley
             ball.gameObject.SetActive(true);
             root.SetActive(false);
         }
+        // Replay the same seeded in-engine rally at the title screen. Its
+        // own match never enters the player's tape, HUD, audio or statistics.
+        private readonly BeachMatch demo=new BeachMatch { Auto=true, CameraMode=2 };
+        private float demoTime;
+        private int demoTail;
+        internal int DemoStep => demo.Tick;
+        internal int DemoHits => demo.Hits;
+        internal float DemoFade => demoTail>0 ? Mathf.SmoothStep(0,1,Mathf.InverseLerp(91,135,demoTail)) :
+            Mathf.SmoothStep(1,0,Mathf.Clamp01(demo.Clock/.36f));
+
+        internal void OpenDemo()
+        {
+            ActivateCourt();
+            demo.Rigs=rigs;
+            demo.PoseStep=PoseDemo;
+            StartDemo();
+            ShowDemo(0);
+        }
+
+        private void PoseDemo() => PoseRigs(demo,false);
+        private void StartDemo()
+        {
+            demo.Begin(true,true,3,348);
+            demo.SeekCheckDraw(110);
+            demoTime=0;
+            demoTail=0;
+            for(int i=0;i<4;i++)rigs[i].Reset(demo.Players[i].feet,demo.Players[i].yaw);
+            PoseDemo();
+        }
+
+        internal void ShowDemo(float elapsed)
+        {
+            demoTime+=Mathf.Min(.075f,elapsed);
+            while(demoTime>=BeachMatch.Dt)
+            {
+                demoTime-=BeachMatch.Dt;
+                if(!demo.Rules.RallyOver)demo.Step(default);
+                else
+                {
+                    demo.FollowThrough();
+                    if(++demoTail>=135)StartDemo();
+                }
+            }
+            var b=demo.Ball;
+            ShowBall(b.Position,b.Rotation,b.Net,b.Splash);
+            // Sideline camera, with the action in the open space above the
+            // controls. Drift along the court without chasing each hit.
+            float t=demo.Clock;
+            float fov=Mathf.Max(49,Mathf.Atan(10.8f/(13.8f*view.aspect))*Mathf.Rad2Deg*2);
+            Look(new Vector3(13.23f+.68f*Mathf.Cos(t*.25f),4.2f+.42f*Mathf.Sin(t*.23f),
+                -5.36f+1.5f*Mathf.Sin(t*.22f)),new Vector3(0,-.19f,-.6f),fov);
+        }
+
         internal void Open()
+        {
+            ActivateCourt();
+            Lobby();
+        }
+        private void ActivateCourt()
         {
             foreach(var child in indoor) child.SetActive(false);
             root.SetActive(true);
@@ -74,7 +132,6 @@ namespace ProjectVolley
             roomNear=view.nearClipPlane;
             view.nearClipPlane=Mathf.Min(.016f,roomNear);
             view.farClipPlane=Mathf.Max(far,450);
-            Lobby();
         }
         internal void Close()
         {

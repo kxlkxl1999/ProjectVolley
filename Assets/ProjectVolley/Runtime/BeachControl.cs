@@ -20,6 +20,7 @@ namespace ProjectVolley
             if(!manual)return;
             // T means "let me look from here". Hand the current bearing
             // to the player, even midway through an assisted overhead turn.
+            turnEnd=carryPanUntil=-1;
             Players[0].controlYaw=yawTarget=ViewYaw;
             Pitch=pitchTarget=ViewPitch;
             yawRate=pitchRate=eyeTurn=eyeLift=LookAssist=lowLook=0;
@@ -40,7 +41,7 @@ namespace ProjectVolley
             releaseLow=lowLook=0;
             lastLookHits=-1;
             platformRead=-1;
-            recoveryHit=-1;turnEnd=-1;recoveryMouse=Vector2.zero;
+            recoveryHit=-1;turnEnd=carryPanUntil=-1;recoveryMouse=Vector2.zero;
             AssistedMove=Intent=Vector3.zero;
         }
         // Anticipate a player moving through a teammate's passing lane.
@@ -268,11 +269,8 @@ namespace ProjectVolley
             // Pro consumes the shot trim only after an intentional wind-up.
             Steer=!Easy && (serve && (input.Pass || serveClick) && UntilServe<.39f ||
                 taking && Until<.36f && (input.Pass || input.RightClick || p.turn==Hits) || block);
+            if(!Steer)BlockLookInput(p,ref input);
             bool manual=!Steer && input.Mouse.sqrMagnitude>.001f;
-            // Only movement *after* the hit expresses a new decision to
-            // take the camera back. Don't spend the turn on pre-hit jitter.
-            if(recoveryHit>=0 && Clock<turnEnd && manual)
-                recoveryMouse+=input.Mouse;
             if(manual || move && !walking)
             {
                 // Hand off at the visible bearing. Never unwind the camera
@@ -398,48 +396,87 @@ namespace ProjectVolley
             return Intent+AssistedMove;
         }
 
-        // Follow a missed block only. Track the ball over the shoulder
-        // first, then square the stance to the defender after landing.
-        // Any new movement or mouse input owns the view immediately.
+        // A missed block is a short, specific look over the shoulder.
+        // The camera can finish turning before the feet touch down. Airborne
+        // momentum and the body yaw are still governed by Move / FacePlay.
         private int recoveryHit=-1;
-        private float trackEnd,turnEnd,turnSide;
+        private float trackEnd,turnEnd,turnSide,carryPanUntil;
         private Vector2 recoveryMouse;
+
+        private void BlockLookInput(Runner p,ref MotionInput input)
+        {
+            if(ManualView || recoveryHit<0 || CameraMode==2)return;
+            float across=turnSide*input.Mouse.x;
+            if(Clock<carryPanUntil)
+            {
+                // Consume only the tail of the same swipe across touchdown.
+                // Walking immediately uses the new bearing. A reversal or
+                // lifting the mouse releases the next gesture.
+                if(across>2)input.Mouse=Vector2.zero;
+                else carryPanUntil=-1;
+            }
+            if(Clock>=turnEnd)return;
+            if(p.Air && across>14)
+            {
+                carryPanUntil=p.landAt+.14f;
+                input.Mouse=Vector2.zero;
+            }
+            // Finish the existing turn when the mouse is travelling the same
+            // way. Adding the raw displacement again spins past the receiver.
+            // T or a sustained counter-turn always releases the camera.
+            recoveryMouse.x=Mathf.Max(0,recoveryMouse.x-across);
+            recoveryMouse.y+=input.Mouse.y;
+            if(recoveryMouse.x>=55 || Mathf.Abs(recoveryMouse.y)>=205 && Clock>trackEnd ||
+                !p.Air && Clock>trackEnd && input.Move.sqrMagnitude>.01f)
+            {
+                turnEnd=-1;
+                return;
+            }
+            if(!p.Air && Clock>trackEnd && (Mathf.Abs(input.Mouse.x)>9 || Mathf.Abs(input.Mouse.y)>9))
+            {
+                turnEnd=-1;
+                return;
+            }
+            input.Mouse=Vector2.zero;
+        }
         private bool RecoverBlock(Runner p,Vector3 eye)
         {
             bool eligible=Rules.Live && !Auto && !ManualView && CameraMode!=2;
             if(eligible && Hits!=recoveryHit && Rules.LastTeam==1 && !Rules.LastServe &&
                 !Rules.LastBlock && LastAction=="扣球" && p.action==BeachAction.Block &&
-                p.landAt>Clock && GoalTeam==0 && Receiver==1 && Until>.26f && Clock-hitAt<.032f)
+                p.landAt>Clock && GoalTeam==0 && Receiver==1 && Until>.20f && Clock-hitAt<.032f)
             {
                 recoveryHit=Hits;
                 recoveryMouse=Vector2.zero;
                 trackEnd=hitAt+(arrival-hitAt)/3;
-                turnEnd=Mathf.Min(arrival+.11f,p.landAt+.42f);
-                Vector3 lane=Flat(Goal-p.feet);
-                turnSide=Mathf.Sign(Vector3.Dot(Right(p.yaw),lane));
+                turnEnd=Mathf.Min(arrival+.05f,Mathf.Max(trackEnd,p.landAt)+.24f);
+                var lane=Flat(Goal-p.feet);
+                turnSide=Mathf.Sign(Vector3.Dot(Right(ViewYaw),lane));
+                eyeTurn=eyeLift=0;
+                suppressLook=manualPitch=-10;
+                keepBearing=false;
             }
             if(recoveryHit<0 || Clock>=turnEnd)return false;
-            if(!eligible || walking || Mathf.Abs(recoveryMouse.x)>=4 ||
-               Mathf.Abs(recoveryMouse.y)>=12 || Hits!=recoveryHit &&
-               (Hits!=recoveryHit+1 || Rules.LastPlayer!=1))
+            if(!eligible || walking || Hits!=recoveryHit &&
+                (Hits!=recoveryHit+1 || Rules.LastPlayer!=1))
             {
                 turnEnd=-1;
                 return false;
             }
-            // Use the rest of the existing turn window once a deliberate
-            // pre-hit look ends. New intentional input above cancels it.
-            if(suppressLook<=hitAt+.116f && Clock<suppressLook)return false;
+
             var ball=Ball.Position-eye;
             var mate=Players[1].feet+Vector3.up*1.48f-eye;
-            bool landing=Clock>=trackEnd;
-            var look=landing ? mate : ball+VolleyBall.FeedTravel(Ball.Velocity,.067f,true);
-            float delta=Mathf.DeltaAngle(p.yaw,Mathf.Atan2(look.x,look.z)*Mathf.Rad2Deg);
+            // Lead the overhead pass briefly, then ease from ball to partner.
+            // A fixed yaw limit relative to the frozen airborne feet used to
+            // leave the view pointing sideways at touchdown.
+            var look=ball+VolleyBall.FeedTravel(Ball.Velocity,.110f,true);
+            float change=Mathf.SmoothStep(0,1,Mathf.InverseLerp(trackEnd,trackEnd+.135f,Clock));
+            look=Vector3.Lerp(look,mate,change);
+            float delta=Mathf.DeltaAngle(ViewYaw,Mathf.Atan2(look.x,look.z)*Mathf.Rad2Deg);
             if(Mathf.Abs(delta)>155)delta=turnSide*Mathf.Abs(delta);
-            float limit=p.Air ? 78 : 180;
-            float aim=p.yaw+Mathf.Clamp(delta,-limit,limit);
-            float tilt=Mathf.Clamp(-Mathf.Atan2(look.y,Mathf.Max(.3f,Flat(look).magnitude))*Mathf.Rad2Deg,-52,38);
-            ViewYaw=Mathf.SmoothDampAngle(ViewYaw,aim,ref eyeTurn,.092f,p.Air ? 254 : 370,Dt);
-            ViewPitch=Mathf.SmoothDamp(ViewPitch,tilt,ref eyeLift,.13f,205,Dt);
+            float tilt=Mathf.Clamp(-Mathf.Atan2(look.y,Mathf.Max(.3f,Flat(look).magnitude))*Mathf.Rad2Deg,-54,38);
+            ViewYaw=Mathf.SmoothDamp(ViewYaw,ViewYaw+delta,ref eyeTurn,.086f,397,Dt);
+            ViewPitch=Mathf.SmoothDamp(ViewPitch,tilt,ref eyeLift,.105f,255,Dt);
             yawTarget=p.controlYaw=ViewYaw;
             pitchTarget=Pitch=ViewPitch;
             yawRate=pitchRate=0;

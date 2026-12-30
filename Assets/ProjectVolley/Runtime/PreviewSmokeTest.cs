@@ -38,18 +38,28 @@ namespace ProjectVolley
             var mouse=InputSystem.AddDevice<Mouse>();
             mouse.MakeCurrent();
             keyboard.MakeCurrent();
+            bool ok=true;
             IEnumerator Snapshot(string label)
             {
-                yield return new WaitForEndOfFrame();
-                var image=new Texture2D(Screen.width,Screen.height,TextureFormat.RGB24,false);
-                image.ReadPixels(new Rect(0,0,image.width,image.height),0,0);
-                image.Apply();
-                File.WriteAllBytes(Path.Combine(folder,label+".png"),image.EncodeToPNG());
-                UnityEngine.Object.Destroy(image);
+                // A hidden D3D window has no readable system backbuffer.
+                // Sample the actual 3D backdrop and test IMGUI through input.
+                yield return null;
+                var target=RenderTexture.GetTemporary(1280,720,24);
+                var saved=lab.view.targetTexture;
+                try
+                {
+                    lab.view.targetTexture=target;
+                    ok&=SaveFrame(lab.view,label+"-scene",folder);
+                }
+                finally
+                {
+                    lab.view.targetTexture=saved;
+                    RenderTexture.ReleaseTemporary(target);
+                }
             }
-            IEnumerator Pointer(float x,bool pressed)
+            IEnumerator Pointer(float x,bool pressed,float height=.22f)
             {
-                var state=new MouseState{position=new Vector2(x*Screen.width,Screen.height*.5f)};
+                var state=new MouseState{position=new Vector2(x*Screen.width,Screen.height*height)};
                 if(pressed)state=state.WithButton(MouseButton.Left);
                 InputSystem.QueueStateEvent(mouse,state);
                 yield return null;
@@ -65,10 +75,33 @@ namespace ProjectVolley
             }
             lab.ShowModes();
             yield return null;
+            for(int i=0;i<18;i++){yield return null;lab.TickModes();}
+            ok&=lab.MenuFrame>0 && lab.Selecting && !lab.InBeach;
+            int frame=lab.MenuFrame;
             yield return Snapshot("menu");
+            int hits=0;
+            bool looped=false;
+            for(int i=0;i<600;i++)
+            {
+                int before=lab.MenuFrame;
+                lab.AdvanceMenu(.05f);
+                hits=Math.Max(hits,lab.MenuHits);
+                if(i==76 || i==143)yield return Snapshot("rally-"+i);
+                if(lab.MenuFrame<before){looped=true;break;}
+                if(i%36==0)yield return null;
+            }
+            ok&=looped && hits>=4 && !lab.Browsing && !lab.InBeach;
+            Debug.Log($"Menu rally hits={hits} looped={looped}");
+            frame=lab.MenuFrame;
+            yield return Pointer(.25f,true,.80f);
+            yield return Pointer(.25f,false,.80f);
+            yield return Pointer(.5f,true);
+            yield return Pointer(.5f,false);
+            lab.AdvanceMenu(.025f);
+            ok&=lab.Selecting && lab.MenuFrame>frame;
             yield return Pointer(.25f,true);
             yield return Pointer(.75f,false);
-            bool ok=lab.Selecting;
+            ok&=lab.Selecting;
             yield return Pointer(.25f,true);
             yield return Pointer(.25f,false);
             ok&=lab.Browsing && !lab.Selecting;

@@ -25,28 +25,38 @@ namespace ProjectVolley
         private ModeSelect modes;
         internal bool Selecting {get;private set;}
         internal bool Browsing => browsing;
-        internal bool InBeach => sand?.Visible==true;
+        internal bool InBeach => !Selecting && sand?.Visible==true;
+        internal int MenuFrame => sand?.DemoStep ?? 0;
+        internal int MenuHits => sand?.DemoHits ?? 0;
+        internal void AdvanceMenu(float elapsed)
+        {
+            if(Selecting)sand.ShowDemo(elapsed);
+        }
 
         internal void ShowModes(bool beach=false)
         {
-            if(InBeach)
-            {
-                sand.Close();
-                Present(0,true);
-            }
+            if(sand?.Visible==true) sand.Close();
             browsing=false;
             pending=default;
             sounds.Silence();
             Guide.Hide();
             modes??=new ModeSelect(font);
             modes.Open(beach);
+            sand??=new BeachCourt(this,font,ball,sounds);
+            sand.OpenDemo();
             Selecting=true;
             Capture(false);
         }
 
         internal void TickModes()
         {
-            switch(modes.Tick())
+            var choice=modes.Tick();
+            if(choice==ModeSelect.Choice.None)
+            {
+                AdvanceMenu(Time.unscaledDeltaTime);
+                return;
+            }
+            switch(choice)
             {
                 case ModeSelect.Choice.Training:
                     OpenMenu(Progress.LastIndex);
@@ -63,9 +73,17 @@ namespace ProjectVolley
         private PlayerShowcase showcase;
         private BeachCourt sand;
         internal FlightGuide Guide {get; private set;}
+        private void LeaveModes()
+        {
+            if(!Selecting)return;
+            sand.Close();
+            Selecting=false;
+            Present(0,true);
+        }
+
         internal BeachCourt OpenBeach()
         {
-            Selecting=false;
+            LeaveModes();
             pending=default;
             Guide.Hide();
             browsing=false;
@@ -127,9 +145,9 @@ namespace ProjectVolley
             obj.GetComponent<Renderer>().sharedMaterial = skin;
             Replay = new ReplayPlayer(Trial.Body,ball,view,font,NetView);
             view.nearClipPlane = 0.035f;
-            if (!Testing) ShowModes();
             Trial.Report.round = Progress.Round;
             Present(0, true);
+            if (!Testing) ShowModes();
         }
 
         private void Capture(bool capture)
@@ -166,7 +184,7 @@ namespace ProjectVolley
 
         internal void OpenMenu(int index)
         {
-            Selecting=false;
+            LeaveModes();
             menu.FromModes=false;
             browsing = true;
             Progress.Reload();
@@ -694,7 +712,7 @@ namespace ProjectVolley
         private void OnGUI()
         {
             if (Trial == null) return;
-            if (Selecting){modes.Draw();return;}
+            if (Selecting){modes.Draw(sand.DemoFade);return;}
             if (sand?.Visible==true)
             {
                 if(Dialog.IsOpen) Dialog.Draw(font);
