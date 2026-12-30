@@ -81,11 +81,11 @@ namespace ProjectVolley
             }
         }
 
-        // Short yielding response to a passive collision. The neck reacts
+        // Short yielding response to direct body contact. The neck reacts
         // first to a head hit, then the torso and, more slowly, the knees.
         internal void AbsorbImpact(TrialReport r,float age)
         {
-            if (age<=0 || age>.66f || r.passed) return;
+            if (age<=0 || age>.66f || (r.passed && !r.emergencyLift)) return;
             bool face=r.bodyPart=="头部";
             if (!face && r.bodyPart!="躯干") return;
             float Pulse(float t,float peak)
@@ -166,8 +166,8 @@ namespace ProjectVolley
     {
         private readonly BodySurface[] torso = { new BodySurface(),new BodySurface() };
 
-        // Body contacts are passive even if the player pressed receive.
         // Select the first actual surface, including the instant between ticks.
+        // The drill decides whether a deliberate save was available there.
         private SkinHit BodyTime(Vector3 start,ArmPose now,float progress)
         {
             var hit = new SkinHit { at=float.PositiveInfinity };

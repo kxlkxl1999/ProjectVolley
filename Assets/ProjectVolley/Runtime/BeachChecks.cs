@@ -37,6 +37,55 @@ namespace ProjectVolley
             Ball.Launch(from,VolleyBall.Aim(from,Goal,time,true),Vector3.zero,true);
         }
 
+        // Repeat the same incoming path with and without a deliberate
+        // receive. Use the live skeleton and solver, including the cases
+        // where starting the gesture changes the first contacting limb.
+        internal void ProbeEasyReceive(string folder)
+        {
+            using var log=new System.IO.StreamWriter(System.IO.Path.Combine(folder,"receive.csv"));
+            log.WriteLine("side,height,run,mode,press,tick,hand,probe,directed,assist,vy,exit,age,region");
+            Auto=false;
+            PoseStep=()=>BeachCourt.PoseRigs(this,false);
+            int touched=0,lifted=0,body=0;
+            foreach(float side in new[]{-.42f,-.22f,0,.22f,.42f})
+            foreach(float y in new[]{.18f,.46f,.8f,1.12f,1.44f,1.68f,1.91f})
+            foreach(int run in new[]{-1,0,1})
+            {
+                int first=0;
+                foreach(string mode in new[]{"watch","easy","last","late","pro"})
+                {
+                    ArrangePlayer(BeachAction.Pass,mode!="pro",0,.24f);
+                    var p=Players[0];
+                    var move=new Vector2(run,0);
+                    p.velocity=Vector3.right*run*2;
+                    var target=p.feet+new Vector3(side+run*.6f,y,.14f);
+                    var from=target+new Vector3(0,.82f,1.88f);
+                    Ball.Launch(from,VolleyBall.Aim(from,target,.21f,true),Vector3.zero,true);
+                    Goal=Forecast(.91f,out arrival); Spot=Stance(Goal,Need,0);
+                    for(int j=0;j<4;j++)Rigs[j].Reset(Players[j].feet,Players[j].yaw);
+                    PoseStep();
+                    int press=mode=="watch" ? -1 : mode=="last" ? first : mode=="late" ? first+1 : 7;
+                    while(Tick<50 && !Rules.RallyOver && Impact==null)
+                        Step(new MotionInput{Move=move,Pass=Tick+1==press});
+                    var c=Impact;
+                    bool hit=c!=null && c.player==0;
+                    if(mode=="watch")first=hit ? Tick : 60;
+                    bool liftedNow=hit && c.controlled && Ball.Velocity.y>0;
+                    if((mode=="last" || mode=="easy") && first<=50 && !liftedNow)
+                        throw new InvalidOperationException($"Lost reachable receive {mode} x={side}, h={y}, run={run}");
+                    if(mode=="easy" && hit)
+                    {
+                        touched++;if(liftedNow)lifted++;if(c.hand<0)body++;
+                    }
+                    if(hit && ((press>Tick || press<0) && c.controlled || mode=="pro" && c.easyReceive))
+                        throw new InvalidOperationException("Receive without eligible click");
+                    string region=!hit ? "none" : c.hand<0 ? BodySurface.Region(c.probe) : "arm";
+                    log.WriteLine(FormattableString.Invariant($"{side},{y},{run},{mode},{press},{(hit ? Tick : -1)},{c?.hand},{c?.probe},{c?.controlled},{c?.assisted},{c?.outgoing.y},{Ball.Velocity.y},{p.meet-Clock},{region}"));
+                }
+            }
+            Debug.Log($"Beach receive sweep {lifted}/{touched} rising, body {body}");
+        }
+
         private void VerifyReceiveChoices()
         {
             foreach(bool easy in new[]{true,false})

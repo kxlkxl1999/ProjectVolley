@@ -33,6 +33,7 @@ namespace ProjectVolley
         public string lastButton = "";
         public int number, randomSeed, jumps, presses, netHits, passiveTouches;
         public bool landed, slowMotion, contacted, passed, measuredAtSetter;
+        public bool emergencyLift;
         public bool recordedLaunch, feedDrag;
         public float initialYaw;
         public bool athleteGrounded, charging, jumpLanded;
@@ -686,7 +687,48 @@ namespace ProjectVolley
                 Receive(p,now);
                 Ball.ContinueStrike(tail);
             }
+            else if (EasyReceive(Clock-tail) && TryLift(p,contact))
+                Ball.ContinueStrike(tail);
             else Deflect(p,contact,now);
+        }
+
+        // A late hand, shoulder or lower limb can keep a ball alive without
+        // forming a platform. Use the actual moving patch, with no setter
+        // targeting, no overhead hold and no second chance after a brush.
+        private bool TryLift(Vector3 p,SkinHit hit)
+        {
+            var normal=(p-hit.centre).normalized;
+            var incoming=Ball.IncomingAt(hit.at);
+            var spin=Ball.SpinAt(hit.at);
+            float speed=(incoming-hit.velocity).magnitude;
+            var launch=Vector3.up*Mathf.Min(6.25f,.72f*speed)+
+                Vector3.ProjectOnPlane(normal,Vector3.up)*Mathf.Min(2.4f,.28f*speed)+
+                Vector3.ProjectOnPlane(hit.velocity,Vector3.up)*.25f;
+            // A downward-facing or retreating patch may not be able to
+            // release the ball upward. Keep the ordinary rebound in that
+            // case, including its complete event history.
+            var trial=new TrialReport { surfaceNormal=normal, surfaceVelocity=hit.velocity,
+                incoming=incoming, spinAtTouch=spin };
+            LimitStroke(trial,ref launch,ref spin);
+            if (launch.y<=0) return false;
+            string region=hit.Region();
+            Record(p,hit,region);
+            var r=Report;
+            r.action=region+"救球";
+            r.emergencyLift=true;
+            r.requestedLaunch=trial.requestedLaunch;
+            r.requestedSpin=trial.requestedSpin;
+            r.correctedClosingSpeed=trial.correctedClosingSpeed;
+            r.relativeSpeedScale=trial.relativeSpeedScale;
+            r.launchSpin=trial.launchSpin;
+            r.outgoing=launch;
+            r.passed=true;
+            r.result=region+"起球";
+            hitsAtReceive=Ball.NetHits;
+            followThroughUntil=Clock+.36f;
+            Ball.PlayStrike(p,launch,spin);
+            DidPass=true;
+            return true;
         }
 
         private static Vector3 Closest(Vector3 q, Vector3 a, Vector3 b)

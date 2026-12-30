@@ -19,6 +19,8 @@ namespace ProjectVolley
                 string folder=Environment.GetEnvironmentVariable("VOLLEY_PROBE");
                 if(string.IsNullOrWhiteSpace(folder))folder=Path.Combine("Temp","BeachProbe",Guid.NewGuid().ToString("N"));
                 Directory.CreateDirectory(folder);
+                if(Environment.GetEnvironmentVariable("VOLLEY_RECEIVE_GRID")=="1")
+                    game.ProbeEasyReceive(folder);
                 using var log=new StreamWriter(Path.Combine(folder,"contacts.csv"));
                 using var movement=new StreamWriter(Path.Combine(folder,"poses.csv"));
                 log.WriteLine("seed,point,tick,id,action,shot,hits,age,ballX,ballY,ballZ,x,y,z,gapMm,probe,vx,vy,vz,tx,ty,tz,previous,feetX,feetY,feetZ,vfx,vfy,vfz,normalX,normalY,normalZ,at,actualMm,approach,exit,contactHand,contactProbe,unscaledExit");

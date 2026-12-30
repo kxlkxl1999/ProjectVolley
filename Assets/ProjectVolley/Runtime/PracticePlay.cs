@@ -10,6 +10,11 @@ namespace ProjectVolley
         private bool shortBraking;
         private float passBend, followThroughUntil, handHeight, handSide;
         private float passReach, touchReach;
+        // Only the ordinary receiving drills accept a last-instant save.
+        // Input is sampled before the sweep for the current physics tick.
+        private bool EasyReceive(float time) => Easy && Drill<=Drill.Brake &&
+            (!Report.contacted || Report.passed) && Report.presses>0 && Report.clickTime>=0 &&
+            time-Report.clickTime<PlayerMotor.ReceiveHold(true)+.04f;
         private const int CushionTime = 6; // Six physics ticks = 50 ms.
         private int cushionTicks;
         public bool WaitingServe { get; private set; }
@@ -137,6 +142,7 @@ namespace ProjectVolley
             }
             bool overhead = passType == "双手上手";
             bool platform = passType == "双臂垫球";
+            bool completedStroke=Report.passed && !Report.emergencyLift;
             // Move to a partial preparation before the press. This is separate
             // from Player.Active, so hands can settle again without playing it.
             if (!passive && Clock>=0 && !NetTest)
@@ -177,8 +183,8 @@ namespace ProjectVolley
             {
                 // Finish from the actual contact posture. Neither expiration of
                 // the press nor an extra click may truncate the follow-through.
-                w = Report.passed ? Mathf.Lerp(touchReach, 1, Ease(age, 0, .065f)) : touchReach;
-                w *= 1 - Ease(age, Report.passed ? .12f : 0, Report.passed ? .42f : .23f);
+                w = completedStroke ? Mathf.Lerp(touchReach, 1, Ease(age, 0, .065f)) : touchReach;
+                w *= 1 - Ease(age, completedStroke ? .12f : 0, completedStroke ? .42f : .23f);
             }
             // A side pass is framed above the paired forearms, roughly
             // 10 cm proximal to the wrist, not at the end of the grip.
@@ -214,7 +220,7 @@ namespace ProjectVolley
                 height+=.121f*lift;
                 passBend=Mathf.Max(0,passBend-.13f*lift);
             }
-            if (platform && Report.passed)
+            if (platform && completedStroke)
             {
                 float pace = Mathf.Abs(Vector3.Dot(Report.incoming,p.Forward));
                 float amount = Easy ? 1 : Mathf.Clamp01(-Report.mouseAdjustment.y*1.25f);
@@ -234,6 +240,21 @@ namespace ProjectVolley
             float travel = Vector3.Dot(p.Feet-Report.trialStart,p.Right);
             float lateral = sidePass && platform ? Mathf.Clamp(handSide*1.11f,-.41f,.41f) :
                 Mathf.Clamp(handSide,-.25f,.25f);
+            if (platform && EasyReceive(Report.contacted ? Report.contactTime : Clock))
+            {
+                // Read the descending ball in the player's frame. Flex the
+                // knees for a low ball and share a wide reach between the
+                // shoulder line and the joined grip. Pose still solves both
+                // arm lengths against the real shoulders and planted feet.
+                float adjust=w*Ease((Report.contacted ? Report.contactTime : Clock)-Report.actionPressTime,0,.115f);
+                float low=Mathf.Clamp(.82f-handHeight,0,.25f)*adjust;
+                if (p.Grounded && !p.Charging && !p.Pushing)
+                    passBend=Mathf.Min(1-p.Crouch,passBend+.78f*low);
+                height-=low;
+                float extra=Mathf.Sign(handSide)*Mathf.Clamp(Mathf.Abs(handSide)-Mathf.Abs(lateral),0,.16f)*adjust;
+                lateral+=extra;
+                reachShift+=.30f*extra;
+            }
             if (sidePass && platform)
             {
                 // The outside shoulder comes forward during a side plant.
@@ -245,7 +266,7 @@ namespace ProjectVolley
             }
             Body.Pose(p.Feet, bodyYaw, p.Velocity, p.Grounded, p.Crouch + passBend,
                 platform ? w : 0, p.Stride, CameraIndex == 0, plant,
-                height, lateral, impact: platform ? ContactPulse() : 0,
+                height, lateral, impact: platform && !Report.emergencyLift ? ContactPulse() : 0,
                 cushion: cushion, sideReach: lean, drive: LateralPass ? p.PostureDrive : p.Drive, stepRecovery: recover,
                 // A changing single/double-arm prediction may change the
                 // grip, but never swap support feet under the pelvis.
@@ -258,7 +279,7 @@ namespace ProjectVolley
                 // same wrist rhythm as a setter. A fixed extra load used
                 // to pull both hands down as the ball was rising.
                 float recoil=0;
-                float push=Report.passed ? FingerDrive(age,out recoil,true) : 0;
+                float push=completedStroke ? FingerDrive(age,out recoil,true) : 0;
                 float high = Mathf.Clamp(handHeight - shoulder - .13f, .22f, .58f);
                 // Leave some reach for the follow-through. An extra long
                 // push drove the shoulder into the arm's length stop on
@@ -274,7 +295,7 @@ namespace ProjectVolley
                 // long in preparation, then lift from the shoulder instead of
                 // snapping the elbow open after the collision. Player.Receive
                 // still decides whether a real touch is active or passive.
-                float give=ContactPulse();
+                float give=Report.emergencyLift ? 0 : ContactPulse();
                 float open=Ease(age,-.315f,-.115f)*Ease(age,.285f,.070f)
                     * Ease(w,.015f,.31f)*Ease(Clock,0,.12f);
                 Body.RaiseArms(left ? w : 0, left ? 0 : w, .669f+.035f*wideReach-.036f*give,
@@ -292,7 +313,7 @@ namespace ProjectVolley
             // Report independent drill failures together on a batch run.
             var failures = new System.Collections.Generic.List<Exception>();
             foreach (var check in new Action<TrainingTrial>[] {
-                VerifyPassVariants, VerifyAdjustmentStep, VerifyServes, VerifySetting, VerifyNet, VerifyDive })
+                VerifyPassVariants, VerifyEasyLift, VerifyAdjustmentStep, VerifyServes, VerifySetting, VerifyNet, VerifyDive })
             {
                 try { check(t); }
                 catch (InvalidOperationException e) { Debug.LogException(e); failures.Add(e); }
@@ -326,6 +347,44 @@ namespace ProjectVolley
                     (item.Task == Drill.ReachRight && r.action != "右手"))
                     throw new InvalidOperationException($"Practice {item.Id} {r.action} {r.result} gap {r.closestArmGap} " +
                         $"click {r.clickTime} contact {r.contactTime} landing {r.landingCenter} net {t.Ball.NetHits}");
+            }
+        }
+
+        // Replay the same short feed at a real joint. Find its contact tick
+        // without a press, then compare a click on that tick and one later.
+        private static void VerifyEasyLift(TrainingTrial t)
+        {
+            foreach (bool low in new[] {false,true})
+            {
+                void Feed(bool easy)
+                {
+                    t.Begin(Drill.Front,easy,0);
+                    for (int n=0;n<12;n++) t.Tick(default);
+                    var joint=t.Body.Root.Find(low ? "Calf and knee pad" : "Raglan jersey");
+                    var target=joint.TransformPoint(0,low ? .55f : .31f,0);
+                    var outward=low ? Vector3.left : Vector3.back;
+                    t.Ball.Launch(target+.405f*outward,-12f*outward,Vector3.zero,true);
+                }
+                Feed(true);
+                int touch=0;
+                while (!t.Report.contacted && touch<7) { t.Tick(default); touch++; }
+                if (!t.Report.contacted || t.Report.passed || t.Report.passiveTouches==0)
+                    throw new InvalidOperationException($"Missing passive receive control low={low}");
+                string patch=t.Report.contactSurface;
+                foreach (int delay in new[] {0,1})
+                foreach (bool easy in new[] {false,true})
+                {
+                    Feed(easy);
+                    for (int n=1;n<=touch+1;n++) t.Tick(new MotionInput {Pass=n==touch+delay});
+                    var r=t.Report;
+                    bool active=easy && delay==0;
+                    if (!r.contacted || r.contactSurface!=patch || r.presses!=1 || r.passed!=active || r.emergencyLift!=active ||
+                        (active ? r.outgoing.y<=0 || r.passiveTouches!=0 ||
+                            Vector3.Dot(r.outgoing-r.surfaceVelocity,r.surfaceNormal)<-.001f :
+                            r.passiveTouches==0))
+                        throw new InvalidOperationException($"Easy receive {r.mode}/{delay} {patch} " +
+                            $"{r.contactSurface} pressed={r.presses} passed={r.passed} v={r.outgoing:F3}");
+                }
             }
         }
 

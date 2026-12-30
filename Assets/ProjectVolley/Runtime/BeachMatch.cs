@@ -116,7 +116,7 @@ namespace ProjectVolley
             // rally to be reconstructed without replaying earlier points.
             OpeningDraw=draws;
             Tick=Hits=0;
-            frontRead=queuedSave=-1;
+            frontRead=queuedSave=receiveFlight=-1;
             releasedHit=clearedReception=-1;
             impactNetHits=0;
             Pitch=Trim=PassDrive=AppliedTrim=AppliedDrive=Strength=0;
@@ -1415,6 +1415,64 @@ namespace ProjectVolley
             }
         }
 
+        // The mouse edge belongs to this incoming flight. A new touch (or
+        // the start of another rally) consumes it even if another player
+        // got there first. Never use Held to renew the window.
+        private int receiveFlight=-1, receiveTick;
+        private bool EasyReception => Easy && !Auto && Rules.Live && Rules.LastTeam==1 &&
+            receiveFlight==Hits && (Tick-receiveTick)*Dt<=PlayLead(BeachAction.Pass);
+
+        private void ReadEasyReception(Runner p,MotionInput input)
+        {
+            if(!Easy || Auto || !Rules.Live || Rules.LastTeam!=1 || OutsideLane!=0)return;
+            if(input.Pass && !(Mathf.Abs(p.feet.z)<1.18f && p.landAt>Clock && input.Held))
+            {
+                receiveFlight=Hits;
+                receiveTick=Tick;
+            }
+            if(!EasyReception || frontRead==Hits || p.recover>Clock || p.landAt>Clock ||
+                p.turn==Hits && p.action!=BeachAction.Pass || Ball.Position.y>4.5f)return;
+
+            // Look along the incoming path, not only at the predicted
+            // landing or the player's assigned lane. If a short ball
+            // reaches the player first, give the runner a chance to brace.
+            // This volume selects a pose only. It cannot score a contact.
+            var face=Face(p.controlYaw);
+            var right=Right(p.controlYaw);
+            var velocity=Flat(p.velocity);
+            float best=float.PositiveInfinity,lead=0;
+            Vector3 mark=default;
+            preview.PredictFrom(Ball);
+            for(int i=1;i<=33;i++)
+            {
+                preview.Step(Dt);
+                if(preview.Landed || preview.NetHits!=0)break;
+                var b=preview.Position;
+                if(b.y>2.24f || b.z*Forward(0)>0)continue;
+                float t=i*Dt;
+                var gap=b-p.feet-velocity*Mathf.Min(t,.16f);
+                float x=Mathf.Abs(Vector3.Dot(gap,right)),z=Vector3.Dot(gap,face);
+                if(x>.69f || z<-.22f || z>.91f)continue;
+                bool high=gap.y>1.58f;
+                float cost=x+.72f*Mathf.Abs(z-(high ? .30f : .51f))+
+                    .2f*Mathf.Abs(gap.y-(high ? 1.95f : .94f));
+                if(cost>=best)continue;
+                mark=b;lead=t;best=cost;
+            }
+            if(lead==0)return;
+            Receiver=GoalTeam=0;
+            frontRead=platformRead=Hits;
+            aboveShoulders=mark.y>1.58f;
+            Need=BeachAction.Pass;
+            Goal=mark;
+            Spot=Flat(mark)-face*(aboveShoulders ? .30f : .49f);
+            arrival=Clock+lead;
+            if(p.turn!=Hits && !input.Pass)Prepare(p,BeachAction.Pass,arrival,Goal);
+            if(p.turn!=Hits)return;
+            p.target=Goal;p.meet=arrival;
+            if(aboveShoulders)p.action=BeachAction.HighPass;
+        }
+
         private void ReadBodyPass(Runner p,MotionInput input=default)
         {
             if(Easy && Flat(Ball.Velocity).sqrMagnitude>4)
@@ -1504,6 +1562,7 @@ namespace ProjectVolley
         {
             float s=Forward(0);
             ReadBodyPass(p,input);
+            ReadEasyReception(p,input);
             ReadPlatform(p);
             if(Rigs?[0]!=null && (p.action!=BeachAction.Pass || p.turn==Hits))
                 Rigs[0].lowReceive=Easy && frontRead==Hits && !HandsHigh;
@@ -1878,12 +1937,25 @@ namespace ProjectVolley
                 float requested=Vector3.Dot(v-contact.incoming,contact.normal);
                 v+=Mathf.Max(0,transfer-requested)*contact.normal;
             }
-            if(!serve && p.action!=BeachAction.Spike && !SupportShot(contact,p.action,ref v))
+            if(contact.easyReceive)
+            {
+                var target=v;
+                if(!contact.controlled || !SupportShot(contact,p.action,ref v) || v.y<5.7f)
+                {
+                    v=EasyLift(contact,target);
+                    contact.assisted=true;
+                }
+                contact.controlled=true;
+            }
+            else if(!serve && p.action!=BeachAction.Spike && !SupportShot(contact,p.action,ref v))
             {
                 DeflectLimb(contact,priorNet);
                 return;
             }
-            var spin=DirectedSpin(contact,p.action,v);
+            var spin=contact.hand<0 ?
+                PatchSpin(BeachAction.Pass,contact.spinIn,contact.incoming-contact.surfaceVelocity,
+                    contact.normal,Vector3.zero,v-contact.incoming,false) :
+                DirectedSpin(contact,p.action,v);
             if(p.action==BeachAction.Spike || p.action==BeachAction.Tip)
                 FinishStrike(contact,p.action==BeachAction.Tip,ref v,ref spin);
             if(serve || p.action==BeachAction.Spike)

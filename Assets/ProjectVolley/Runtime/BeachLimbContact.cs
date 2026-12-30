@@ -320,7 +320,9 @@ namespace ProjectVolley
                 surfaceVelocity=first.speed,incoming=Ball.IncomingAt(first.time),spinIn=Ball.SpinAt(first.time),
                 controlled=first.directed,block=first.block};
             impactNetHits=previousNetHits;
-            if(first.directed)
+            contact.easyReceive=first.id==0 && !serving && !first.block && EasyReception &&
+                !High(Players[0].action) && Players[0].action!=BeachAction.Block && OutsideLane==0;
+            if(first.directed || contact.easyReceive)
             {
                 Send(Players[first.id],contact);
                 return true;
@@ -505,7 +507,7 @@ namespace ProjectVolley
         {
             if(Rules.LastServe || Rules.LastBlock || Rules.Touches!=1 || Impact==null ||
                 Rules.LastPlayer!=Impact.player) return false;
-            if(Impact.hand<0)return !Impact.controlled;
+            if(Impact.hand<0)return Impact.easyReceive || !Impact.controlled;
             var p=Players[Impact.player];
             // Never extend this exception to an overhead finger pass.
             return Impact.probe>=HandSurface.Wrist ||
@@ -600,9 +602,9 @@ namespace ProjectVolley
             return brushes.Count>0;
         }
 
-        // Holding a pose is not enough. An intentional stroke needs an
-        // actual arm contact inside the gesture's active phase. Shoulder,
-        // head and other unplanned collisions retain their passive response.
+        // Technical strokes, including Pro, need an actual arm contact in
+        // the active phase. An Easy receive can additionally lift a real
+        // first body contact with the same click in TryLimbBounce.
         private bool CanDirect(Runner p,int hand,int sample,float when,bool serving)
         {
             float age=when-p.meet;
@@ -634,6 +636,7 @@ namespace ProjectVolley
             // segments so a replay can independently test the intersection.
             public int tick,player,hand,probe;
             public bool controlled,block,fault,post;
+            public bool easyReceive,assisted;
             public float startFraction,fraction,radius;
             public float Time => (tick-1+fraction)*Dt;
             public Vector3 from,to,point,surfaceFrom,surfaceTo,normal,surfaceVelocity;
@@ -735,6 +738,26 @@ namespace ProjectVolley
             var speed=c.surfaceVelocity-c.incoming;
             return p.turn==Hits && Mathf.Abs(offset.y)<.26f && Flat(offset).sqrMagnitude<reach*reach &&
                 Vector3.Dot(speed,c.normal)>.38f*speed.magnitude;
+        }
+
+        // At the edge of a platform or on an emergency body save the
+        // normal technical stroke can be unavailable. Keep the original
+        // swept contact, its time, region and momentum. A short upward
+        // push is less precise than a two-arm platform. Separate from
+        // the struck surface instead of directing the ball through it.
+        private static Vector3 EasyLift(ContactEvent c,Vector3 target)
+        {
+            var n=c.normal;
+            var drift=Flat(c.incoming)*.09f+Flat(c.surfaceVelocity)*.12f;
+            var v=Flat(target)*(c.hand<0 ? .71f : .90f)+Vector3.ClampMagnitude(drift,1.05f);
+            v.y=Mathf.Clamp(target.y,6.8f,9.4f);
+            float separation=Vector3.Dot(c.surfaceVelocity-v,n)+.32f;
+            if(separation>0)
+            {
+                var outwards=n.y<0 ? Flat(n) : n;
+                v+=Vector3.ClampMagnitude(outwards*(separation/Mathf.Max(.05f,outwards.sqrMagnitude)),4.2f);
+            }
+            return v;
         }
 
         private bool SupportShot(ContactEvent c,BeachAction action,ref Vector3 v)
