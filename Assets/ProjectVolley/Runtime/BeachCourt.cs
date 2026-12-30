@@ -261,7 +261,7 @@ namespace ProjectVolley
             LiveView();
             if(Playing && easy && !game.Auto && (!testing || pilot) && !hide && score.Live &&
                (game.GoalTeam==0 || game.Blocker==0))
-                lab.Guide.Show(game.Ball,null,game.StandardPosition,game.PressForAttack);
+                lab.Guide.Show(game.Ball,null,game.StandardPosition);
             else lab.Guide.Hide();
         }
         private void Look(Vector3 pos,Vector3 at,float fov)

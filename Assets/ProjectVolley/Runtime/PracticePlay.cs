@@ -42,6 +42,7 @@ namespace ProjectVolley
             if (IsNet) return NetHint();
             if (IsDive) return DiveHint();
             if (Drill == Drill.Head || Drill == Drill.Chest) return "先不按键  ·  观察被动反弹";
+            if (Easy) return "移动到来球前方  ·  左键接球";
             if (AdjustmentStep && Report.presses==0)
             {
                 var delta=AdjustmentMark-Player.Feet;
@@ -50,8 +51,7 @@ namespace ProjectVolley
                    PlayerMotor.CanStride(delta,Player.Forward,Remaining,Easy))
                     return "现在点左键   ·   跨步接球";
             }
-            if (!Easy) return "左键接球  ·  来球末段滑动微调";
-            return Remaining < .42f ? "现在点左键" : "等球飞近时点左键";
+            return "左键接球  ·  来球末段滑动微调";
         }
 
         private void BrakeShort(ref MotionInput input)
@@ -255,6 +255,13 @@ namespace ProjectVolley
                 lateral+=extra;
                 reachShift+=.30f*extra;
             }
+            if (overhead && EasyReceive(Report.contacted ? Report.contactTime : Clock))
+            {
+                // Share a leaning overhead receive between the shoulder
+                // line and the hands, easing back out on the follow-through.
+                float offset=Mathf.Clamp(Mathf.Abs(handSide)-.15f,0,.20f);
+                reachShift+=Mathf.Sign(handSide)*offset*.24f*w;
+            }
             if (sidePass && platform)
             {
                 // The outside shoulder comes forward during a side plant.
@@ -313,7 +320,8 @@ namespace ProjectVolley
             // Report independent drill failures together on a batch run.
             var failures = new System.Collections.Generic.List<Exception>();
             foreach (var check in new Action<TrainingTrial>[] {
-                VerifyPassVariants, VerifyEasyLift, VerifyAdjustmentStep, VerifyServes, VerifySetting, VerifyNet, VerifyDive })
+                VerifyPassVariants, VerifyEasyLift, VerifyAdjustmentStep, VerifyExtraShuffle,
+                VerifyServes, VerifySetting, VerifyNet, VerifyDive })
             {
                 try { check(t); }
                 catch (InvalidOperationException e) { Debug.LogException(e); failures.Add(e); }
@@ -459,6 +467,38 @@ namespace ProjectVolley
                     t.Tick(new MotionInput {Pass=n==28});
                 if (t.Report.contacted || t.Player.Feet!=t.Report.trialStart)
                     throw new InvalidOperationException($"Automatic chase {t.Drill}/{t.Report.mode}");
+            }
+        }
+
+        // Forty-two lateral input ticks and a coast produce ~85 cm of
+        // displacement. This exceeds the old adjustment range. Pro keeps
+        // its original range and a late tap cannot initiate a long stride.
+        private static void VerifyExtraShuffle(TrainingTrial t)
+        {
+            foreach (var drill in new[] {Drill.Front,Drill.SetHigh})
+            foreach (bool easy in new[] {false,true})
+            {
+                t.Begin(drill,easy,0);
+                int due=Mathf.RoundToInt(t.Remaining/Dt);
+                float travel=0;
+                bool ready=false;
+                for (int n=due;n>=-60 && !t.Report.contacted;n--)
+                {
+                    if (n==30)
+                    {
+                        var mark=t.IsSet ? t.netFeedPoint : t.stance+new Vector3(0,1.03f,.67f);
+                        ready=t.CanReachTouch(mark,t.Remaining);
+                    }
+                    t.Tick(new MotionInput {Move=due-n<42 ? Vector2.left : Vector2.zero,Pass=n==30});
+                    travel=Mathf.Max(travel,Vector3.Distance(t.Player.Feet,t.Report.trialStart));
+                }
+                var r=t.Report;
+                float drift=Vector3.Distance(t.Player.Feet,r.trialStart);
+                if (travel<.8f || travel>.90f || r.presses!=1 ||
+                    (easy ? !ready || drift>.09f || !r.passed || r.emergencyLift || r.contactProbe<0 :
+                        ready || drift<.8f || r.passed))
+                    throw new InvalidOperationException($"Extra shuffle {drill}/{r.mode} " +
+                        $"travel={travel:F3} drift={drift:F3} ready={ready} {r.action}/{r.contactSurface}");
             }
         }
 

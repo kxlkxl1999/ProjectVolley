@@ -46,13 +46,11 @@ Shader "ProjectVolley/FlightGuide"
                 float halo=exp2(-5.5*r*r)*(1-smoothstep(.73,1,r));
                 float spine=exp2(-21*r*r);
                 float depth=smoothstep(.28,.87,i.depth);
-                float dark=step(1.5,_Ready);
                 float3 tint=lerp(float3(.91,.97,1),float3(.19,1,.48),step(.5,_Ready));
-                tint=lerp(tint,float3(.002,.34,.084),dark);
                 float3 rim=lerp(float3(.16,.40,.59),float3(.01,.62,.28),step(.5,_Ready));
                 float3 ink=lerp(rim,tint,smoothstep(.04,.58,halo));
                 float band=1-smoothstep(.015,.085,abs(frac(i.uv.y*4+.5)-.5));
-                float alpha=.29*halo+(.30+.16*dark+.07*band)*spine;
+                float alpha=.29*halo+(.30+.07*band)*spine;
                 // Keep the moving ball legible even when the ribbon
                 // projects back across its silhouette.
                 float4 centre=TransformWorldToHClip(_GuideBall.xyz);

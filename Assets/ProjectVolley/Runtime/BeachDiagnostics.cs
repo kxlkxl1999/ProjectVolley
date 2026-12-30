@@ -25,6 +25,9 @@ namespace ProjectVolley
                 using var movement=new StreamWriter(Path.Combine(folder,"poses.csv"));
                 log.WriteLine("seed,point,tick,id,action,shot,hits,age,ballX,ballY,ballZ,x,y,z,gapMm,probe,vx,vy,vz,tx,ty,tz,previous,feetX,feetY,feetZ,vfx,vfy,vfz,normalX,normalY,normalZ,at,actualMm,approach,exit,contactHand,contactProbe,unscaledExit");
                 movement.WriteLine("seed,point,tick,id,action,age,speed,headX,headY,headZ,elbowX,elbowY,elbowZ,rightX,rightY,rightZ,leftX,leftY,leftZ,yaw,pelvisX,pelvisY,pelvisZ,shoulderX,shoulderY,shoulderZ,lKneeX,lKneeY,lKneeZ,rKneeX,rKneeY,rKneeZ,lFootX,lFootY,lFootZ,rFootX,rFootY,rFootZ,lQuatX,lQuatY,lQuatZ,lQuatW,rQuatX,rQuatY,rQuatZ,rQuatW");
+                string source=Environment.GetEnvironmentVariable("VOLLEY_PROBE_INPUTS");
+                if(!string.IsNullOrEmpty(source))BeachCourt.ProbeInputs(game,source,folder);
+                if(Environment.GetEnvironmentVariable("VOLLEY_POSITION_GRID")=="1")game.ProbeEasySetAndSpike(folder);
                 string seeds=Environment.GetEnvironmentVariable("VOLLEY_PROBE_SEEDS") ?? "348,-9911";
                 foreach(string entry in seeds.Split(','))
                 {
@@ -54,6 +57,50 @@ namespace ProjectVolley
 
     internal sealed partial class BeachCourt
     {
+        // Replay exported, anonymised input streams against the live pose
+        // solver in batch mode. Keep the random cursor and legal serve.
+        internal static void ProbeInputs(BeachMatch g,string source,string output)
+        {
+            using var log=new StreamWriter(Path.Combine(output,"attempts.csv"));
+            log.WriteLine("file,tick,kind,receiver,green,action,hand,probe,controlled,help,x,y,z,vx,vy,vz,px,py,pz,yaw,net,goalX,goalZ,reason");
+            g.Auto=false;
+            g.CameraMode=0;
+            g.PoseStep=()=>PoseRigs(g,true);
+            var files=Directory.GetFiles(source,"trial*.json");
+            Array.Sort(files,StringComparer.Ordinal);
+            foreach(var file in files)
+            {
+                var data=JsonUtility.FromJson<InputRun>(File.ReadAllText(file));
+                g.Begin(true,data.easy,data.server,data.seed,data.swapped);
+                g.SeekCheckDraw(data.openingDraw);
+                g.AuditServe=data.velocity;
+                g.PointNumber=data.number;
+                for(int j=0;j<4;j++)g.Rigs[j].Reset(g.Players[j].feet,g.Players[j].yaw);
+                g.PoseStep();
+                var p=g.Players[0];
+                int seen=-1,net=0;
+                void Log(string kind)
+                {
+                    var b=g.Ball.Position;var v=g.Ball.Velocity;var c=g.Impact;
+                    log.WriteLine(FormattableString.Invariant($"{Path.GetFileNameWithoutExtension(file)},{g.Tick},{kind},{g.Receiver},{g.StandardPosition},{p.action},{c?.hand},{c?.probe},{c?.controlled},{c?.assisted},{b.x:F3},{b.y:F3},{b.z:F3},{v.x:F3},{v.y:F3},{v.z:F3},{p.feet.x:F3},{p.feet.y:F3},{p.feet.z:F3},{p.yaw:F1},{g.Ball.NetHits},{g.Goal.x:F3},{g.Goal.z:F3},{g.Rules.Reason}"));
+                }
+                while(!g.Rules.RallyOver && g.Tick<3000)
+                {
+                    g.UpdatePlayerEye(g.Rigs[0].Head+BeachMatch.Face(p.yaw)*.085f+Vector3.up*.065f);
+                    var input=g.Tick<data.inputs.Length ? data.inputs[g.Tick] : default;
+                    int state=g.StandardPosition ? 1 : 0;
+                    if(input.JumpDown || input.Pass || input.JumpUp || seen!=state)
+                        Log(input.JumpDown ? "down" : input.JumpUp ? "up" : input.Pass ? "click" : "guide");
+                    seen=state;
+                    g.Step(input);
+                    if(g.LastActor>=0)Log(g.LastActor+g.Event);
+                    if(net!=g.Ball.NetHits){net=g.Ball.NetHits;Log("net");}
+                }
+                Log("done");
+            }
+            g.AuditServe=null;
+        }
+
         internal static void Probe(BeachMatch g,int seed,StreamWriter log,StreamWriter movement)
         {
             using var eyeTrace=new StreamWriter(Path.Combine(Path.GetDirectoryName(((FileStream)log.BaseStream).Name),"toss"+seed+".csv"));

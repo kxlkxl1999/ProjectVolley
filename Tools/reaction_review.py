@@ -2,7 +2,8 @@
 
 Run on a completed pilot session. When handing over after a fixed approach,
 --setup N explicitly exempts only packets 1..N. Optional rally files report
-the first deep-green input tick of each cue and the subsequent key-down.
+the first visible green position tick and subsequent key-down. Versions
+through 0.10.16 used a separate, darker timing cue.
 """
 import argparse
 from collections import Counter
@@ -56,6 +57,9 @@ def cues(path):
         if header["schema"] != "projectvolley.beach.v1" or header["report"]["physicsHz"] != 120:
             raise ValueError("expected a 120 Hz beach rally")
         end = header["report"]["decisionTick"]
+        # Preserve the meaning of the archived timing measurements.
+        version = tuple(map(int, header["report"].get("build", "0.0.0").split(".")))
+        cue_color = 2 if version >= (0, 10, 17) else 3
         results = []
         active = None
         held = None
@@ -70,8 +74,8 @@ def cues(path):
                 continue
             for cmd in row["inputs"]:
                 guide = cmd["Guide"]
-                if guide == 3 and previous != 3:
-                    active = dict(cue=tick)
+                if guide == cue_color and previous != cue_color:
+                    active = dict(cue=tick, kind='position' if cue_color == 2 else 'timing')
                     results.append(active)
                 previous = guide
                 if held is not None and cmd["JumpUp"]:
@@ -79,11 +83,11 @@ def cues(path):
                     held = None
                 if active is None:
                     continue
-                if guide != 3:
+                if guide != cue_color:
                     active.setdefault("cue_end", tick)
                 if cmd["JumpDown"] and "down" not in active:
                     held = active
-                    active.update(down=tick, on_cue=(guide == 3),
+                    active.update(down=tick, on_cue=(guide == cue_color),
                                   elapsed_ms=round((tick-active["cue"])*1000/120, 1))
                 if "down" not in active:
                     if state["actor"] >= 0:

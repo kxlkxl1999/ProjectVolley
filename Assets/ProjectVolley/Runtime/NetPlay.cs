@@ -38,15 +38,11 @@ namespace ProjectVolley
         private float approachPeak, peakTime, stepBlend, standingLoad, drawDistance, drawStanding;
         private bool waitingForPlant, autoPlant, shuffle, standingPlant;
         private const int PlantTicks = 10;
-        // Count down to the nominal hit. The prompt leaves 450 ms for
-        // input before the usual braking step, including the key-down tick.
-        private const int AttackPromptTicks = 102, AttackPlantTicks = 48;
+        // Keep the input buffer independent of the displayed stance.
+        private const int AttackBufferTicks = 102, AttackPlantTicks = 48;
         private int AttackTicksLeft => Mathf.RoundToInt(Remaining / Dt);
         private bool CanTimeAttack => Easy && IsAttack && Tracking && Report.jumps==0 &&
             Player.Grounded && !Player.Pushing && plantTicks==0;
-        internal bool PressForAttack => CanTimeAttack && !waitingForPlant &&
-            AttackTicksLeft<=AttackPromptTicks && AttackTicksLeft>=AttackPlantTicks &&
-            CanReachTouch(netFeedPoint,Remaining);
         private int plantTicks;
         private float attackSupportZ;
         private float blockLean, blockRecovery, blockReady;
@@ -138,6 +134,18 @@ namespace ProjectVolley
             if (Player.Charging) Player.CancelCharge();
         }
 
+        // A short correction after releasing the movement keys is possible
+        // during an accepted jump preparation. Keep both the stop and the
+        // athlete's existing horizontal momentum in the motor.
+        private Vector3 AttackStep(Vector3 feet)
+        {
+            var delta=Vector3.ProjectOnPlane(netFeedPoint-feet,Vector3.up);
+            float shoulder=Vector3.Dot(delta,Player.Right)<-.12f ? -.20f : .20f;
+            var step=delta-.43f*Player.Forward-shoulder*Player.Right;
+            if (step.sqrMagnitude>.54f*.54f || step.sqrMagnitude<.055f*.055f) return Vector3.zero;
+            return step;
+        }
+
         private void Approach(ref MotionInput input)
         {
             if (!Player.Grounded) return;
@@ -157,8 +165,21 @@ namespace ProjectVolley
             // same interval the player just saw, independent of the overlay.
             if (input.JumpDown && plantTicks == 0) waitingForPlant = true;
             int lead = AttackTicksLeft + 1;
-            if (waitingForPlant && CanTimeAttack && lead<=AttackPromptTicks && lead>=AttackPlantTicks)
+            if (waitingForPlant && CanTimeAttack && lead<=AttackBufferTicks && lead>=AttackPlantTicks)
                 autoPlant = true;
+            if (autoPlant && lead>AttackPlantTicks && input.Move.sqrMagnitude<.01f && netFeedPoint.y>=2.54f)
+            {
+                var step=AttackStep(Player.Feet);
+                float remaining=(lead-AttackPlantTicks)*Dt;
+                var shuffleVelocity=Vector3.ClampMagnitude(step/(remaining+.12f),1.72f);
+                if (shuffleVelocity.sqrMagnitude>0)
+                {
+                    float forward=Vector3.Dot(shuffleVelocity,Player.Forward);
+                    float limit=forward<0 ? profile.backwardSpeed : input.Sprint ? profile.sprintSpeed : profile.forwardSpeed;
+                    input.Move.y=forward/Mathf.Max(.1f,limit);
+                    input.Move.x=Vector3.Dot(shuffleVelocity,Player.Right)/Mathf.Max(.1f,profile.lateralSpeed);
+                }
+            }
             // A standing hitter has no penultimate stride. Shift the hips
             // back and start the arm swing while the jump key is held.
             bool stationary = Player.Speed < .7f && stepBlend <= .01f && input.Move.sqrMagnitude < .01f;
@@ -380,6 +401,9 @@ namespace ProjectVolley
             r.Schedule(swingStart);
         }
 
+        private static bool AwkwardAttack(float ahead,float side) =>
+            ahead<.15f || ahead>.53f || Mathf.Abs(side)>.47f;
+
         // Plan after the motor has applied any take-off impulse on this tick.
         // Chasing a world-space target every tick used to cancel out the
         // last centimetres of the arm swing as the athlete moved forwards.
@@ -392,7 +416,7 @@ namespace ProjectVolley
             float ahead = Vector3.Dot(relative, Player.Forward);
             twoHands = false;
             leftReach = strikingLeft;
-            stretch = ahead > .59f || Mathf.Abs(side) > .54f;
+            stretch = Easy ? AwkwardAttack(ahead,side) : ahead > .59f || Mathf.Abs(side) > .54f;
             // Plan the palm face once. A slightly later contact meets a
             // lower ball, even for the same feed and approach. Take that
             // difference in the wrist, never by pausing the swinging arm.
@@ -404,7 +428,7 @@ namespace ProjectVolley
             attackAim = new Vector3(
                 Mathf.Clamp(side + (leftReach ? .201f : -.201f), -.66f, .66f),
                 Mathf.Clamp(relative.y + 4.905f*drift*drift - 1.42f, .24f, .75f),
-                Mathf.Clamp(ahead - .056f, -.04f, .71f));
+                Mathf.Clamp(ahead - .056f, Easy ? -.125f : -.04f, .71f));
         }
 
         private void NetPose()
@@ -551,7 +575,9 @@ namespace ProjectVolley
             }
             else
             {
-                bool forced = stretch || p.y < 2.54f;
+                var contact=p-Player.Feet;
+                bool forced = stretch || p.y < 2.54f || Easy &&
+                    AwkwardAttack(Vector3.Dot(contact,Player.Forward),Vector3.Dot(contact,Player.Right));
                 bool soft = forced || isRightAction;
                 r.action = forced ? "处理球" : soft ? "吊球" : "扣球";
                 // Shorten the correction on a full swing. A touch shot can
@@ -574,7 +600,8 @@ namespace ProjectVolley
                     goal += direction * (extra * 2f);
                     seconds += extra * 0.31f;
                 }
-                outgoing = VolleyBall.Aim(p, goal, seconds, true) + Player.Velocity * 0.10f;
+                outgoing = Easy && forced && direction.z>.25f ? SafetyArc(p,goal,seconds,Player.Velocity) :
+                    VolleyBall.Aim(p, goal, seconds, true) + Player.Velocity * 0.10f;
                 if (!soft)
                 {
                     spin = Vector3.Cross(Vector3.up, direction.normalized) * 65f;
@@ -593,6 +620,27 @@ namespace ProjectVolley
             DidPass = true;
             Ball.Strike(p, outgoing, spin);
             Ball.ContinueStrike(r.contactTailSeconds);
+        }
+
+        // Trade horizontal pace for tape clearance on a compromised touch.
+        // This only chooses a requested impulse. LimitStroke still enforces
+        // the available energy and separation from the moving hand.
+        private static Vector3 SafetyArc(Vector3 point,Vector3 goal,float seconds,Vector3 velocity)
+        {
+            goal.x=Mathf.Clamp(goal.x,-4.1f,4.1f);
+            goal.z=Mathf.Clamp(goal.z,1.25f,7.8f);
+            Vector3 launch;
+            do
+            {
+                launch=VolleyBall.Aim(point,goal,seconds,true)+.10f*velocity;
+                float b=Mathf.Max(0,-point.z-.065f)/Mathf.Max(.01f,launch.z);
+                const double k=VolleyBall.Drag;
+                if (b*k>=1 || seconds>=1.62f) break;
+                double c=(-Math.Log(1-k*b)/k-b)/k;
+                if (point.y+b*launch.y-9.81*c>=2.43f+VolleyBall.Radius+.08f) break;
+                seconds+=.05f;
+            } while (true);
+            return launch;
         }
 
         // A long intended flight can prescribe a ball slower than the
@@ -675,6 +723,12 @@ namespace ProjectVolley
             if (Ball.Landed) return "未碰到球 · R 重试";
             if (netRole == NetRole.Setter) return SettingHint();
             bool block = netRole == NetRole.Blocker;
+            if (Easy && IsAttack)
+                return Player.Grounded && Report.jumps==0 ?
+                    "Shift + W 助跑 · 点空格起跳 · 空中左扣右吊" : "空中左键扣球 · 右键轻吊";
+            if (Easy && block)
+                return Drill==Drill.MoveBlock ? "D 向右并步 · 左键架臂 · 松空格起跳封网" :
+                    "按住左键架臂 · 松空格起跳封网";
             if (Drill == Drill.MoveBlock && Player.Feet.x < 1.3f && Remaining > 0.82f)
                 return "先按 D 向右并步约半秒，松开制动";
             if (Player.Grounded && Report.jumps == 0)
@@ -682,14 +736,6 @@ namespace ProjectVolley
                 if (Remaining < 0.08f) return "起跳偏晚 · R 重试";
                 if (IsAttack)
                 {
-                    if (Easy)
-                    {
-                        if (plantTicks>0) return "蹬地起跳 · 空中左扣右吊";
-                        if (autoPlant) return "准备蹬地 · 空中左扣右吊";
-                        if (PressForAttack) return "现在点按空格起跳 · 空中左扣右吊";
-                        if (AttackTicksLeft<AttackPlantTicks) return "起跳偏晚 · R 重试";
-                        return "按住 Shift + W 助跑 · 准备点按空格";
-                    }
                     if (Remaining > 1.58f) return "球一抛出，准备按住 Shift + W 助跑";
                     if (Remaining > 0.83f) return "按住 Shift + W · 左、右、左三步上步";
                     if (plantTicks > 0) return "最后一步下沉 · 准备挥臂";
@@ -723,6 +769,7 @@ namespace ProjectVolley
         {
             VerifyApproach(t);
             VerifyAttackPress(t);
+            VerifySafetyArc(t);
             VerifyAttackAndBlock(t);
             VerifySwingTiming(t);
             VerifyAttackDrive(t);
@@ -790,35 +837,74 @@ namespace ProjectVolley
             }
         }
 
-        // Reuse the live trial: an isolated second jump would clear the
-        // old swing time and miss the stale chest rotation after ball down.
+        private static void VerifySafetyArc(TrainingTrial t)
+        {
+            // A deep under-run and a long reach share the open-hand
+            // fallback. The normal hitting lane must still use a full swing.
+            if (!AwkwardAttack(-.05f,.20f) || !AwkwardAttack(.56f,.20f) ||
+                !AwkwardAttack(.38f,.50f) || AwkwardAttack(.38f,.20f))
+                throw new InvalidOperationException("Attack reach classification");
+            var start=new Vector3(-1f,2.32f,-.28f);
+            var target=new Vector3(-1f,VolleyBall.Radius,2.62f);
+            var launch=SafetyArc(start,target,1.15f,Vector3.zero);
+            var flat=VolleyBall.Aim(start,target,1.15f,true);
+            var flight=new VolleyBall();
+            flight.Launch(start,launch,Vector3.zero,true);
+            for (int tick=0;tick<250 && !flight.Landed;tick++) flight.Step(Dt);
+            if (launch.z>=flat.z || launch.y<=flat.y || !flight.Landed ||
+                flight.NetHits!=0 || Vector3.Distance(flight.FirstLanding,target)>.05f)
+                throw new InvalidOperationException($"Safety arc {launch:F3} landed={flight.FirstLanding:F3}");
+
+            // A simulated player already at the end of the approach can
+            // take a short step before take-off. The same tap from the
+            // original start still swings through empty air.
+            foreach (bool near in new[] {false,true})
+            {
+                t.Begin(Drill.Spike,true,0);
+                if (near)
+                {
+                    t.Player.Feet=t.netFeedPoint-.20f*t.Player.Right-.835f*t.Player.Forward;
+                    t.Player.Feet.y=0;
+                    t.ResetGait(true);
+                    t.UpdateView();
+                }
+                var feet=t.Player.Feet;
+                for (int n=t.AttackTicksLeft;n>=-70 && !t.Report.contacted;n--)
+                    t.Tick(new MotionInput {JumpDown=n==98,JumpUp=n==96,Pass=n==30});
+                float travel=Vector3.Distance(feet,t.Report.takeoffFeet);
+                if (t.Report.jumps!=1 || t.Report.presses!=1 ||
+                    (near ? travel<.18f || travel>.48f : travel>.001f || t.Report.contacted))
+                    throw new InvalidOperationException($"Attack step near={near} travel={travel:F3} {t.Report.action}");
+            }
+        }
+
         private static void VerifyAttackPress(TrainingTrial t)
         {
-            // React to the first eligible tick. Test a tap, an immediate
-            // down/up pair, and holding through take-off without a key-up.
+            // The hidden input buffer still accepts the same reactions.
+            // No timing instruction should appear at either boundary.
             foreach (int ms in new[] { 0,180,250,350 })
             foreach (Drill drill in new[] { Drill.Spike,Drill.BackAttack })
             {
                 t.Begin(drill,true,0);
-                int cue = -1, delay = Mathf.RoundToInt(ms*.001f/Dt);
+                int delay = Mathf.RoundToInt(ms*.001f/Dt);
+                string hint=t.NetHint();
                 for (int n=t.AttackTicksLeft;n>=-40 && !t.Report.contacted;n--)
                 {
-                    if (cue<0 && t.PressForAttack) cue=n;
-                    int age = cue-n-delay;
-                    if (cue>=0 && t.PressForAttack!=(age<=0))
-                        throw new InvalidOperationException($"Attack prompt {drill}/{ms} flickered at {n}");
+                    int age = AttackBufferTicks-n-delay;
+                    if (n>=AttackPlantTicks && t.NetHint()!=hint)
+                        throw new InvalidOperationException($"Attack timing hint {drill}/{ms} at {n}");
                     var input=AttackExample(n,false,true);
-                    input.JumpDown=cue>=0 && age==0;
-                    input.JumpUp=cue>=0 && ms!=250 && age==(ms==0 ? 0 : 2);
+                    input.JumpDown=age==0;
+                    input.JumpUp=ms!=250 && age==(ms==0 ? 0 : 2);
                     if (age>2 && ms!=250) t.ClearLostPress();
                     t.Tick(input);
                 }
                 var r=t.Report;
-                Debug.Log($"Attack cue {drill} reaction={ms}ms lead={cue} ticks jump={r.jumpTime:F3} {r.action}");
-                if (cue<AttackPlantTicks+delay || r.jumps!=1 || r.presses!=1 || !r.passed ||
+                Debug.Log($"Attack buffer {drill} delay={ms}ms jump={r.jumpTime:F3} {r.action}");
+                if (r.jumps!=1 || r.presses!=1 || !r.passed ||
                     r.action!="扣球" || r.passiveTouches!=0 || r.jumpHeight<.80f ||
                     Mathf.Abs(r.predictedTime-r.jumpTime-(AttackPlantTicks-PlantTicks-1)*Dt)>.001f)
-                    throw new InvalidOperationException($"Easy attack timing {drill}/{ms}: cue={cue} {r.result}");
+                    throw new InvalidOperationException($"Easy attack timing {drill}/{ms}: {r.result}");
             }
             foreach (bool easy in new[] {true,false})
             {
@@ -827,7 +913,6 @@ namespace ProjectVolley
                 {
                     var input=AttackExample(n,false,easy);
                     input.JumpUp=input.Pass=false;
-                    if (!easy && t.PressForAttack) throw new InvalidOperationException("Pro attack cue");
                     t.Tick(input);
                 }
                 if (t.Report.passed || t.Report.presses!=0 || t.Report.jumps!=(easy ? 1 : 0))

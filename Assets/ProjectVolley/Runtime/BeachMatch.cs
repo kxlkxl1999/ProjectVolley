@@ -13,7 +13,7 @@ namespace ProjectVolley
             internal readonly int id;
             internal Runner(int id) { this.id=id; }
             internal Vector3 feet, velocity, target, takeoff, attackTo;
-            internal float shotYaw, platformDrive, platformTurn, chestTilt, chestDrop;
+            internal float caution, shotYaw, platformDrive, platformTurn, chestTilt, chestDrop;
             internal float brace, yaw, squat, jumpAt, jumpHeight, landAt, recover, meet;
             // WASD stays in the original player frame during a receiving pivot.
             internal float controlYaw, setYaw, yawSpeed, setHold, setLook, diveYaw;
@@ -602,8 +602,57 @@ namespace ProjectVolley
         // A practice opponent plays a controlled roll shot. Keep these
         // choices at the arm and launch, never on a free-flying ball.
         private bool TrainingOpponent(Runner p) => !Auto && p.id>=2;
+        private bool EasySpike(Runner p) => Easy && !Bot(p.id) && p.action==BeachAction.Spike;
+        private float ReachError(Runner p,Vector3 aim)
+        {
+            var reach=Quaternion.Euler(0,-p.yaw,0)*(aim-p.feet-Flat(p.velocity)*Mathf.Clamp(p.meet-Clock,0,.35f));
+            float depth=Mathf.Abs(reach.z-.42f);
+            float side=Mathf.Abs(reach.x-.21f);
+            float turn=1-Face(p.yaw).z*Forward(0);
+            float error=Mathf.Max(Mathf.InverseLerp(.09f,.28f,depth),Mathf.InverseLerp(.14f,.40f,side));
+            error=Mathf.Max(error,Mathf.InverseLerp(.22f,.52f,turn));
+            return Mathf.Max(error,Mathf.InverseLerp(2.79f,2.46f,aim.y));
+        }
+
+        // Evaluate the release once, with drag, spin, the tape and the antenna.
+        // A poor reach trades speed for clearance. A good arm contact keeps its
+        // natural velocity whenever it already puts the ball in court.
+        private readonly VolleyBall shotTrial=new VolleyBall { Beach=true };
+        private bool InsideShot(Vector3 b,Vector3 velocity,Vector3 spin)
+        {
+            shotTrial.Launch(b,velocity,spin,true);
+            shotTrial.Step(2.6f);
+            Vector3 mark=shotTrial.FirstLanding;
+            float z=mark.z*Forward(0);
+            return shotTrial.Landed && !shotTrial.HitPost && !shotTrial.HitRod && shotTrial.NetHits==0 &&
+                Mathf.Abs(mark.x)<3.84f && z>.35f && z<7.68f;
+        }
+        private void EaseRelease(Runner p,ContactEvent c,Vector3 dest,float time,ref Vector3 v,ref Vector3 spin)
+        {
+            float error=Mathf.Max(p.caution,ReachError(p,c.point));
+            if(error<.18f && InsideShot(c.point,v,spin))return;
+            float amount=Mathf.Max(.38f,error);
+            dest.x=Mathf.Clamp(dest.x,-3.12f,3.12f);
+            dest.z=Forward(0)*Mathf.Clamp(dest.z*Forward(0),4.1f,6.25f);
+            float flight=Mathf.Max(time,Mathf.Lerp(.62f,1.18f,amount));
+            var roll=Vector3.ClampMagnitude(spin,Mathf.Lerp(16,9,amount));
+            for(int i=0;i<10;i++)
+            {
+                var send=VolleyBall.Aim(c.point,dest,flight,true);
+                if(InsideShot(c.point,send,roll))
+                {
+                    v=send;
+                    spin=roll;
+                    c.assisted=true;
+                    return;
+                }
+                flight+=.068f;
+            }
+        }
+
         internal float ServicePace(Runner p)
         {
+            if(EasySpike(p))return Mathf.Lerp(1,.61f,p.caution);
             if(TrainingOpponent(p) && High(p.action))
                 return p.action==BeachAction.Tip ? .76f : .50f;
             if(!Auto && p.id==1 && p.action==BeachAction.Spike)return .82f;
@@ -656,7 +705,7 @@ namespace ProjectVolley
                 p.shotYaw=0;
                 p.attackTo=Vector3.zero;
             }
-            p.platformDrive=p.platformTurn=0;
+            p.caution=p.platformDrive=p.platformTurn=0;
             p.action=a;
             p.meet=at;
             p.target=target;
@@ -1032,7 +1081,7 @@ namespace ProjectVolley
             // without moving the target or steering in the air.
             bool gather=Easy && !Auto && p.id==0 && Receiver==0 && GoalTeam==0 &&
                 High(Need) && p.landAt>Clock && Clock>=p.jumpAt-.215f &&
-                (HittingBase(p)-Flat(p.feet)).sqrMagnitude<.68f*.68f;
+                (HittingBase(p)-Flat(p.feet)).sqrMagnitude<=StepRange*StepRange;
             if(p.landAt>Clock && (gather || Clock>=p.jumpAt-.105f))
             {
                 // No single-frame loss of horizontal momentum at liftoff.
@@ -1433,6 +1482,24 @@ namespace ProjectVolley
             if(!EasyReception || frontRead==Hits || p.recover>Clock || p.landAt>Clock ||
                 p.turn==Hits && p.action!=BeachAction.Pass || Ball.Position.y>4.5f)return;
 
+            if(!ReadReachPoint(p,out Vector3 mark,out float lead))return;
+            Receiver=GoalTeam=0;
+            frontRead=platformRead=Hits;
+            aboveShoulders=mark.y>1.58f;
+            Need=BeachAction.Pass;
+            Goal=mark;
+            Spot=Flat(mark)-Face(p.controlYaw)*(aboveShoulders ? .30f : .49f);
+            arrival=Clock+lead;
+            if(p.turn!=Hits && !input.Pass)Prepare(p,BeachAction.Pass,arrival,Goal);
+            if(p.turn!=Hits)return;
+            p.target=Goal;p.meet=arrival;
+            if(aboveShoulders)p.action=BeachAction.HighPass;
+        }
+
+        // Independent scratch space so hiding a guide cannot change play.
+        private readonly VolleyBall reachTrial=new VolleyBall { Beach=true };
+        private bool ReadReachPoint(Runner p,out Vector3 mark,out float lead)
+        {
             // Look along the incoming path, not only at the predicted
             // landing or the player's assigned lane. If a short ball
             // reaches the player first, give the runner a chance to brace.
@@ -1440,14 +1507,15 @@ namespace ProjectVolley
             var face=Face(p.controlYaw);
             var right=Right(p.controlYaw);
             var velocity=Flat(p.velocity);
-            float best=float.PositiveInfinity,lead=0;
-            Vector3 mark=default;
-            preview.PredictFrom(Ball);
+            float best=float.PositiveInfinity;
+            lead=0;
+            mark=default;
+            reachTrial.PredictFrom(Ball);
             for(int i=1;i<=33;i++)
             {
-                preview.Step(Dt);
-                if(preview.Landed || preview.NetHits!=0)break;
-                var b=preview.Position;
+                reachTrial.Step(Dt);
+                if(reachTrial.Landed || reachTrial.NetHits!=0)break;
+                var b=reachTrial.Position;
                 if(b.y>2.24f || b.z*Forward(0)>0)continue;
                 float t=i*Dt;
                 var gap=b-p.feet-velocity*Mathf.Min(t,.16f);
@@ -1459,18 +1527,7 @@ namespace ProjectVolley
                 if(cost>=best)continue;
                 mark=b;lead=t;best=cost;
             }
-            if(lead==0)return;
-            Receiver=GoalTeam=0;
-            frontRead=platformRead=Hits;
-            aboveShoulders=mark.y>1.58f;
-            Need=BeachAction.Pass;
-            Goal=mark;
-            Spot=Flat(mark)-face*(aboveShoulders ? .30f : .49f);
-            arrival=Clock+lead;
-            if(p.turn!=Hits && !input.Pass)Prepare(p,BeachAction.Pass,arrival,Goal);
-            if(p.turn!=Hits)return;
-            p.target=Goal;p.meet=arrival;
-            if(aboveShoulders)p.action=BeachAction.HighPass;
+            return lead>0;
         }
 
         private void ReadBodyPass(Runner p,MotionInput input=default)
@@ -1570,7 +1627,16 @@ namespace ProjectVolley
             ReadJump(p,ref input);
             var intent=Movement(p,input);
             if(p.recover>Clock && p.meet<=Clock) intent=Vector3.zero;
-            if(Easy && Receiver==0 && Need==BeachAction.Pass &&
+            if(Gathering && Until<=.72f && walking)
+            {
+                // Spend the final part of an approach on braking while
+                // the feet are loaded. Never push the player in mid-air.
+                var gap=HittingBase(p)-Flat(p.feet);
+                var velocity=Flat(p.velocity);
+                if(Vector3.Dot(gap-velocity*(.5f*velocity.magnitude/14.8f+.06f),intent)<0)
+                    intent=Vector3.zero;
+            }
+            if(Easy && Receiver==0 && (Need==BeachAction.Pass || Need==BeachAction.Set) &&
                (input.Pass || p.turn==Hits) && Until>0 && Until<=.35f)
             {
                 // A committed receiver can brake a retreat or a sprint.
@@ -1645,7 +1711,11 @@ namespace ProjectVolley
                 float rise=air*(Mathf.Sqrt(19.62f*p.jumpHeight)-4.905f*air);
                 if(rise>.27f)
                 {
-                    var point=Forecast(Offset(act).y+rise,out float dt);
+                    // Leave room for the fingers to close over the ball.
+                    // Reaching for the exact arm limit can miss a falling set
+                    // even when the player is directly on the approach mark.
+                    float palm=Easy && act==BeachAction.Spike ? 2.12f : Offset(act).y;
+                    var point=Forecast(palm+rise,out float dt);
                     if(Mathf.Abs(dt-Until)<.058f && dt>.03f)
                     {
                         target=point;
@@ -1654,7 +1724,7 @@ namespace ProjectVolley
                 }
             }
             bool prepared=local && VisualReady(p);
-            float windup=prepared ? (High(act) ? .052f : .025f) :
+            float windup=prepared ? (High(act) ? (Easy ? .042f : .052f) : .025f) :
                 act==BeachAction.Dive ? .135f : High(act) ? .122f : .091f;
             float when=Mathf.Clamp(at,Clock+windup,Clock+PlayLead(act));
             if(act==BeachAction.Pass && local && frontRead==Hits)
@@ -1811,9 +1881,11 @@ namespace ProjectVolley
                 return;
             }
             if(!High(p.action) || p.turn!=Hits || Clock>p.meet+.001f)return;
+            if(EasySpike(p))p.caution=Mathf.MoveTowards(p.caution,ReachError(p,p.target),Dt*6);
             p.attackTo=Shot(p,p.target,p.attackTo);
             var line=Flat(p.attackTo-p.target);
             float speed=p.action==BeachAction.Tip ? Mathf.Max(4,line.magnitude/(TrainingOpponent(p) ? 1.32f : .8f)) : TrainingOpponent(p) ? 8f : 16;
+            if(EasySpike(p))speed*=Mathf.Lerp(1,.53f,p.caution);
             var impulse=line.normalized*speed-Flat(Ball.Velocity)*.67f;
             float yaw=Vector3.SignedAngle(Face(p.yaw),impulse,Vector3.up);
             p.shotYaw=Mathf.MoveTowards(p.shotYaw,Mathf.Clamp(yaw,-48,48),Dt*421);
@@ -1947,6 +2019,16 @@ namespace ProjectVolley
                 }
                 contact.controlled=true;
             }
+            else if(contact.easySet)
+            {
+                var target=v;
+                if(!contact.controlled || !SupportShot(contact,p.action,ref v) || (target-v).sqrMagnitude>.29f)
+                {
+                    v=target;
+                    contact.assisted=true;
+                }
+                contact.controlled=true;
+            }
             else if(!serve && p.action!=BeachAction.Spike && !SupportShot(contact,p.action,ref v))
             {
                 DeflectLimb(contact,priorNet);
@@ -1958,6 +2040,8 @@ namespace ProjectVolley
                 DirectedSpin(contact,p.action,v);
             if(p.action==BeachAction.Spike || p.action==BeachAction.Tip)
                 FinishStrike(contact,p.action==BeachAction.Tip,ref v,ref spin);
+            if(!serve && OutsideLane==0 && EasySpike(p) && contact.hand>=0 && b.z*s<0)
+                EaseRelease(p,contact,dest,time,ref v,ref spin);
             if(serve || p.action==BeachAction.Spike)
                 Rigs[id].TransferPower(contact.surfaceVelocity,v-contact.incoming,p.shotYaw);
             Release(contact,v,spin);

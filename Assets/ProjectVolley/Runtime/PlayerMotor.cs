@@ -49,7 +49,9 @@ namespace ProjectVolley
 
         // Read a nearby ball early enough to take one braking step. A
         // longer run still needs a direction from the player.
-        internal static float StepRange(bool easy) => easy ? .78f : .62f;
+        // At 8 m/s² and 11 m/s² braking a .64 s shuffle can cover
+        // about .95 m from rest. Leave room to settle the supporting foot.
+        internal static float StepRange(bool easy) => easy ? .90f : .62f;
         internal static float StepWindow(bool easy) => easy ? .64f : .55f;
         internal static float StepSpeed(bool easy) => easy ? 2.45f : 2.1f;
         internal static float ReceiveHold(bool easy) => easy ? .72f : .425f;

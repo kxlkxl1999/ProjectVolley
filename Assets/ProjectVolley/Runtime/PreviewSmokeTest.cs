@@ -184,7 +184,7 @@ namespace ProjectVolley
                 for (int n=Mathf.RoundToInt(t.Remaining/TrainingTrial.Dt);n>=-40 && !t.Report.contacted;n--)
                 {
                     if (n==116) Capture(enabled ? "attack-ready" : "attack-hidden",enabled ? 2 : 0);
-                    if (n==102) Capture(enabled ? "attack-press" : "attack-press-hidden",enabled ? 3 : 0);
+                    if (n==102) Capture(enabled ? "attack-press" : "attack-press-hidden",enabled ? 2 : 0);
                     var input=TrainingTrial.AttackExample(n,false,true);
                     input.JumpDown=n==60;
                     input.JumpUp=n==58;
@@ -193,7 +193,7 @@ namespace ProjectVolley
                     if (n==60)
                     {
                         guide.Show(t.Ball,t,false);
-                        ok &= !guide.Dark;
+                        ok &= guide.State<=2;
                     }
                 }
                 var r=t.Report;

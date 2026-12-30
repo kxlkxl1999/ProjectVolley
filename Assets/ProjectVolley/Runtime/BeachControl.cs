@@ -83,38 +83,29 @@ namespace ProjectVolley
 
         // An assigned player's last step is still accelerated and braked
         // by Drive. Visual guidance and movement use the same limits.
-        private float StepRange => (Need==BeachAction.Set ? .61f : .72f)-(Easy ? 0 : .09f);
-        private float StepSpeed => Easy ? 2.83f : 2.46f;
-        private float StepTime => Easy ? .43f : .37f;
+        private float StepRange => Easy ? (High(Need) ? .92f : Need==BeachAction.Set ? .86f : .87f) :
+            (Need==BeachAction.Set ? .52f : .63f);
+        private float StepSpeed => Easy ? 3.05f : 2.46f;
+        private float StepTime => Easy ? .48f : .37f;
         private float PlayLead(BeachAction act) => High(act) ? (Easy ? .58f : .46f) :
             act==BeachAction.Dive ? (Easy ? .57f : .415f) : (Easy ? .64f : .50f);
 
-        // The cue means press NOW. A normal keyboard tap may already have
-        // ended before the legs finish loading. Qualify once at key-down
-        // and time only the takeoff, never the user's decision to swing.
-        private int jumpClaim=-1,queuedStroke;
+        // The player still chooses when to jump and swing. A tap within
+        // reach can be buffered while the last step finishes.
         private bool OurSet => !Auto && Easy && Rules.Live && Receiver==0 && GoalTeam==0 &&
             High(Need) && OutsideLane==0 && Rules.LastTeam==0 && Rules.Touches==2;
+        private int jumpClaim=-1,queuedStroke;
         internal bool Gathering => jumpClaim==Hits && charging && OurSet;
         private bool AtLaunchMark
         {
             get
             {
                 var p=Players[0];
-                if(!OurSet || Until<.412f || p.recover>Clock || p.landAt>Clock-.13f ||
+                if(!OurSet || Until<.37f || p.recover>Clock || p.landAt>Clock-.13f ||
                    p.turn==Hits || Goal.y<2.53f)return false;
-                var v=Flat(p.velocity);
-                float stop=Mathf.Min(.5f*v.magnitude/14.8f,Until-.39f);
-                var gap=HittingBase(p)-Flat(p.feet);
-                var remaining=gap-stop*v;
-                // A player can let go of the direction key and plant. Do not
-                // promise a hit after sprinting straight through the mark.
-                float reach=Mathf.Lerp(.21f,.57f,Mathf.InverseLerp(.412f,.73f,Until));
-                return gap.sqrMagnitude<=StepRange*StepRange && remaining.sqrMagnitude<=reach*reach;
+                return CanPlant(p);
             }
         }
-        // The early edge leaves about 350 ms to notice the cue and start
-        // a tap before the ordinary gather, plus a shorter late gather.
         internal bool PressForAttack => !charging && AtLaunchMark && Until<=.96f;
         private void ReadJump(Runner p,ref MotionInput input)
         {
@@ -160,20 +151,45 @@ namespace ProjectVolley
             charging=false;
         }
 
+        // Keep the visible cue spatial. Releasing a movement key permits a
+        // short plant, not a full run to the ball. The step budget is also
+        // used by Movement; the extra few centimetres are shoulder reach.
+        private bool CanPlant(Runner p)
+        {
+            var gap=HittingBase(p)-Flat(p.feet);
+            var v=Flat(p.velocity);
+            var braking=v*Mathf.Min(.5f*v.magnitude/14.8f,Mathf.Max(0,Until-.36f));
+            float reach=Mathf.Lerp(.37f,StepRange,Mathf.InverseLerp(.365f,.69f,Until));
+            return gap.sqrMagnitude<=StepRange*StepRange && (gap-braking).sqrMagnitude<=reach*reach;
+        }
+
+        private bool InStep(Runner p)
+        {
+            var desired=Flat(Spot-p.feet);
+            var v=Flat(p.velocity);
+            float span=Mathf.Clamp(Until,0,StepTime);
+            var residual=desired-v*Mathf.Min(span,.5f*v.magnitude/14.8f);
+            bool set=Need==BeachAction.Set;
+            float extend=set ? .29f : .45f;
+            float range=extend+RangeToStop(span,0,StepSpeed);
+            if(set)
+            {
+                float turn=Mathf.Abs(Mathf.DeltaAngle(p.yaw,p.setYaw));
+                if(turn>64+span*330)range*=.72f;
+            }
+            return desired.sqrMagnitude<=StepRange*StepRange && residual.sqrMagnitude<=range*range;
+        }
+
         internal bool StandardPosition
         {
             get
             {
-                if(!PlayableNow)return false;
-                if(Need!=BeachAction.Set || Receiver!=0)return true;
+                if(PlayableNow)return true;
                 var p=Players[0];
-                var v=Flat(p.velocity);
-                var stop=v*Mathf.Min(.5f*v.magnitude/14.8f,Mathf.Max(0,Until));
-                var miss=Flat(Spot-p.feet)-stop;
-                // Do not colour a last-ditch fingertip play as a clean set.
-                return Mathf.Abs(Vector3.Dot(miss,Right(p.setYaw)))<=.18f &&
-                    Mathf.Abs(Vector3.Dot(miss,Face(p.setYaw)))<=.19f &&
-                    Mathf.Abs(Mathf.DeltaAngle(p.yaw,p.setYaw))<=30;
+                return Easy && !Auto && Rules.Live && OutsideLane==0 && Rules.LastTeam==1 &&
+                    p.landAt<=Clock && p.recover<=Clock && Ball.Position.y<=4.5f &&
+                    (p.turn!=Hits || p.action==BeachAction.Pass || p.action==BeachAction.HighPass) &&
+                    ReadReachPoint(p,out _,out _);
             }
         }
 
@@ -189,7 +205,7 @@ namespace ProjectVolley
                 float t=block ? blockAt-Clock : Until;
                 bool committed=p.turn==Hits;
                 if(t<0 || !committed && p.recover>Clock)return false;
-                if(!block && OurSet && p.landAt<=Clock && !charging)return AtLaunchMark;
+                if(!block && OurSet && p.landAt<=Clock)return CanPlant(p);
                 if(block || High(Need))
                 {
                     if(!block && committed && !High(p.action))return false;
@@ -211,10 +227,11 @@ namespace ProjectVolley
                         return Mathf.Abs(d.x)<.50f && Mathf.Abs(p.feet.z)<1.18f &&
                             Mathf.Abs(d.z-Forward(0)*Offset(BeachAction.Block).z)<.37f;
                     }
-                    float margin=p.Air ? .32f : walking ? .37f : StepRange;
+                    float margin=Easy ? (p.Air ? .46f : StepRange) : p.Air ? .32f : walking ? .37f : StepRange;
                     return GuidanceGap.sqrMagnitude<margin*margin;
                 }
                 if(p.landAt>Clock || Need==BeachAction.Hold)return false;
+                if(Easy && (Need==BeachAction.Pass || Need==BeachAction.Set) && InStep(p))return true;
                 if(Need==BeachAction.Dive)
                     return !DiveBehind && !DiveTight && !DiveAir && (committed || t>.22f) &&
                         DiveGap(Goal-p.feet,p.velocity,t)<1.42f && DiveLaneOpen(p,Mathf.Max(t,Dt));

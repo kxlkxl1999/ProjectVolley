@@ -204,7 +204,9 @@ namespace ProjectVolley
             if(PressForAttack || Gathering || Players[0].landAt>Clock)
                 throw new InvalidOperationException("Pro must still wait for release");
             ArrangePlayer(BeachAction.Set,true,.46f,.35f);
-            if(StandardPosition)throw new InvalidOperationException("Wide set is not a standard contact");
+            if(!StandardPosition)throw new InvalidOperationException("Adjustable set outside green range");
+            ArrangePlayer(BeachAction.Set,true,1.25f,.35f);
+            if(StandardPosition)throw new InvalidOperationException("Unreachable set indicated green");
         }
 
         private void VerifyMovingSet()
@@ -953,6 +955,104 @@ namespace ProjectVolley
             if(sets==0 || maxYawError>9.1f) throw new InvalidOperationException("Beach setter release direction");
             if(serves!=rallies || longest<5 || swaps<2 || !counts.ContainsKey("扣球"))
                 throw new InvalidOperationException("No beach attack sequence");
+        }
+
+        internal void ProbeEasySetAndSpike(string folder)
+        {
+            using var log=new System.IO.StreamWriter(System.IO.Path.Combine(folder,"position.csv"));
+            log.WriteLine("mode,action,wing,dx,dz,input,jumpTick,jumpGreen,clickTick,clickGreen,actor,tick,seconds,hand,probe,region,controlled,assisted,speed,vy,exitSpeed,blocker,crossed,blocked,freeX,freeZ,freeIn,reason");
+            Auto=false;
+            PoseStep=()=>BeachCourt.PoseRigs(this,false);
+            var free=new VolleyBall{Beach=true};
+            var digits=new[]{"拇指","食指","中指","无名指","小指"};
+            var links=new[]{"根部","中段","末节","指尖"};
+            string Region(ContactEvent hit)
+            {
+                if(hit==null)return "";
+                if(hit.hand<0)return BodySurface.Region(hit.probe);
+                string side=hit.hand==0 ? "左" : "右";
+                int i=hit.probe-HandSurface.PadCount;
+                if(i<0)return side+"手掌";
+                if(hit.probe<HandSurface.Wrist)return side+digits[i/4]+links[i%4];
+                int j=hit.probe-HandSurface.Wrist;
+                return side+(j<2 ? "手腕" : j<9 ? "前臂" : "肘");
+            }
+            foreach(bool easy in new[]{true,false})
+            foreach(var act in new[]{BeachAction.Pass,BeachAction.Set,BeachAction.Spike})
+            foreach(int wing in new[]{-1,1})
+            foreach(bool lateral in new[]{true,false})
+            foreach(float distance in new[]{-1.41f,-.83f,-.75f,-.6f,-.45f,-.25f,0,.25f,.45f,.6f,.75f,.83f,1.41f})
+            foreach(bool press in new[]{true,false})
+            {
+                if(!lateral && distance==0)continue;
+                bool attack=High(act);
+                // Allow the setter to turn via FacePlay before the click.
+                float time=attack ? .74f : act==BeachAction.Set ? .65f : .35f;
+                ArrangePlayer(act,easy,0,time);
+                if(wing>0)
+                {
+                    for(int j=1;j<4;j++)Players[j].feet.x*=-1;
+                    attackBase=Players[1].feet;
+                    Goal.x*=-1;
+                    Spot=Stance(Goal,act,0);
+                    if(act==BeachAction.Set)SetStance();
+                    var from=Ball.Position;
+                    from.x*=-1;
+                    Ball.Launch(from,VolleyBall.Aim(from,Goal,time,true),Vector3.zero,true);
+                }
+                var offset=(lateral ? Vector3.right : Vector3.forward)*distance;
+                Players[0].feet=Spot+offset;
+                if(attack)Plan(0); // Include live blocker assignment and approach.
+                int defender=Blocker;
+                for(int j=0;j<4;j++)Rigs[j].Reset(Players[j].feet,Players[j].yaw);
+                PoseStep();
+                int click=Mathf.Max(1,Mathf.RoundToInt(time/Dt)-42);
+                bool? jumpGreen=null,clickGreen=null;
+                while(Tick<180 && !Rules.RallyOver && Impact==null)
+                {
+                    int k=Tick+1;
+                    if(press && attack && k==1)jumpGreen=StandardPosition;
+                    if(press && k==click)clickGreen=StandardPosition;
+                    Step(new MotionInput{JumpDown=press && attack && k==1,
+                        JumpUp=press && attack && k==30,Pass=press && k==click});
+                }
+                var c=Impact;
+                float? exit=c==null ? (float?)null : Ball.Velocity.magnitude;
+                bool? crossed=null,blocked=null,inside=null;
+                float? x=null,z=null;
+                if(attack && c?.player==0)
+                {
+                    // Fork at release before any defender can change the flight.
+                    free.PreviewFrom(Ball);
+                    for(int j=0;j<540 && !free.Landed;j++)free.Step(Dt);
+                    if(free.Landed)
+                    {
+                        var mark=free.FirstLanding;
+                        x=mark.x;z=mark.z;
+                        inside=Mathf.Abs(mark.x)<=4 && mark.z>0 && mark.z<=8;
+                    }
+                    crossed=blocked=false;
+                    while(Tick<c.tick+540 && Rules.Live)
+                    {
+                        Step(default);
+                        if(Crossed)crossed=true;
+                        if(Impact==c)continue;
+                        // Announce clears Crossed on a same-tick block or dig.
+                        if(Impact!=null && Impact.player>=2)
+                        {
+                            crossed=true;
+                            blocked=Impact.block;
+                        }
+                        break;
+                    }
+                }
+                if(easy && press && (attack ? jumpGreen : clickGreen)==true &&
+                    (c?.player!=0 || !c.controlled || (attack ? inside!=true : c.outgoing.y<4.5f)))
+                    throw new InvalidOperationException($"Unplayable green {act}, wing {wing}, offset {offset}");
+                if(easy && !press && c!=null && c.player==0 && c.assisted)
+                    throw new InvalidOperationException($"Assisted without input {act}, offset {offset}");
+                log.WriteLine(FormattableString.Invariant($"{(easy ? "easy" : "pro")},{act},{wing},{offset.x},{offset.z},{press},{(jumpGreen.HasValue ? 1 : -1)},{jumpGreen},{(clickGreen.HasValue ? click : -1)},{clickGreen},{c?.player},{c?.tick},{c?.Time:F5},{c?.hand},{c?.probe},{Region(c)},{c?.controlled},{c?.assisted},{c?.outgoing.magnitude:F3},{c?.outgoing.y:F3},{exit:F3},{defender},{crossed},{blocked},{x:F3},{z:F3},{inside},{Rules.Reason}"));
+            }
         }
     }
 }

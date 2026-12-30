@@ -168,7 +168,7 @@ namespace ProjectVolley
             float f = Vector3.Dot(offset,Player.Forward);
             float s = Vector3.Dot(offset,Player.Right);
             bool nearTape = netFeedPoint.z > -.22f && netFeedPoint.y > 2.43f;
-            bool aboveBrow = f >= -.025f && f <= .45f && Mathf.Abs(s) <= .245f;
+            bool aboveBrow = InSetWindow(f,s);
             bool tooLow = Ball.Velocity.y < 0 && Ball.Position.y - Player.Feet.y < 1.86f;
             bool overhead = aboveBrow ||
                 (Remaining > .20f && Mathf.Abs(f-.25f) < .7f && Mathf.Abs(s) < .66f);
@@ -208,8 +208,11 @@ namespace ProjectVolley
             else if (!tooLow && browPoint.y >= 1.86f && overhead)
             {
                 settingForm = SettingForm.Overhead;
-                setForward = Mathf.Clamp(f,.17f,.4f);
-                setLateral = Mathf.Clamp(s,-.17f,.17f)*Mathf.SmoothStep(1,0,Remaining/.42f);
+                float span=Easy ? .22f : .17f;
+                float near=Easy ? .125f : .17f;
+                float far=Easy ? .445f : .4f;
+                setForward = Mathf.Clamp(f,near,far);
+                setLateral = Mathf.Clamp(s,-span,span)*Mathf.SmoothStep(1,0,Remaining/.42f);
                 if (Remaining < .14f && aboveBrow)
                 {
                     // A moving setter leans and turns. Measured from the
@@ -219,8 +222,8 @@ namespace ProjectVolley
                     float late = Mathf.SmoothStep(0,1,-Remaining/.016f);
                     var meet = Vector3.Lerp(browPoint,Ball.Position+Ball.Velocity*Dt,late);
                     var arm = Body.SetWindow(meet);
-                    setForward = Mathf.Lerp(setForward,Mathf.Clamp(arm.z+.056f,.17f,.4f),centre);
-                    setLateral = Mathf.Lerp(setLateral,Mathf.Clamp(arm.x,-.17f,.17f),centre);
+                    setForward = Mathf.Lerp(setForward,Mathf.Clamp(arm.z+.056f,near,far),centre);
+                    setLateral = Mathf.Lerp(setLateral,Mathf.Clamp(arm.x,-span,span),centre);
                 }
             }
             else
@@ -494,6 +497,17 @@ namespace ProjectVolley
             }
         }
 
+        // The preparation and stance preview share a working range. A few
+        // centimetres of drift can occur between the read and actual touch.
+        // Only the swept finger and palm surfaces can initiate the set.
+        private bool InSetWindow(float forward,float side,bool touch=false)
+        {
+            float extra=Easy ? .045f : 0;
+            return forward>=(touch ? -.045f : -.025f)-extra &&
+                forward<=(touch ? .48f : .45f)+extra &&
+                Mathf.Abs(side)<=(touch ? .27f : .245f)+extra;
+        }
+
         private void SettingContact(Vector3 start, ArmPose now)
         {
             if (!FirstSurface(start,now,out var surface,out var p)) return;
@@ -515,7 +529,7 @@ namespace ProjectVolley
                 var relative = p-Player.Feet;
                 float f = Vector3.Dot(relative,Player.Forward);
                 float side = Vector3.Dot(relative,Player.Right);
-                if (relative.y < 1.86f || f < -.045f || f > .48f || Mathf.Abs(side) > .27f)
+                if (relative.y < 1.86f || !InSetWindow(f,side,true))
                 {
                     Deflect(p,surface,now);
                     return;
@@ -666,6 +680,8 @@ namespace ProjectVolley
             if (Drill == Drill.LowSet && Vector3.Dot(netFeedPoint-Player.Feet,Player.Forward) > .8f)
                 return "来球即刻 Shift + W 追球 · 在身前垫高";
             if (NetTarget == 7) return "可站传或跳传 · 点左键吊到对场中央";
+            if (Easy && netFeedPoint.y > 2.4f && Player.Grounded && Report.jumps == 0)
+                return route+" · 松空格小跳 · 左键高球，右键快球";
             if (netFeedPoint.y > 2.4f && Player.Grounded && Report.jumps == 0)
             {
                 if (Remaining <= .33f) return "二传小跳 · 松开空格起跳";
@@ -673,7 +689,7 @@ namespace ProjectVolley
                 return Drill == Drill.OneSet ? route+" · 球贴网，准备起跳单手抢传" : route+" · 准备跳传";
             }
             if (!SetterLocked) return route+" · 数字键或滚轮选目标";
-            if (Remaining > .30f) return route+" · 等球接近";
+            if (!Easy && Remaining > .30f) return route+" · 等球接近";
             if (settingForm == SettingForm.Platform) return "来球偏远 · 左右键均垫高球";
             if (NetTarget == 3) return "3号位 · 左键半高，右键快球";
             return route+" · 左键高球，右键平快";

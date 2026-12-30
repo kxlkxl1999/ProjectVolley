@@ -488,6 +488,12 @@ namespace ProjectVolley
                     if (forward>0)
                         feet += player.Forward*Mathf.Max(0,Mathf.Min(ToPlant,advance)-forward*travel);
                 }
+                else if (CanTimeAttack && Applied.Move.sqrMagnitude<.01f && netFeedPoint.y>=2.54f)
+                {
+                    float time=Mathf.Clamp(t-AttackPlantTicks*Dt-stop,0,(AttackBufferTicks-AttackPlantTicks)*Dt);
+                    float ramp=Mathf.Min(time,1.72f/Mathf.Max(.01f,profile.acceleration));
+                    feet+=Vector3.ClampMagnitude(AttackStep(feet),profile.acceleration*ramp*(time-.5f*ramp));
+                }
                 if (AdjustmentStep && !committed && !player.Charging)
                 {
                     var offset = AdjustmentMark-feet;
@@ -509,23 +515,31 @@ namespace ProjectVolley
             float ahead = Vector3.Dot(delta,player.Forward);
             float high = delta.y-rise;
             if (IsAttack)
-                return (airborne || rise>.08f) && (Report.presses>0 || t>.085f) &&
-                    ahead>=-.045f && ahead<=.76f && side<=.70f && delta.y>1.74f &&
+            {
+                // The shoulder cannot supply maximum lateral, forward and
+                // vertical extension at the same time. Use the same shoulder
+                // offset as the pose plan and leave the final sweep to it.
+                float reach=profile.standingReach+VolleyBall.Radius-1.42f;
+                var arm=new Vector3(side-.201f,Mathf.Max(0,high-1.42f),ahead-.056f);
+                return (airborne || rise>.08f) && (Easy || Report.presses>0 || t>.085f) &&
+                    ahead>=(Easy ? -.09f : -.045f) && ahead<=.76f && side<=.70f && delta.y>1.74f &&
+                    (!Easy || arm.sqrMagnitude<=reach*reach) &&
                     high<=profile.standingReach+VolleyBall.Radius;
+            }
             if (IsSet)
             {
-                if (Report.presses==0 && t<.025f) return false;
+                if (!Easy && Report.presses==0 && t<.025f) return false;
                 if (delta.y>=1.86f)
                 {
                     if (netFeedPoint.z>-.22f && side>.16f)
                         return (airborne || rise>.14f) && side<=.64f && ahead>=.05f &&
                             ahead<=.49f && high<=2.24f;
-                    return ahead>=-.025f && ahead<=.45f && side<=.245f && high<=2.21f;
+                    return InSetWindow(ahead,side) && high<=2.21f;
                 }
                 return delta.y>=.72f && delta.y<=1.35f && ahead>=.38f && ahead<=.88f && side<=.39f;
             }
             if (IsNet)
-                return (airborne || rise>.08f) && (blockLift>.46f || t>.06f) &&
+                return (airborne || rise>.08f) && (Easy || blockLift>.46f || t>.06f) &&
                     ahead>.15f && ahead<.70f && side<.43f &&
                     delta.y>1.78f && high<=profile.standingReach+VolleyBall.Radius;
             if (IsDive && delta.y<.48f && t>.19f)
@@ -533,10 +547,10 @@ namespace ProjectVolley
                 float range = 1.10f+Mathf.Min(.525f,t)*3.27f+player.Speed*.075f;
                 return ahead>-.43f && ahead*ahead+side*side<=range*range;
             }
-            if (!player.Active && t<.025f) return false;
+            if (!Easy && !player.Active && t<.025f) return false;
             if (delta.y>1.52f)
                 return delta.y<2.20f && side<.36f && ahead>.18f && ahead<.65f;
-            float span = ReachPass ? .79f : LateralPass ? .47f : .37f;
+            float span = ReachPass ? .79f : LateralPass ? .47f : Easy && Drill<=Drill.Brake ? .41f : .37f;
             return delta.y>.71f && side<span && ahead>.38f && ahead<.89f;
         }
 

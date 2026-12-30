@@ -322,7 +322,10 @@ namespace ProjectVolley
             impactNetHits=previousNetHits;
             contact.easyReceive=first.id==0 && !serving && !first.block && EasyReception &&
                 !High(Players[0].action) && Players[0].action!=BeachAction.Block && OutsideLane==0;
-            if(first.directed || contact.easyReceive)
+            contact.easySet=Easy && !Auto && !serving && first.id==0 && first.hand>=0 && !first.block &&
+                Rules.LastTeam==0 && Rules.LastPlayer==1 && Rules.Touches==1 && OutsideLane==0 &&
+                Players[0].turn==Hits && Players[0].action==BeachAction.Set && Mathf.Abs(Clock-Players[0].meet)<=.18f;
+            if(first.directed || contact.easyReceive || contact.easySet)
             {
                 Send(Players[first.id],contact);
                 return true;
@@ -616,7 +619,7 @@ namespace ProjectVolley
             // stroke, never on a collision with the torso or a free arm.
             bool local=!Bot(p.id) && Receiver==p.id && GoalTeam==0 &&
                 (Need==p.action || High(Need) && High(p.action) || HandsHigh && p.action==BeachAction.HighPass);
-            float extra=local ? (Easy ? .033f : .024f) : 0;
+            float extra=local ? (Easy ? (High(p.action) ? .092f : .033f) : .024f) : 0;
             switch(p.action)
             {
                 case BeachAction.Spike:
@@ -636,7 +639,7 @@ namespace ProjectVolley
             // segments so a replay can independently test the intersection.
             public int tick,player,hand,probe;
             public bool controlled,block,fault,post;
-            public bool easyReceive,assisted;
+            public bool easyReceive,easySet,assisted;
             public float startFraction,fraction,radius;
             public float Time => (tick-1+fraction)*Dt;
             public Vector3 from,to,point,surfaceFrom,surfaceTo,normal,surfaceVelocity;
