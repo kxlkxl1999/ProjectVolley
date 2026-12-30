@@ -42,7 +42,9 @@ namespace ProjectVolley
                 }
                 void Shot(string name)
                 {
-                    ok &= SaveFrame(camera, name,folder);
+                    bool visible=SaveFrame(camera,name,folder);
+                    if(!visible)Debug.LogError("Blank rig view: "+name);
+                    ok &= visible;
                 }
                 void Angle(string name, Vector3 focus, Vector3 offset, float fov)
                 {
@@ -190,9 +192,17 @@ namespace ProjectVolley
                     Debug.Log($"Rig {drill}: ball from L {body.Root.InverseTransformDirection(ball-l):F3} R {body.Root.InverseTransformDirection(ball-r):F3}");
                     if (!lab.StartReplay()) yield break;
                     var replay = lab.Replay;
+                    // The live rig is at the end of the recorded tick. A
+                    // jump serve can contact mid-tick. Compare like clocks
+                    // first, then verify the interpolated impact separately.
+                    replay.SeekFrame(int.MaxValue);
+                    bool sameFrame=MatchPose(body.Root,replay.DisplayBody);
                     replay.ToEvent();
                     yield return new WaitForEndOfFrame();
-                    ok &= MatchPose(body.Root,replay.DisplayBody);
+                    float miss=Vector3.Distance(replay.DisplayBall,trial.Report.contactPoint);
+                    bool sameImpact=trial.Report.contactTailSeconds<=0 || miss<.001f;
+                    Debug.Log($"Rig replay {drill}: sameFrame={sameFrame}, sameImpact={sameImpact}, delta={miss:F5} m, tail={trial.Report.contactTailSeconds:F5}");
+                    ok &= sameFrame && sameImpact;
                     replay.ToggleHands();
                     Shot(drill + "-hands");
                     replay.ToggleHands();
