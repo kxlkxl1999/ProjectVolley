@@ -680,12 +680,11 @@ namespace ProjectVolley
             if (Drill == Drill.LowSet && Vector3.Dot(netFeedPoint-Player.Feet,Player.Forward) > .8f)
                 return "来球即刻 Shift + W 追球 · 在身前垫高";
             if (NetTarget == 7) return "可站传或跳传 · 点左键吊到对场中央";
-            if (Easy && netFeedPoint.y > 2.4f && Player.Grounded && Report.jumps == 0)
-                return route+" · 松空格小跳 · 左键高球，右键快球";
-            if (netFeedPoint.y > 2.4f && Player.Grounded && Report.jumps == 0)
+            if (netFeedPoint.y > 2.4f && Player.Grounded && !Player.Pushing && Report.jumps == 0)
             {
-                if (Remaining <= .33f) return "二传小跳 · 松开空格起跳";
-                if (Remaining <= .75f) return "按住空格准备小跳";
+                if (Easy) return route+" · 按空格小跳 · 左键高球，右键快球";
+                if (Remaining <= .45f) return "二传小跳 · 按空格起跳";
+                if (Remaining <= .75f) return "看球 · 准备小跳";
                 return Drill == Drill.OneSet ? route+" · 球贴网，准备起跳单手抢传" : route+" · 准备跳传";
             }
             if (!SetterLocked) return route+" · 数字键或滚轮选目标";

@@ -27,7 +27,10 @@ namespace ProjectVolley
                 movement.WriteLine("seed,point,tick,id,action,age,speed,headX,headY,headZ,elbowX,elbowY,elbowZ,rightX,rightY,rightZ,leftX,leftY,leftZ,yaw,pelvisX,pelvisY,pelvisZ,shoulderX,shoulderY,shoulderZ,lKneeX,lKneeY,lKneeZ,rKneeX,rKneeY,rKneeZ,lFootX,lFootY,lFootZ,rFootX,rFootY,rFootZ,lQuatX,lQuatY,lQuatZ,lQuatW,rQuatX,rQuatY,rQuatZ,rQuatW");
                 string source=Environment.GetEnvironmentVariable("VOLLEY_PROBE_INPUTS");
                 if(!string.IsNullOrEmpty(source))BeachCourt.ProbeInputs(game,source,folder);
+                if(Environment.GetEnvironmentVariable("VOLLEY_SET_WINDOW")=="1")game.ProbeOverheadWindow(folder);
                 if(Environment.GetEnvironmentVariable("VOLLEY_POSITION_GRID")=="1")game.ProbeEasySetAndSpike(folder);
+                if(int.TryParse(Environment.GetEnvironmentVariable("VOLLEY_BLOCK_SAMPLE"),out int blocks))
+                    game.ProbePowerBlocks(folder,blocks);
                 string seeds=Environment.GetEnvironmentVariable("VOLLEY_PROBE_SEEDS") ?? "348,-9911";
                 foreach(string entry in seeds.Split(','))
                 {
@@ -63,6 +66,8 @@ namespace ProjectVolley
         {
             using var log=new StreamWriter(Path.Combine(output,"attempts.csv"));
             log.WriteLine("file,tick,kind,receiver,green,action,hand,probe,controlled,help,x,y,z,vx,vy,vz,px,py,pz,yaw,net,goalX,goalZ,reason");
+            using var turns=new StreamWriter(Path.Combine(output,"turns.csv"));
+            turns.WriteLine("file,tick,action,view,move,body,dx,sx,sz,assist,receiver,hits,landing,air,until");
             g.Auto=false;
             g.CameraMode=0;
             g.PoseStep=()=>PoseRigs(g,true);
@@ -84,16 +89,20 @@ namespace ProjectVolley
                     var b=g.Ball.Position;var v=g.Ball.Velocity;var c=g.Impact;
                     log.WriteLine(FormattableString.Invariant($"{Path.GetFileNameWithoutExtension(file)},{g.Tick},{kind},{g.Receiver},{g.StandardPosition},{p.action},{c?.hand},{c?.probe},{c?.controlled},{c?.assisted},{b.x:F3},{b.y:F3},{b.z:F3},{v.x:F3},{v.y:F3},{v.z:F3},{p.feet.x:F3},{p.feet.y:F3},{p.feet.z:F3},{p.yaw:F1},{g.Ball.NetHits},{g.Goal.x:F3},{g.Goal.z:F3},{g.Rules.Reason}"));
                 }
-                while(!g.Rules.RallyOver && g.Tick<3000)
+                while(!g.Rules.RallyOver && g.Tick<Mathf.Max(data.inputs.Length+2400,3000))
                 {
                     g.UpdatePlayerEye(g.Rigs[0].Head+BeachMatch.Face(p.yaw)*.085f+Vector3.up*.065f);
                     var input=g.Tick<data.inputs.Length ? data.inputs[g.Tick] : default;
+                    if(g.Tick%4==0)
+                        turns.WriteLine(FormattableString.Invariant($"{Path.GetFileNameWithoutExtension(file)},{g.Tick},{p.action},{g.ViewYaw:F2},{p.controlYaw:F2},{p.yaw:F2},{input.Mouse.x:F1},{input.Move.x:F1},{input.Move.y:F1},{g.LookAssist:F3},{g.Receiver},{g.Hits},{p.landAt-g.Clock:F3},{p.Air},{g.Until:F3}"));
                     int state=g.StandardPosition ? 1 : 0;
-                    if(input.JumpDown || input.Pass || input.JumpUp || seen!=state)
-                        Log(input.JumpDown ? "down" : input.JumpUp ? "up" : input.Pass ? "click" : "guide");
+                    if(input.JumpDown || input.Pass || input.RightClick || input.JumpUp || seen!=state)
+                        Log(input.JumpDown ? "down" : input.JumpUp ? "up" : input.Pass ? "click" : input.RightClick ? "right" : "guide");
                     seen=state;
                     g.Step(input);
                     if(g.LastActor>=0)Log(g.LastActor+g.Event);
+                    if(g.Rules.Live && g.Rules.LastPlayer==1 && g.Rules.Touches==1 && g.Until>0 && g.Until<.095f && g.Tick%10==0)
+                        Log("window");
                     if(net!=g.Ball.NetHits){net=g.Ball.NetHits;Log("net");}
                 }
                 Log("done");

@@ -27,6 +27,7 @@ namespace ProjectVolley
         private bool airborne,blockJump,plantedDive,carryingSwing;
         private Vector3 balance;
         private float slowLift,settingSide,sideVelocity;
+        internal bool allowCrownSet;
         private float approach,tossTime,strokeStamp,loadAt,strokeLoad,arcRate;
         private float driveClock,plantSpan,plantDepth,swingAdvance,swingAdjustedAt;
         private float driveSpan,startCentre,startRate,previousCentre,previousRate;
@@ -98,7 +99,7 @@ namespace ProjectVolley
             float t=elapsed-loadAt;
             float delay=.079f*strokeLoad*(1-Mathf.Exp(-t/.079f));
             float clock=elapsed-delay*(1-Fade(t,.065f,.31f));
-            if(!stroke.serve)return clock;
+            if(!stroke.serve && arcRate==1)return clock;
             // Match the angular velocity on the first frame, including
             // slower standing serves. Recover the small phase difference
             // over the long arc as the arm comes to rest at the waist.
@@ -251,6 +252,10 @@ namespace ProjectVolley
                 float width=Mathf.Abs(x);
                 float single=Mathf.Max(Fade(width,.306f,.439f),
                     Fade(local.z,.066f,-.105f)*Fade(width,.103f,.218f));
+                // Get the near hand above the temple early on a pass
+                // arriving across the shoulder. The far hand stays in front.
+                if(allowCrownSet && action==BeachAction.Set)
+                    single=Mathf.Max(single,Fade(local.z,.24f,.055f)*Fade(width,.10f,.237f));
                 settingSide=Mathf.SmoothDamp(settingSide,Mathf.Sign(x)*single,
                     ref sideVelocity,.045f,12,Dt);
             }
@@ -527,15 +532,18 @@ namespace ProjectVolley
             // Preserve the chosen shoulder speed until a serve really
             // touches the ball. A whiff still completes the same arc.
             if(!stroke.Active && (spike && age>=-.0001f || action==BeachAction.Serve && age>=.027f))
-                BeginFollow(spike,age,shotYaw,velocity);
+                BeginFollow(spike,age,shotYaw,velocity,servePace);
             last=action;
             previousAge=actionAge;
         }
 
-        private void BeginFollow(bool spike,float age,float shotYaw,Vector3 velocity)
+        private void BeginFollow(bool spike,float age,float shotYaw,Vector3 velocity,float pace=1)
         {
             stroke=Body.CapturePower(false,!spike,0,shotYaw);
-            arcRate=spike ? 1 : Body.ServiceArcRate(stroke);
+            // Preserve the softer roll-shot tempo across the contact pose.
+            // A full-speed follow-through would chase the slower outgoing
+            // ball and strike it a second time with the leading fingers.
+            arcRate=spike ? (pace<=BeachMatch.RollPace ? pace : 1f) : Body.ServiceArcRate(stroke);
             if(airborne)Body.UnwindBeachStroke(ref stroke);
             stroke.carry=spike;
             strokeStamp=age;

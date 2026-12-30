@@ -125,11 +125,13 @@ namespace ProjectVolley
             KeyRow(x,y+32,"WASD","移动    Shift 加速");
             bool serve=!menu && game.Serving && score.Server==0;
             bool defend=!menu && !serve && (!score.Live || score.LastTeam!=0 || game.HomeRescue || game.Need==BeachAction.Dive);
-            KeyRow(x,y+62,"左键",serve?"抛球，再点一次发球":"接球、二传、扣球");
-            KeyRow(x,y+92,"空格",easy?"点按起跳":"按住蓄力，松开起跳");
+            bool second=!menu && !defend && score.Touches==1 && game.Receiver==0 && game.GoalTeam==0;
+            bool bump=second && game.Need==BeachAction.Pass;
+            KeyRow(x,y+62,"左键",serve?"抛球，再点一次发球":second ? bump?"垫高球":"二传高球":"接球、二传、扣球");
+            KeyRow(x,y+92,"空格","点按起跳");
             if(defend && NearBlock)KeyRow(x,y+122,"按住左键","拦网，松开收手");
             else if(defend)KeyRow(x,y+122,"扑救","Shift + 移动 + 左键");
-            else KeyRow(x,y+122,"右键","空中轻拍");
+            else KeyRow(x,y+122,"右键",second ? bump?"垫高球":"二传快球":"进攻时空中轻拍");
             if(!menu)return;
             KeyRow(x,y+152,"发球","左键抛球，再点一次发球");
             KeyRow(x,y+182,"扑救","Shift + 移动 + 左键");
@@ -139,7 +141,7 @@ namespace ProjectVolley
             KeyRow(x,y+294,"T","第一人称跟随 / 自由");
             KeyRow(x,y+324,"F","慢速 / 常速");
             KeyRow(x,y+354,"U","隐藏 / 显示界面");
-            Center(new Rect(x,y+389,278,35),"看球判断起跳和出手时机",15,Gold);
+            Center(new Rect(x,y+389,278,35),"二传和跳传  ·  左键高球  /  右键快球",15,Gold);
         }
         private bool NearBlock=>score.Live && !game.Crossed && score.LastTeam==1 && !score.LastServe && !score.LastBlock &&
             (game.Blocker==0 || Mathf.Abs(game.Players[0].feet.z)<2.2f);
@@ -311,6 +313,7 @@ namespace ProjectVolley
                 bool attack=game.Need==BeachAction.Spike;
                 bool set=game.Need==BeachAction.Set;
                 bool dive=game.Need==BeachAction.Dive;
+                bool bump=score.LastTeam==0 && score.Touches==1 && game.Need==BeachAction.Pass;
                 float tolerance=set ? .19f : attack ? .30f : .27f;
                 bool far=!p.Air && gap.sqrMagnitude>tolerance*tolerance && !(easy && game.StandardPosition);
                 float axis=Mathf.Max(.095f,.42f*Mathf.Max(Mathf.Abs(gap.x),Mathf.Abs(gap.z)));
@@ -325,7 +328,7 @@ namespace ProjectVolley
                 {
                     a=p.action==BeachAction.Tip ? "轻拍中" : p.action==BeachAction.Spike ? "扣球中" : action+"中";
                     b=far && !attack ? step : attack ? "落地后准备回位" :
-                        set || score.LastTeam==0 ? "传球后保护队友" : "接起后拉开准备进攻";
+                        set ? "盯住来球，在额前迎球" : bump ? "并拢前臂，垫高给队友" : "盯住来球，在身前迎球";
                 }
                 else if(attack && p.Air)
                 {
@@ -342,8 +345,9 @@ namespace ProjectVolley
                 else
                 {
                     a=far ? action+"   ·   "+step : "准备"+action;
-                    b=attack ? game.Charging ? "蓄力中" : "观察传球高度和对方拦网" :
-                        set ? "移动到球下，传给队友" :
+                    b=attack ? game.Charging ? "起跳准备中" : "观察传球高度和对方拦网" :
+                        set ? "左键高球  /  右键快球，跳传同样操作" :
+                        bump ? "球低或失位，左右键都可垫高球" :
                         dive ? "面向来球，留出扑救空间" :
                         !easy && score.LastTeam!=0 ? "鼠标前推送力，后拉卸力" :
                         "面向来球，在身前迎球";

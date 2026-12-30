@@ -214,6 +214,63 @@ namespace ProjectVolley
             Application.Quit(ok ? 0 : 2);
         }
 
+        private static IEnumerator CheckKeyboardJump(FeedPreview lab, Keyboard keys)
+        {
+            var mouse = InputSystem.AddDevice<Mouse>();
+            var trial = lab.Trial;
+            foreach (bool easy in new[] {true,false})
+            foreach (var drill in new[] {Drill.Front,Drill.Spike,Drill.Block,Drill.JumpSet,Drill.JumpPower})
+            {
+                TrialReport tap = null;
+                foreach (bool hold in new[] {false,true})
+                {
+                    trial.Begin(drill,easy,0);
+                    if (trial.WaitingServe) lab.Step(new MotionInput {Pass=true});
+                    // Press at the same instant in both modes. Only Easy waits
+                    // for the final attacking step when given this early tap.
+                    int lead = trial.IsAttack ? 75 : TrainingTrial.NetRelease;
+                    for (int n=Mathf.RoundToInt(trial.Remaining/TrainingTrial.Dt); n>lead; n--)
+                        lab.Step(trial.IsAttack ? TrainingTrial.AttackExample(n,false,easy) : default);
+                    float start = trial.Clock;
+                    bool ok = true;
+                    bool run = trial.IsAttack;
+                    var down = run ? new KeyboardState(Key.LeftShift,Key.W,Key.Space) : new KeyboardState(Key.Space);
+                    var up = run ? new KeyboardState(Key.LeftShift,Key.W) : new KeyboardState();
+                    // Poll on the press, a subsequent frame, after landing,
+                    // and on release. Simulate intervening fixed ticks in batches.
+                    foreach (int tick in new[] {0,1,160,161})
+                    {
+                        InputSystem.QueueStateEvent(keys,tick==0 || hold && tick<161 ? down : up);
+                        var state = new MouseState();
+                        if (drill==Drill.Block && tick<160) state=state.WithButton(MouseButton.Left);
+                        InputSystem.QueueStateEvent(mouse,state);
+                        yield return null;
+                        MotionInput input = default;
+                        FeedPreview.PollMotion(keys,mouse,ref input);
+                        ok &= input.JumpDown==(tick==0) && input.JumpUp==(tick==0);
+                        ok &= input.Pass==(drill==Drill.Block && tick==0);
+                        lab.Step(input);
+                        if (tick==1)
+                        {
+                            input.JumpDown=input.JumpUp=input.Pass=false;
+                            for (int i=2; i<160; i++) lab.Step(input);
+                        }
+                    }
+                    var r = trial.Report;
+                    int delay = Mathf.RoundToInt((r.jumpTime-start)/TrainingTrial.Dt);
+                    ok &= r.jumps==1 && r.jumpLanded && r.jumpHeight>0 && !trial.Player.Charging && !trial.Player.Pushing;
+                    if (run) ok &= delay==(easy ? 38 : 11) && r.jumpHeight>.80f;
+                    if (trial.IsSet) ok &= r.jumpHeight<=.40f;
+                    if (hold) ok &= tap.jumpTime==r.jumpTime && tap.jumpHeight==r.jumpHeight &&
+                        tap.takeoffFeet==r.takeoffFeet && tap.jumpLandingFeet==r.jumpLandingFeet;
+                    else tap=r;
+                    Debug.Log($"Keyboard jump {drill}/{r.mode} held={hold} ticks={delay} rise={r.jumpHeight:F2} ok={ok}");
+                    replayVerified &= ok;
+                }
+            }
+            InputSystem.RemoveDevice(mouse);
+        }
+
         private static IEnumerator Check(FeedPreview lab)
         {
             // A hidden Windows player can skip presenting its swap chain. Give the camera
@@ -282,21 +339,7 @@ namespace ProjectVolley
             Debug.Log("Smoke text feedback saved: " + saved);
             lab.Dialog.Dispose();
             yield return ReplayCheck(lab, keys);
-            // Real keyboard polling runs between fixed steps. After key-up it
-            // must not clear the remaining crouch before an attack takes off.
-            lab.Trial.Begin(Drill.Spike,false,0);
-            for (int i=0; i<9; i++)
-            {
-                InputSystem.QueueStateEvent(keys,i<2 ? new KeyboardState(Key.Space) : new KeyboardState());
-                yield return null;
-                MotionInput keyState = default;
-                lab.PollJump(keys,ref keyState);
-                lab.Step(keyState);
-                lab.Step(default);
-            }
-            bool planted = !lab.Trial.Player.Grounded && lab.Trial.Report.jumps==1;
-            Debug.Log("Keyboard attack takeoff: "+planted);
-            replayVerified &= planted;
+            yield return CheckKeyboardJump(lab,keys);
             InputSystem.RemoveDevice(keys);
             lab.Trial.Begin(Drill.Front, true, 4);
             for (int i = 0; i < 130; i++)

@@ -181,7 +181,7 @@ namespace ProjectVolley
                 }
             }
             // A standing hitter has no penultimate stride. Shift the hips
-            // back and start the arm swing while the jump key is held.
+            // back and start the arm swing while awaiting the plant.
             bool stationary = Player.Speed < .7f && stepBlend <= .01f && input.Move.sqrMagnitude < .01f;
             if (plantTicks == 0)
                 standingLoad = Mathf.MoveTowards(standingLoad,stationary && waitingForPlant ? 1 : 0,7*Dt);
@@ -726,25 +726,25 @@ namespace ProjectVolley
             if (Easy && IsAttack)
                 return Player.Grounded && Report.jumps==0 ?
                     "Shift + W 助跑 · 点空格起跳 · 空中左扣右吊" : "空中左键扣球 · 右键轻吊";
+            if (block && Player.Pushing) return "蹬地起跳 · 按住左键封网";
             if (Easy && block)
-                return Drill==Drill.MoveBlock ? "D 向右并步 · 左键架臂 · 松空格起跳封网" :
-                    "按住左键架臂 · 松空格起跳封网";
+                return Drill==Drill.MoveBlock ? "D 向右并步 · 左键架臂 · 按空格起跳封网" :
+                    "按住左键架臂 · 按空格起跳封网";
             if (Drill == Drill.MoveBlock && Player.Feet.x < 1.3f && Remaining > 0.82f)
                 return "先按 D 向右并步约半秒，松开制动";
             if (Player.Grounded && Report.jumps == 0)
             {
+                if (IsAttack && plantTicks > 0) return "最后一步下沉 · 准备挥臂";
                 if (Remaining < 0.08f) return "起跳偏晚 · R 重试";
                 if (IsAttack)
                 {
                     if (Remaining > 1.58f) return "球一抛出，准备按住 Shift + W 助跑";
                     if (Remaining > 0.83f) return "按住 Shift + W · 左、右、左三步上步";
-                    if (plantTicks > 0) return "最后一步下沉 · 准备挥臂";
-                    if (Remaining <= .54f) return "松空格全力起跳 · 空中左扣右吊";
-                    return waitingForPlant ? "最后一步制动 · 准备松空格" : "最后一步按空格 · 松开后下沉起跳";
+                    if (Remaining <= .54f) return "按空格全力起跳 · 空中左扣右吊";
+                    return "最后一步制动 · 准备按空格";
                 }
-                if (Remaining <= 0.45f) return "现在松开空格起跳！";
-                if (Player.Charging) return "保持空格 · 准备松开";
-                if (Remaining < 0.97f) return "准备封网 · 松开空格全力起跳";
+                if (Remaining <= 0.45f) return "现在按空格起跳！";
+                if (Remaining < 0.97f) return "按住左键架臂 · 准备起跳";
                 return block ? "准备起跳封网" : "准备起跳 · 先看球";
             }
             if (block) return "按住左键架臂 · 随起跳伸手";

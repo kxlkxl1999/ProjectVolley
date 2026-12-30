@@ -1004,7 +1004,10 @@ namespace ProjectVolley
                 }
                 if(worst<=.00001f)break;
                 // Leave an exceptional jam to the ordinary contact sweep.
-                turn=Vector3.ClampMagnitude(turn+correction,.21f);
+                // On a rolled spike the palm can outrun the ball for about
+                // four steps. Leave enough shoulder rotation for the longest
+                // finger before restoring the unloaded swing.
+                turn=Vector3.ClampMagnitude(turn+correction,.36f);
             }
             return turn;
         }
@@ -1039,7 +1042,8 @@ namespace ProjectVolley
             float age=Clock-c.Time;
             if(Impact==null || age<=0 || age>=.128f || Rigs==null){strikeContact=null;return;}
             var body=Rigs[c.player].Body;
-            if(c==Impact && age<.036f && (nearBall&(1<<c.player))!=0 && Rules.Live &&
+            float release=strikeTurn.sqrMagnitude>.105f*.105f ? .064f : .036f;
+            if(c==Impact && age<release && (nearBall&(1<<c.player))!=0 && Rules.Live &&
                 !Ball.SplitFlight && Ball.NetHits==impactNetHits && !Ball.Landed)
             {
                 currentSkin.Read(body);
@@ -1047,7 +1051,7 @@ namespace ProjectVolley
                     body.StrikeShoulder,strikeBall,Ball.SweepEnd,strikeTurn,null);
                 strikeBall=Ball.SweepEnd;
             }
-            body.TurnStrikeArm(strikeTurn*Mathf.SmoothStep(1,0,Mathf.InverseLerp(.036f,.128f,age)));
+            body.TurnStrikeArm(strikeTurn*Mathf.SmoothStep(1,0,Mathf.InverseLerp(release,.128f,age)));
         }
 
         private void Release(ContactEvent c,Vector3 velocity,Vector3 spin,bool extra=false)

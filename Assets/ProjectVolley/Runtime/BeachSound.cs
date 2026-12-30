@@ -165,8 +165,8 @@ namespace ProjectVolley
                 lastContact[contact.player]=contact.Time;
                 float impulse=(contact.outgoing-contact.incoming).magnitude;
                 int cue=g.Event switch {
-                    "发球"=>Serve,"扣球"=>Spike,"轻拍"=>Poke,"拦网"=>Block,
-                    "二传" when g.Players[contact.player].action==BeachAction.Set=>Set,
+                    "发球"=>Serve,"扣球" or "控制球"=>Spike,"轻拍"=>Poke,"拦网"=>Block,
+                    "二传" or "快传" when g.Players[contact.player].action==BeachAction.Set=>Set,
                     "一传" when g.Players[contact.player].action==BeachAction.HighPass=>Set,
                     "一传" or "二传" or "扑救"=>Pass,_=>Body
                 };

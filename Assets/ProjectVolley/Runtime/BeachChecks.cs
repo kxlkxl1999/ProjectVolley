@@ -175,6 +175,26 @@ namespace ProjectVolley
         // Wait after the cue, then issue a short tap. A second independent
         // delay precedes the intentional mouse click. No input on release
         // may start a second jump or turn a tap into a small hop.
+        private void VerifyPressJump()
+        {
+            foreach(bool easy in new[]{true,false})
+            foreach(var act in new[]{BeachAction.Pass,BeachAction.Set,BeachAction.Spike})
+            {
+                float at=-1,height=-1;
+                foreach(int release in new[]{-1,0,8,23})
+                {
+                    ArrangePlayer(act,easy,0,.70f);
+                    for(int i=0;i<45;i++)
+                        Step(new MotionInput {JumpDown=i==0,JumpUp=i==release});
+                    var p=Players[0];
+                    if(p.jumpAt<=0 || p.landAt<=Clock || at>0 && (at!=p.jumpAt || height!=p.jumpHeight))
+                        throw new InvalidOperationException($"Press jump {act}/{easy}, release={release}");
+                    at=p.jumpAt;
+                    height=p.jumpHeight;
+                }
+            }
+        }
+
         private void VerifyReactionCues()
         {
             foreach(int frames in new[]{11,15,21})
@@ -201,8 +221,9 @@ namespace ProjectVolley
             }
             ArrangePlayer(BeachAction.Spike,false,0,.83f);
             Step(new MotionInput{JumpDown=true});
-            if(PressForAttack || Gathering || Players[0].landAt>Clock)
-                throw new InvalidOperationException("Pro must still wait for release");
+            if(PressForAttack || Gathering)throw new InvalidOperationException("No Pro automatic gather");
+            for(int i=0;i<20;i++)Step(default);
+            if(Players[0].landAt<=Clock)throw new InvalidOperationException("Press without release must take off");
             ArrangePlayer(BeachAction.Set,true,.46f,.35f);
             if(!StandardPosition)throw new InvalidOperationException("Adjustable set outside green range");
             ArrangePlayer(BeachAction.Set,true,.83f,.35f);
@@ -814,6 +835,7 @@ namespace ProjectVolley
             new BeachMatch().VerifyReceiveChoices();
             new BeachMatch().VerifyPlayerReach();
             new BeachMatch().VerifyReactionCues();
+            new BeachMatch().VerifyPressJump();
             new BeachMatch().VerifyMovingSet();
             new BeachMatch {Auto=true}.VerifyTargets();
         }
@@ -957,6 +979,112 @@ namespace ProjectVolley
             if(sets==0 || maxYawError>9.1f) throw new InvalidOperationException("Beach setter release direction");
             if(serves!=rallies || longest<5 || swaps<2 || !counts.ContainsKey("扣球"))
                 throw new InvalidOperationException("No beach attack sequence");
+        }
+
+        // Replay a cross-shoulder pass at the brow in isolation. Earlier
+        // touches in a full match can diverge when the jump or block changes.
+        internal void ProbeOverheadWindow(string folder)
+        {
+            using var log=new System.IO.StreamWriter(System.IO.Path.Combine(folder,"setting.csv"));
+            log.WriteLine("mirror,shift,key,tap,green,tick,hand,probe,control,kind,vy,follow,delay,tip,apex,reason");
+            Auto=false;
+            PoseStep=()=>BeachCourt.PoseRigs(this,true);
+            foreach(int wing in new[]{1,-1})
+            foreach(float shift in new[]{0,-.09f,.09f})
+            foreach(int key in new[]{1,2,0})
+            foreach(int tap in new[]{53,65,71,74,77})
+            {
+                if(key==0 && tap!=71)continue;
+                Begin(true,true,2,903,true);
+                if(!Rules.Serve(2) || !Rules.Touch(1))throw new InvalidOperationException("Overhead setup");
+                Hits=2;
+                sideOfBall=0;
+                var p=Players[0];
+                p.Reset(new Vector3(.22f*wing,0,1.47f+shift),-99*wing);
+                p.controlYaw=-50*wing;
+                Players[1].Reset(new Vector3(-1.73f*wing,0,3.80f),180);
+                Ball.Launch(new Vector3(-.1985f*wing,5.7f,2.928f),new Vector3(.5166f*wing,-2.4775f,-1.869f),
+                    new Vector3(5.016f,4.693f*wing,3.726f*wing),true);
+                Plan(0);
+                for(int i=0;i<4;i++)Rigs[i].Reset(Players[i].feet,Players[i].yaw);
+                PoseStep();
+                bool green=false;
+                while(Tick<130 && Rules.Live && Impact==null)
+                {
+                    bool press=Tick+1==tap;
+                    if(press)green=StandardPosition;
+                    Step(new MotionInput{Pass=press && key==1,RightClick=press && key==2});
+                }
+                var c=Impact;
+                string first=LastAction;
+                float peak=Ball.Position.y;
+                while(c!=null && Tick<330 && Rules.Live && Impact==c)
+                {
+                    Step(default);
+                    peak=Mathf.Max(peak,Ball.Position.y);
+                }
+                bool follow=Impact!=c && Impact?.player==1;
+                if(key==0 ? c?.controlled==true : c?.player!=0 || !c.controlled || !green ||
+                    first!=(key==2 ? "快传" : "二传") || !follow)
+                    throw new InvalidOperationException($"Overhead response wing={wing}, z={shift}, key={key}, tick={tap}");
+                log.WriteLine(FormattableString.Invariant($"{wing},{shift},{key},{tap},{green},{c?.tick},{c?.hand},{c?.probe},{c?.controlled},{first},{c?.outgoing.y:F3},{follow},{(follow ? Tick-c.tick : 0)},{LastAction},{peak:F3},{Rules.Reason}"));
+            }
+        }
+
+        // The same high set, with real footwork and hand contacts. Vary the
+        // decision seed and defensive timing, not the outcome of the block.
+        internal void ProbePowerBlocks(string folder,int samples)
+        {
+            using var log=new System.IO.StreamWriter(System.IO.Path.Combine(folder,"power.csv"));
+            log.WriteLine("seed,easy,reaction,gap,attacker,kind,committed,hit,hand,h,v,vz,vy,netHeight,block,blockedAt,end,lag,faultHand,faultProbe,reason");
+            Auto=false;
+            PoseStep=()=>BeachCourt.PoseRigs(this,true);
+            int powers=0,blocked=0,fourthHits=0;
+            for(int n=0;n<samples;n++)
+            {
+                int seed=1342+n;
+                bool easy=(n&1)==0;
+                Begin(true,easy,0,seed);
+                float gap=.49f+n%4*.07f;
+                StartBandTest(gap,false);
+                int id=Receiver;
+                var hitter=Players[id];
+                hitter.Reset(Spot+Vector3.forward*.91f,180);
+                Players[id^1].Reset(new Vector3(-2.45f,0,1.68f),180);
+                for(int i=0;i<4;i++)Rigs[i].Reset(Players[i].feet,Players[i].yaw);
+                PoseStep();
+                int reaction=n%3==0 ? 22 : n%3==1 ? 30 : 42;
+                int jump=26+reaction;
+                int hit=0,block=0,hand=-2;
+                bool power=false;
+                float net=0,height=0;
+                string kind="";
+                Vector3 v=default;
+                while(Tick<165 && Rules.Live)
+                {
+                    Step(new MotionInput{JumpDown=Tick==jump, Held=Tick>=jump+5});
+                    if(hit==0 && LastActor==id)
+                    {
+                        hit=Tick;
+                        kind=Event;
+                        height=Ball.Position.y;
+                        power=hitter.powerAttack;
+                        hand=Impact?.hand ?? -2;
+                        v=Ball.Velocity;
+                    }
+                    if(hit==0)continue;
+                    if(net==0 && Ball.Position.z<=0)net=Ball.Position.y;
+                    if(LastActor==0 && Event=="拦网")block=Tick;
+                    if(LastActor>=0 && Tick>hit || Ball.Position.z< -1.45f)break;
+                }
+                if(power) powers++;
+                if(block>0 && power) blocked++;
+                if(Rules.Reason=="四次击球")fourthHits++;
+                log.WriteLine(FormattableString.Invariant($"{seed},{easy},{reaction},{gap:F2},{id},{kind},{power},{hit},{hand},{height:F3},{v.magnitude:F3},{v.z:F3},{v.y:F3},{net:F3},{block>0},{block},{Tick},{strikeTurn.magnitude:F3},{Brushes?[0].hand},{Brushes?[0].probe},{Rules.Reason}"));
+            }
+            Debug.Log($"Power attack sample {powers}/{samples}, blocks {blocked}, fourth hits {fourthHits}");
+            if(samples>=90 && (powers<.18f*samples || powers>.42f*samples || blocked<.25f*powers || fourthHits>0))
+                throw new InvalidOperationException("Power attacks or blocks out of range");
         }
 
         internal void ProbeEasySetAndSpike(string folder)

@@ -15,6 +15,7 @@ namespace ProjectVolley
         {
             public Vector3 feet,velocity,target,shotTarget;
             public float swingYaw,platformTurn,platformDrive;
+            public bool powerAttack,quickSet;
             public float yaw,squat,age,setLook;
             public Quaternion gaze;
             public string action;
@@ -198,7 +199,7 @@ namespace ProjectVolley
             {
                 var p=g.Players[i];
                 frame.actors[i]=new Actor{feet=p.feet,velocity=p.velocity,target=p.target,yaw=p.yaw,
-                    shotTarget=p.attackTo,swingYaw=p.shotYaw,platformTurn=p.platformTurn,platformDrive=p.platformDrive,
+                    shotTarget=p.attackTo,swingYaw=p.shotYaw,powerAttack=p.powerAttack,quickSet=p.quickSet,platformTurn=p.platformTurn,platformDrive=p.platformDrive,
                     squat=p.squat,age=g.Clock-p.meet,action=p.action.ToString(),setLook=g.SetLook(i),gaze=gaze[i]};
             }
             if(g.Event!=null && g.LastActor>=0)

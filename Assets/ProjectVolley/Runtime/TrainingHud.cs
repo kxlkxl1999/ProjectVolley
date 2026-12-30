@@ -47,7 +47,7 @@ namespace ProjectVolley
             Text(187, 54, 116, trial.Refeeding ? "存档来球" : camera, 15, Slate);
             Block(w - 284, 20, 262, 74, Dark);
             Text(w-266, 24, 240, $"Q   {r.mode}      G   {(auto ? "连续" : "单球")}      {(slow ? "0.25×" : "1.0×")}", 15, Mint);
-            string motion = p.Charging ? "屈膝" : !p.Grounded ? "腾空" : p.Active ? "并臂" :
+            string motion = p.Charging ? "屈膝" : p.Pushing ? "蹬地" : !p.Grounded ? "腾空" : p.Active ? "并臂" :
                 p.Speed > 3.3f ? "冲刺" : p.Speed > 0.1f ? "移动" : "站立";
             Text(w-266, 54, 245, $"{motion}    {p.Speed:F1} m/s    跳高 {100 * p.LastRise:0} cm", 15, White);
 
@@ -101,15 +101,15 @@ namespace ProjectVolley
                 Text(x,y+40,560,trial.Item.Feed,17,White);
                 Text(x,y+74,560,trial.IsAttack && trial.Easy ?
                     "Shift + W 助跑，点按空格起跳。空中左键扣球、右键轻吊。" :
-                    trial.IsAttack ? "Shift + W 助跑，按住空格，末步松开。空中左扣右吊。" :
+                    trial.IsAttack ? "Shift + W 助跑，末步按空格起跳。空中左扣右吊。" :
                     trial.Item.Controls,16,White);
                 Text(x,y+108,560,trial.Item.Focus,16,Yellow);
                 Text(x,y+146,560,trial.IsSet ? "1 / 2 / 3 / 4 / 6 选位置，7 二次进攻。锁定前右键点地或滚轮切换。" :
                     trial.IsServe ? "跳发可原地或助跑。左键抛球锁定步速，空格起跳，空中左键发球。" :
-                    trial.IsAttack && trial.Easy ? "Y 开关辅助。白线看走位，绿线可微调到位。起跳和出手时机自己判断。" :
-                    trial.IsAttack ? "末步松开空格，先下沉再全力起跳。助跑速度会影响高度。" :
+                    trial.IsAttack && trial.Easy ? "Y 开关辅助线。白线看走位，绿线可微调到位。点按空格，末步辅助起跳。" :
+                    trial.IsAttack ? "按下空格后先下沉再蹬地。助跑速度影响高度，长按只跳一次。" :
                     trial.IsDive ? "鱼跃先按空格起扑，空中点左键。极低远球用手背，侧扑用 A 或 D。" :
-                    "Shift 助跑，松开空格才起跳。Q 切模式，Pro 在触球前微调。",15,Slate);
+                    "Shift 助跑，按空格起跳，长按只跳一次。Q 切模式，Pro 在触球前微调。",15,Slate);
                 Text(x,y+180,560,"M 返回清单，P / N 换项目。R 重置，E 保持站位，G 连续。",15,Slate);
                 Text(x,y+217,560,"V 回放，C 定位触球。B 保存反馈与轨迹，L 查看本机存档。",15,Mint);
             }

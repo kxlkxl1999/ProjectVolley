@@ -172,6 +172,8 @@ namespace ProjectVolley
             Replay.FinishCurrent(Trial,Cameras[cameraIndex],slow);
             pendingTime = previousStep = 0;
             pending = default;
+            // An in-place restart also discards the preceding attack's plant.
+            if (!reset) Trial.Player.CancelCharge();
             Trial.Begin(drill, easy, 1.55f, reset);
             Trial.Report.round = Progress.Round;
             if (refeed?.drill == Trial.Report.drill) Trial.UseRecordedFeed(refeed,reset);
@@ -347,11 +349,20 @@ namespace ProjectVolley
             Capture(false);
         }
 
-        internal void PollJump(Keyboard keys, ref MotionInput target)
+        internal static void PollMotion(Keyboard k, Mouse m, ref MotionInput target)
         {
-            target.JumpDown |= keys.spaceKey.wasPressedThisFrame;
-            target.JumpUp |= keys.spaceKey.wasReleasedThisFrame;
-            if (!keys.spaceKey.isPressed && !target.JumpUp) Trial.ClearLostPress();
+            if (k != null)
+            {
+                target.Move = new Vector2((k.dKey.isPressed ? 1 : 0) - (k.aKey.isPressed ? 1 : 0),
+                                          (k.wKey.isPressed ? 1 : 0) - (k.sKey.isPressed ? 1 : 0));
+                target.Sprint = k.leftShiftKey.isPressed || k.rightShiftKey.isPressed;
+                // A press queues one tap for the next simulation tick. The paired
+                // flags keep the motor and recorded input format independent of key-up.
+                if (k.spaceKey.wasPressedThisFrame) target.JumpDown = target.JumpUp = true;
+            }
+            if (m == null) return;
+            target.Pass |= m.leftButton.wasPressedThisFrame;
+            target.Held = m.leftButton.isPressed;
         }
 
         private void Update()
@@ -414,7 +425,6 @@ namespace ProjectVolley
             {
                 resumeFromModal = false;
                 Capture(true);
-                if (k == null || !k.spaceKey.isPressed) Trial.ClearLostPress();
                 autoPause = Time.unscaledTime + 2f;
                 return;
             }
@@ -446,17 +456,13 @@ namespace ProjectVolley
                 else if (k.qKey.wasPressedThisFrame) Restart(Trial.Drill, !Trial.Easy);
                 else if (k.rKey.wasPressedThisFrame) Restart(Trial.Drill, Trial.Easy);
                 else if (k.eKey.wasPressedThisFrame) Restart(Trial.Drill, Trial.Easy, false);
-                pending.Move = new Vector2((k.dKey.isPressed ? 1 : 0) - (k.aKey.isPressed ? 1 : 0),
-                                          (k.wKey.isPressed ? 1 : 0) - (k.sKey.isPressed ? 1 : 0));
-                pending.Sprint = k.leftShiftKey.isPressed || k.rightShiftKey.isPressed;
-                PollJump(k,ref pending);
             }
+            bool locked = Cursor.lockState == CursorLockMode.Locked;
+            PollMotion(k,locked && !suppressMouse ? m : null,ref pending);
             if (m != null && !suppressMouse)
             {
-                if (Cursor.lockState == CursorLockMode.Locked)
+                if (locked)
                 {
-                    pending.Pass |= m.leftButton.wasPressedThisFrame;
-                    pending.Held = m.leftButton.isPressed;
                     if (m.rightButton.wasPressedThisFrame)
                     {
                         if (Trial.IsSet && !Trial.SetterLocked) pending.SetTarget = CourtTarget();
