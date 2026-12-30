@@ -32,23 +32,40 @@ if ($code -notin 0,1 -or !$status -or $status[-1] -notmatch '^24/24 recorded, 0 
     throw 'Incomplete review or outdated evidence'
 }
 Write-Output $status[-1]
-$metrics = Select-String -Path (Join-Path $runRoot 'fresh.jobs.log') -Pattern '^\w+ \d+$'
-if ($metrics.Count -lt 24 -or ($metrics.Line -match ' [1-9]\d*$')) { throw 'Incomplete or failed automatic checks' }
+$metrics = Select-String -LiteralPath (Join-Path $runRoot 'fresh.jobs.log') -Pattern '^\w+ \d+$'
+$jobs = @($metrics | ForEach-Object { $_.Line.Split(' ')[0] } | Sort-Object -Unique)
+if ($jobs.Count -lt 24 -or ($metrics.Line -match ' [1-9]\d*$')) { throw 'Incomplete or failed automatic checks' }
+foreach ($job in $jobs) {
+    if (!(Test-Path -LiteralPath (Join-Path $runRoot "fresh/metrics/$job.txt") -PathType Leaf)) {
+        throw "Missing automatic report $job"
+    }
+}
 $metadata = Join-Path $runRoot 'fresh/ProjectVolley.build.json'
 if ((Get-Content -Raw -LiteralPath $metadata | ConvertFrom-Json).buildId -ne $stamp.buildId) {
     throw 'Tested a different build'
 }
 $checks = @{
+    'fresh/final' = 'Beach controls PASS'
+    'fresh/boundary' = 'Beach boundary PASS'
     'keyboard' = 'Replay check complete: True'
     'shiptraining' = 'Replay check complete: True'
+    'standard' = 'Beach standard PASS'
+    'standardB' = 'Beach standard PASS'
     'shipstd' = 'Beach standard PASS'
     'shipcheck' = 'Beach feedback PASS'
+    'guideRun' = 'Guide check PASS'
     'guideZip' = 'Guide check PASS'
     'modes' = 'Mode selection PASS'
 }
 foreach ($item in $checks.GetEnumerator()) {
     if (!(Select-String -Quiet -LiteralPath (Join-Path $runRoot ($item.Key+'.player.log')) -SimpleMatch $item.Value)) {
         throw "Missing player test $($item.Key)"
+    }
+}
+foreach ($sample in 'pro','easy','early','late','return','shots','lateShots') {
+    $log = Join-Path $runRoot "fresh/$sample.log"
+    if (!(Select-String -Quiet -LiteralPath $log -SimpleMatch 'Replay check complete: True')) {
+        throw "Missing motion test $sample"
     }
 }
 $expected = (Get-Content -LiteralPath (Join-Path $runRoot 'zip.sha256') -Raw).Trim()

@@ -113,7 +113,12 @@ def inspect(path):
             assert primary and stroke["player"] == s["last"] == primary["player"]
             assert not stroke["controlled"]
             if stroke["block"]:
-                assert primary["block"] and stroke["hand"] in (0, 1)
+                assert primary["block"] and s["touches"] == 1 and stroke["hand"] in (-1, 0, 1)
+                # An uninterrupted block can also glance off the head or torso.
+                dt = s["tick"] + stroke["fraction"] - primary["tick"] - primary["fraction"]
+                assert -.0001 <= dt <= .060 * report["physicsHz"] + .001
+                if stroke["hand"] == -1:
+                    assert 0 <= stroke["probe"] < 17 + 2 * 27 and not stroke.get("fault")
             else:
                 # The primary contact can be a passive hit on the body,
                 # followed by another patch during the same movement.
@@ -130,8 +135,13 @@ def inspect(path):
                           and s["tick"] - primary["tick"] - primary["fraction"] < .030 * report["physicsHz"] + .001)
                 if stroke["hand"] >= 0 and primary["hand"] >= 0 and not follow:
                     action = s["actors"][s["last"]]["action"]
-                    assert primary["probe"] < 32 and (action in ("Dive", "Pass") or
-                                                      action == "Set" and not primary["controlled"])
+                    soft_hand = primary["probe"] < 32 and (action in ("Dive", "Pass") or
+                                action == "Set" and not primary["controlled"])
+                    # A shank can reach the other hand on the same first dig.
+                    forearm_glance = (not primary["controlled"] and s["touches"] == 1
+                                      and primary["probe"] >= 32
+                                      and stroke["hand"] == 1 - primary["hand"])
+                    assert soft_hand or forearm_glance
                 if s["touches"] > 1:
                     adjacent = (primary["hand"] == stroke["hand"] >= 0
                                 and (primary["probe"] < 32 or follow) and stroke["probe"] < 32)
@@ -159,6 +169,19 @@ def inspect(path):
         else:
             assert i != previous["actor"] or previous["action"] == "拦网"
             assert not (previous["action"] == "发球" and s["action"] == "拦网")
+            # A block may ricochet from the wrist onto the head. Check
+            # primary contacts as well as brushes: otherwise mislabelling
+            # the head as a new team touch would bypass the brush checks.
+            if (i == previous["actor"] and previous["action"] == "拦网"
+                    and "impact" in previous and "impact" in s and "net" in s):
+                first, second = previous["impact"], s["impact"]
+                dt = (s["tick"] - previous["tick"] + second["fraction"] - first["fraction"])
+                a, b = previous["actors"][i], s["actors"][i]
+                if (a["action"] == b["action"] == "Block" and b["age"] >= a["age"]
+                        and min(a["feet"]["y"], b["feet"]["y"]) > 0
+                        and previous["net"]["recent"]["start"] == s["net"]["recent"]["start"]
+                        and second["hand"] == -1 and not second["controlled"]):
+                    assert dt > .060 * report["physicsHz"], (s["tick"], "split block")
         count = 0 if previous is None else 1 if i//2 != previous["actor"]//2 else count+1
         assert count <= 3 and count == s["touches"]
         previous = s
