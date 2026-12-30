@@ -55,6 +55,40 @@ def vec(v):
     return np.array([v[c] for c in "xyz"])
 
 
+def restore_sweep(hit, start, end, shoulder, k, hz):
+    """Return the pre-recoil sweep and its error against the recorded rig.
+
+    The keyframe is after the impulse. Check the struck pad against the
+    independently recorded release velocity. For neighbouring pads the
+    twist about the shoulder-to-pad axis is unknown, so approximate with
+    the shortest rigid rotation. Never change the post-contact samples.
+    """
+    finish = vec(hit["surfaceTo"])
+    err = np.linalg.norm(vec(hit["surfaceFrom"]) - start[k])
+    if k < 42 or not hit.get("controlled") or not hit.get("releaseSurfaceVelocity"):
+        return end, max(err, np.linalg.norm(finish - end[k]))
+    speed = vec(hit["surfaceVelocity"])
+    release = vec(hit["releaseSurfaceVelocity"])
+    if np.array_equal(speed, release):
+        return end, max(err, np.linalg.norm(finish - end[k]))
+
+    left = (1 - hit["fraction"]) / hz
+    expected = finish + (release - speed) * left
+    err = max(err, np.linalg.norm(end[k] - expected),
+              np.linalg.norm(start[k] + speed / hz - finish))
+    u, v = end[k] - shoulder, finish - shoulder
+    err = max(err, abs(np.linalg.norm(u) - np.linalg.norm(v)))
+    u, v = u / np.linalg.norm(u), v / np.linalg.norm(v)
+    axis = np.cross(u, v)
+    if u @ v < .97:  # recoil rotation is limited to 0.21 rad
+        raise ValueError("Invalid strike rotation")
+    arm = end[42:] - shoulder
+    cross = np.cross(axis, arm)
+    sweep = end.copy()
+    sweep[42:] += cross + np.cross(axis, cross) / (1 + u @ v)
+    return sweep, err
+
+
 def inspect(path):
     # Preserve precision at contact while skipping distant frames on long rallies.
     with gzip.open(path, "rt", encoding="utf-8-sig") as src:
@@ -87,14 +121,12 @@ def inspect(path):
         actor, step, t = s["actor"], s["tick"], hit["fraction"]
         assert (states[i-1]["tick"] == step-1 and hit["tick"] == step and hit["player"] == actor)
         a, b = pads[i-1, actor], pads[i, actor]
+        k = hit["probe"]+42*hand
+        b, err = restore_sweep(hit, a, b, xyz[i, actor, 31], k, hz)
         ball = vec(hit["point"])
         delta = ball-(a+t*(b-a))
         dist = np.linalg.norm(delta, axis=1)
         gap = 1000*(dist-radii-BALL)
-        k = hit["probe"]+42*hand
-        # Reconstruct the limb endpoints from bone transforms, not the recorded sweep.
-        err = max(np.linalg.norm(vec(hit["surfaceFrom"])-a[k]),
-                  np.linalg.norm(vec(hit["surfaceTo"])-b[k]))
         if err > .0002 or abs(radii[k]-hit["radius"]) > .00001 or gap[k] > .2:
             raise ValueError(f"{path.name} t{step} probe {k} mismatch {err*1000:.4f} mm")
         # These are free, moving contacts. The direction of the impulse
@@ -105,7 +137,8 @@ def inspect(path):
         required = float((vec(hit["outgoing"])+vec(hit["incoming"])) @ norm)*.5
         speed = (b-a)*hz
         contact_speed = float(speed[k] @ norm)
-        post_exit = float((vec(hit["outgoing"])-speed[k]) @ (delta[k]/max(dist[k], 1e-8)))
+        exit_velocity = vec(hit["releaseSurfaceVelocity"]) if hit.get("releaseSurfaceVelocity") else speed[k]
+        post_exit = float((vec(hit["outgoing"])-exit_velocity) @ (delta[k]/max(dist[k], 1e-8)))
         neighbourhood = pads[max(0, i-3):i+3, actor][:, gap <= 40]
         best = float(np.max(np.diff(neighbourhood, axis=0)*hz @ norm))
         close = gap <= 12
