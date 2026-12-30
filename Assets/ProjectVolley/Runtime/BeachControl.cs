@@ -170,7 +170,9 @@ namespace ProjectVolley
             float span=Mathf.Clamp(Until,0,StepTime);
             var residual=desired-v*Mathf.Min(span,.5f*v.magnitude/14.8f);
             bool set=Need==BeachAction.Set;
-            float extend=set ? .29f : .45f;
+            // A short set can finish during the last supported step. With
+            // little time left the hands alone cover a smaller distance.
+            float extend=set ? Mathf.Lerp(.29f,.45f,Mathf.InverseLerp(.12f,.34f,span)) : .45f;
             float range=extend+RangeToStop(span,0,StepSpeed);
             if(set)
             {

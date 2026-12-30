@@ -205,6 +205,8 @@ namespace ProjectVolley
                 throw new InvalidOperationException("Pro must still wait for release");
             ArrangePlayer(BeachAction.Set,true,.46f,.35f);
             if(!StandardPosition)throw new InvalidOperationException("Adjustable set outside green range");
+            ArrangePlayer(BeachAction.Set,true,.83f,.35f);
+            if(!StandardPosition)throw new InvalidOperationException("Reachable last set step outside green range");
             ArrangePlayer(BeachAction.Set,true,1.25f,.35f);
             if(StandardPosition)throw new InvalidOperationException("Unreachable set indicated green");
         }
@@ -1046,6 +1048,8 @@ namespace ProjectVolley
                         break;
                     }
                 }
+                if(easy && press && Mathf.Abs(distance)<=.83f && (attack ? jumpGreen : clickGreen)!=true)
+                    throw new InvalidOperationException($"Reachable position not green {act}, wing {wing}, offset {offset}");
                 if(easy && press && (attack ? jumpGreen : clickGreen)==true &&
                     (c?.player!=0 || !c.controlled || (attack ? inside!=true : c.outgoing.y<4.5f)))
                     throw new InvalidOperationException($"Unplayable green {act}, wing {wing}, offset {offset}");
