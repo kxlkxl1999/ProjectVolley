@@ -573,8 +573,13 @@ namespace ProjectVolley
                     else if(g.Serving && g.Tossed && Mathf.Abs(g.UntilServe)<.025f || r.Live && Mathf.Abs(g.Until)<.021f)
                     {
                         int pick=g.Serving ? r.Server : g.Receiver;
-                        var p=g.Players[pick];
-                        debug.AppendLine($"  approach {pick} {p.action} at {g.Tick} gap={g.Gap(p):F3} ball={g.Ball.Position:F2} root={p.feet:F2} hand={c.rigs[pick].RightHand:F2}");
+                        // A deflection can leave no assigned receiver. Skip only the
+                        // approach log, keeping the step, yields and replay checks intact.
+                        if((uint)pick<(uint)g.Players.Length)
+                        {
+                            var p=g.Players[pick];
+                            debug.AppendLine($"  approach {pick} {p.action} at {g.Tick} gap={g.Gap(p):F3} ball={g.Ball.Position:F2} root={p.feet:F2} hand={c.rigs[pick].RightHand:F2}");
+                        }
                     }
                     if(i%240==0)yield return null;
                 }
