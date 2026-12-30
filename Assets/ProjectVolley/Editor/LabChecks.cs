@@ -83,7 +83,8 @@ namespace ProjectVolley.Editor
         public static void BuildWindows()
         {
             VerifyTraining();
-            string folder = "Builds/v" + PlayerSettings.bundleVersion;
+            // Keep release paths untouched until the reviewed package is promoted.
+            string folder = Path.Combine("Artifacts", "Candidates", "v" + PlayerSettings.bundleVersion);
             Directory.CreateDirectory(folder);
             var report = BuildPipeline.BuildPlayer(new[] { Scene }, folder + "/ProjectVolley.exe",
                 BuildTarget.StandaloneWindows64, BuildOptions.None);

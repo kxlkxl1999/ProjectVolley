@@ -144,7 +144,7 @@ namespace ProjectVolley
                 trial.CameraIndex = 0;
                 foreach (var drill in new[] { Drill.Front, Drill.SetHigh, Drill.Block,
                              Drill.Spike, Drill.Tip, Drill.Dive, Drill.Pancake,
-                             Drill.UnderServe, Drill.FloatServe, Drill.JumpPower })
+                             Drill.UnderServe, Drill.OverServe, Drill.FloatServe, Drill.JumpFloat, Drill.JumpPower })
                 {
                     trial.Begin(drill, true, 0);
                     int due = Mathf.RoundToInt(trial.Report.predictedTime / TrainingTrial.Dt);
@@ -161,6 +161,10 @@ namespace ProjectVolley
                                 Pass = drill == Drill.Front ? i == 124 : n == 20,
                                 Held = block
                             });
+                        // The hand lift precedes the flight clock. At toss release
+                        // the jump serve also recomputes its strike time from the run.
+                        if (trial.IsServe && !trial.WaitingServe && trial.Clock == 0)
+                            due = i + 1 + Mathf.RoundToInt(trial.Report.predictedTime / TrainingTrial.Dt);
                         lab.Present(TrainingTrial.Dt);
                         if (drill == Drill.Front && (n == 12 || n == 6))
                         {
@@ -170,9 +174,9 @@ namespace ProjectVolley
                             Shot(n == 12 ? "receive-before-pov" : "receive-joined-pov");
                         }
                     }
-                    if (!trial.Report.contacted)
+                    if (!trial.Report.contacted || trial.IsServe && !trial.Report.passed)
                     {
-                        Debug.LogError("No contact for rig preview: " + drill);
+                        Debug.LogError($"No successful contact for rig preview: {drill} clock={trial.Clock:F3} expected={trial.Report.predictedTime:F3}");
                         ok = false;
                         continue;
                     }

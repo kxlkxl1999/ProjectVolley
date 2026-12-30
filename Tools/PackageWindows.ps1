@@ -3,13 +3,13 @@ param([string]$Suffix = '')
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$artifacts = Join-Path $root 'Artifacts'
+$artifacts = Join-Path $root 'Artifacts\Candidates'
 if ($Suffix -notmatch '^[A-Za-z0-9._-]*$') { throw 'Invalid package suffix' }
 $version = (Select-String -LiteralPath (Join-Path $root 'ProjectSettings\ProjectSettings.asset') -Pattern '^  bundleVersion: ([\d.]+)$').Matches.Groups[1].Value
 if (-not $version) { throw 'No build version' }
-$build = Join-Path $root "Builds\v$version"
+$build = Join-Path $artifacts "v$version"
 $stamp = Get-Content -Raw -LiteralPath (Join-Path $build 'ProjectVolley.build.json') | ConvertFrom-Json
-if ($stamp.version -ne $version -or $stamp.buildId -notmatch '^[0-9a-f]{32}$' -or
+if ($stamp.modified -or $stamp.version -ne $version -or $stamp.buildId -notmatch '^[0-9a-f]{32}$' -or
     $stamp.codeSha256 -ne (Get-FileHash -LiteralPath (Join-Path $build 'ProjectVolley_Data\Managed\Assembly-CSharp.dll')).Hash) {
     throw 'Release manifest does not match the player'
 }

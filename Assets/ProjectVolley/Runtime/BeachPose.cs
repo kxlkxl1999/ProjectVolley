@@ -27,7 +27,7 @@ namespace ProjectVolley
         private bool airborne,blockJump,plantedDive,carryingSwing;
         private Vector3 balance;
         private float slowLift,settingSide,sideVelocity;
-        internal bool allowCrownSet;
+        internal bool allowCrownSet,quickDelivery;
         private float approach,tossTime,strokeStamp,loadAt,strokeLoad,arcRate;
         private float driveClock,plantSpan,plantDepth,swingAdvance,swingAdjustedAt;
         private float driveSpan,startCentre,startRate,previousCentre,previousRate;
@@ -440,7 +440,7 @@ namespace ProjectVolley
                 if(saving>0) Body.CarryBeachShoulders(recover);
             }
             else if (block || setting)
-                Body.BeachOverhead(local,age,net,block,slowLift,settingSide);
+                Body.BeachOverhead(local,age,net,block,slowLift,settingSide,quickDelivery);
             else if (hit)
             {
                 if (action==BeachAction.Serve && grounded)
@@ -1328,7 +1328,7 @@ namespace ProjectVolley
             }
         }
 
-        internal void BeachOverhead(Vector3 target,float age,float weight,bool block,float lift,float settingSide)
+        internal void BeachOverhead(Vector3 target,float age,float weight,bool block,float lift,float settingSide,bool quick=false)
         {
             if(weight<=0) return;
             float push=Ramp(age,-.048f,.115f);
@@ -1400,9 +1400,16 @@ namespace ProjectVolley
                 h+=lift*.102f*(Ramp(age,-.046f,.045f)-.47f);
                 // Cushion behind the ball. The finger pads must already
                 // be driving towards the partner when the ball departs.
-                float send=Ramp(age,-.057f,.088f);
+                // Redirect a quicker set from the wrists. Keep the same
+                // meeting point, then follow a flatter line with a shorter
+                // upward extension. Blend out before the arms come down.
+                float snap=quick ? (Ramp(age,-.044f,.068f)-Ramp(0,-.044f,.068f))*
+                    Ramp(age,.238f,.118f) : 0;
+                float send=Ramp(age,-.057f,.088f)+.24f*snap;
+                h-=.043f*snap;
+                push+=.18f*snap;
                 RaiseArms(weight,weight,forward-.068f-.009f*give+.145f*send,side,h,HandShape.Set,push,true);
-                OpenSetHands(weight,push,0,0,Ramp(age,-.152f,-.01f),Vector3.right*(17*send));
+                OpenSetHands(weight,push,0,0,Ramp(age,-.152f,-.01f),Vector3.right*(17*send+13*snap));
 
                 // If the set drifts outside the window, open the near
                 // palm above that shoulder. The far arm stays in front

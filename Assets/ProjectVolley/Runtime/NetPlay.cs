@@ -454,11 +454,18 @@ namespace ProjectVolley
             float age = Clock - swingStart;
             if (IsAttack)
             {
-                // A late press can shorten the already loaded backswing.
-                // Take up the difference over several samples, so the
-                // forearm still passes smoothly from draw to acceleration.
                 float catchup = Mathf.Max(0,Report.clickTime-swingStart-.036f);
-                if (swingStart>=0) age -= catchup*Ease(Clock-Report.clickTime,.062f,0);
+                if (swingStart>=0 && catchup>0)
+                {
+                    // On a late spike the arms are already moving. Take up
+                    // more of the lag during the draw, before the guide arm
+                    // folds and the striking elbow opens together. Both
+                    // curves return to the same stroke and speed at 62 ms.
+                    float u = Mathf.InverseLerp(0,.062f,Clock-Report.clickTime);
+                    float late = stretch || isRightAction ? 0 : Ease(catchup,.024f,.056f);
+                    float lag = (1-u)*(1-u)*(1+(2-late)*u);
+                    age -= catchup*lag;
+                }
                 ApproachPose(swingStart < 0 ? -1 : age);
             }
             if (netRole == NetRole.Blocker)

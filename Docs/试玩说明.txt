@@ -1,4 +1,4 @@
-ProjectVolley  /  技术试打与单球回放  /  Windows x64  0.10.18
+ProjectVolley  /  技术试打与单球回放  /  Windows x64  0.10.19
 
 请先完整解压，再双击 ProjectVolley.exe。保留旁边所有数据目录和运行库。
 
@@ -28,6 +28,7 @@ Easy 球路辅助
     双方在网前自动收步，球员触网不失分。球撞网、碰杆和网下球仍判定。
     左键接球或扣球，Shift + 方向 + 左键扑救，进攻时空中右键轻拍，网前按住左键拦网。
     对面 AI 在能起跳进攻时约有三成会重扣。看对面二传找攻手，跟到网前，按空格并按住左键封网。
+    短跟随会在网前准备拦网时抬眼追球。Pro 二传时若提示按早，松开鼠标，等球落近后再点一次。
     搭档接起第一球后，左键传高球，右键传快球。跳传按键相同。搭档赶不到快球时改传高球。
     防守失位或球太低时，两键都可用前臂垫高。扣球后会调整随挥路径，减少指尖再碰球引起的四击误判。
     Easy 接球时，球员会按来球调整脚步、下蹲与手臂。来不及合臂时，贴身触球也有机会救起。
@@ -140,7 +141,7 @@ Easy 球路辅助
     只显示当前发行包的反馈。要复查旧版，请打开原来的游戏包。
 
 记录目录
-    %USERPROFILE%\AppData\LocalLow\ProjectVolley\ProjectVolley\Releases\v0.10.18\<构建编号>\Feedback
+    %USERPROFILE%\AppData\LocalLow\ProjectVolley\ProjectVolley\Releases\v0.10.19\<构建编号>\Feedback
     每条意见有 JSON、同名 .jsonl.gz 逐帧轨迹和可选 WAV。构建编号见 ProjectVolley.build.json。
     反馈框点「查看本地目录」可以找到这些文件。不要在未保存时按 Esc。
 

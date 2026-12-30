@@ -9,7 +9,7 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 if (!$Build) {
     $version = (Select-String -LiteralPath (Join-Path $root 'ProjectSettings/ProjectSettings.asset') -Pattern '^  bundleVersion: ([\d.]+)$').Matches.Groups[1].Value
-    $Build = Join-Path $root "Builds/v$version"
+    $Build = Join-Path $root "Artifacts/Candidates/v$version"
 }
 $Build = (Resolve-Path -LiteralPath $Build).Path
 $player = Join-Path $Build 'ProjectVolley.exe'

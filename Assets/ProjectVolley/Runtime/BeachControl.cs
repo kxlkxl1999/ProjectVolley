@@ -45,6 +45,7 @@ namespace ProjectVolley
             walking=keepBearing=Steer=false; lastLook=suppressLook=manualPitch=-10;
             releaseLow=lowLook=0;
             lastLookHits=-1;
+            earlySetHit=-1;
             platformRead=-1;
             recoveryHit=-1;turnEnd=carryPanUntil=-1;recoveryMouse=Vector2.zero;
             AssistedMove=Intent=Vector3.zero;
@@ -94,6 +95,12 @@ namespace ProjectVolley
         private float StepTime => Easy ? .48f : .37f;
         private float PlayLead(BeachAction act) => High(act) ? (Easy ? .58f : .46f) :
             act==BeachAction.Dive ? (Easy ? .57f : .415f) : (Easy ? .64f : .50f);
+
+        private int earlySetHit=-1;
+        private float earlySetUntil;
+        internal string SetPressHint => earlySetHit==Hits && Clock<earlySetUntil && IsSecondBall &&
+            Need==BeachAction.Set && Players[0].turn!=Hits ?
+            (Until>PlayLead(Need) ? "按早了，松开后等球落近再点" : "现在松开再点，左键高球 / 右键快球") : null;
 
         // The player still chooses when to jump and swing. A tap within
         // reach can be buffered while the last step finishes.
@@ -294,6 +301,14 @@ namespace ProjectVolley
 
         private void ReadLook(Runner p,MotionInput input)
         {
+            // Observe the press edge only. The actual stroke still needs
+            // a fresh click inside Human's normal play window.
+            if(!Easy && (input.Pass || input.RightClick) && IsSecondBall && Need==BeachAction.Set &&
+                p.turn!=Hits && p.recover<=Clock && Until>PlayLead(Need))
+            {
+                earlySetHit=Hits;
+                earlySetUntil=Clock+.58f;
+            }
             bool move=input.Move.sqrMagnitude>.01f;
             bool serve=Serving && Rules.Server==0 && Tossed;
             bool block=Rules.Live && p.Air && Mathf.Abs(p.feet.z)<1.18f && Rules.LastTeam==1 && input.Held;
@@ -525,6 +540,20 @@ namespace ProjectVolley
             return true;
         }
 
+        private bool WatchBlock(Runner p)
+        {
+            if(!Rules.Live || Mathf.Abs(p.feet.z)>1.45f || Rules.LastServe)return false;
+            if(Rules.LastBlock)return Rules.LastPlayer==0 && Clock-hitAt<1.05f;
+            if(Rules.LastTeam!=1)return false;
+            if(Rules.Touches==3)return p.action==BeachAction.Block && Clock-hitAt<.18f;
+            if(GoalTeam!=1 || Crossed)return false;
+            // Start as the ball drops to a nearby setter. Waiting for
+            // the jump leaves too little time to see the rising set.
+            if(Need==BeachAction.Set)return Until<.47f && Mathf.Abs(Goal.z)<2.5f &&
+                Mathf.Abs(Goal.x-p.feet.x)<2.7f;
+            return Need==BeachAction.Spike && (Blocker==0 || Mathf.Abs(Goal.x-p.feet.x)<1.4f);
+        }
+
         internal void UpdatePlayerEye(Vector3 eye)
         {
             UpdateGaze(eye);
@@ -538,19 +567,23 @@ namespace ProjectVolley
             float lift=0;
             var p=Players[0];
             bool closeSet=Need==BeachAction.Set && Flat(Spot-p.feet).sqrMagnitude<1;
-            if((Need==BeachAction.Set || Need==BeachAction.Spike) &&
+            bool block=WatchBlock(p);
+            if(block || (Need==BeachAction.Set || Need==BeachAction.Spike) &&
                 Until>0 && Until<(closeSet ? 1.25f : .95f) && LocalPlay(p))
             {
                 var rel=Ball.Position-eye;
-                if(rel.y>.35f && rel.y>Flat(rel).magnitude)
+                float depth=Vector3.Dot(Face(ViewYaw),rel);
+                if(block ? rel.y>.1f && depth>.04f && Mathf.Abs(Vector3.Dot(Right(ViewYaw),rel))<1.3f*depth+.4f :
+                    rel.y>.35f && rel.y>Flat(rel).magnitude)
                 {
                     // A ball just behind the crown can be above the frame
                     // even at modest elevation. Use depth along the gaze.
-                    float depth=Vector3.Dot(Face(ViewYaw),rel);
                     float angle=Mathf.Atan2(rel.y,depth)*Mathf.Rad2Deg;
                     float nearEdge=Mathf.SmoothStep(0,1,Mathf.InverseLerp(23,34,angle+gazePitch));
-                    lift=nearEdge*Mathf.Clamp(gazePitch+Mathf.Min(76,angle-16),0,42);
-                    if(Clock<lookDownUntil)
+                    float target=Mathf.Min(76,angle-16);
+                    if(block && !Rules.LastBlock)target=Mathf.Max(16,target);
+                    lift=nearEdge*Mathf.Clamp(gazePitch+target,0,block ? 68 : 42);
+                    if(Clock<lookDownUntil && (!block || lift>=overheadLift))
                     {
                         lift=overheadLift;
                         liftRate=0;

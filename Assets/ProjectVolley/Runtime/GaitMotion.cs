@@ -49,7 +49,8 @@ namespace ProjectVolley
         private readonly bool sand;
         internal GaitMotion(bool sand=false) => this.sand=sand;
         internal float SandSupport { get; private set; }
-        private float sandYaw;
+        private float sandYaw,sandBrakeWeight;
+        private const float SandPlantTime=.128f;
         private bool runningBack, sandPlant,sandReceive;
 
         private readonly Foot[] feet = new Foot[2];
@@ -96,7 +97,7 @@ namespace ProjectVolley
         // footwork reference must wait for a shoe to load again. Existing
         // drive and planned jumps already have their own support model.
         internal bool CoastOnRelease => airborne && steadyRelease;
-        internal bool SandBrake => sand && !sandPlant &&
+        internal bool SandBrake => sand && sandBrakeWeight>0 &&
             ((airborne || absorb<release) && redirect || sandReceive && velocity.sqrMagnitude>4);
         internal bool FinishingSet => setterChase && (airborne || absorb<.202f && absorb<release);
         private float followSet;
@@ -217,6 +218,7 @@ namespace ProjectVolley
         {
             origin = root;
             sandYaw = yaw;
+            sandBrakeWeight=1;
             runningBack=false;
             SandSupport = 0;
             facing = yaw;
@@ -312,7 +314,12 @@ namespace ProjectVolley
             // A reset or a recorded start can put the same rig on another court mark.
             if ((player.Feet-origin).sqrMagnitude > .16f) Reset(player.Feet,yaw);
             origin = player.Feet;
-            sandPlant=sand && player.Grounded && sandJump>=0 && sandJump<=.128f;
+            sandPlant=sand && player.Grounded && sandJump>=0 && sandJump<=SandPlantTime;
+            // The jump takes over the feet immediately, but the preceding
+            // stop can still hold the pelvis well ahead of the motor. Hand
+            // that offset over during the push, even on a late jump command.
+            if(sand) sandBrakeWeight=Mathf.MoveTowards(sandBrakeWeight,
+                sandPlant || !player.Grounded ? 0 : 1,dt/SandPlantTime);
             sandReceive=sand && receive && !sandPlant;
             if (pending)
             {
@@ -882,11 +889,14 @@ namespace ProjectVolley
                 // Lowering the arms can finish earlier than the stop. Keep
                 // lateral momentum through that pose change while releasing
                 // the vertical allowance for the low passing platform.
-                float follow=airborne ? 1 : 1-Ease((absorb-.045f)/.285f);
+                // A braking landing already eases the mass back to the
+                // stance over its own release time. A second fade tied to
+                // arm swing would pull it back before the next step lands.
+                float follow=airborne || brakeLanding ? 1 : 1-Ease((absorb-.045f)/.285f);
                 var carried=shift*Mathf.Lerp(strength,1,follow);
                 float weight=sandReceive ? (airborne ? 1 : 1-Ease(absorb/.115f)) : 0;
                 carried.y=shift.y*(brakeLanding && !airborne ? 1 : Mathf.Lerp(strength,1,weight));
-                return carried;
+                return sandBrakeWeight>=1 ? carried : Vector3.Lerp(shift*strength,carried,Ease(sandBrakeWeight));
             }
             return shift*strength;
         }

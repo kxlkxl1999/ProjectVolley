@@ -386,7 +386,12 @@ namespace ProjectVolley
             bool late=High(Need) && Until<=.34f && Goal.y>2.46f && Rules.Touches==2;
             bool crowded=Need==BeachAction.Set && Sliding(mate) && Rules.Touches==1 &&
                 Flat(Spot-mate.feet).sqrMagnitude<.81f*.81f && Flat(p.feet-Spot).sqrMagnitude>.48f*.48f;
-            if(!late && !crowded)return;
+            // After an own block the setter may still be running away
+            // from the partner. If the ball is behind the intended set
+            // shoulder, take the extra descent time for a forearm save.
+            bool recoverBlock=Need==BeachAction.Set && Rules.LastBlock && Rules.LastPlayer==Receiver &&
+                Clock-p.landAt<.28f && Vector3.Dot(Face(p.setYaw),Flat(Goal-p.feet))<-.56f;
+            if(!late && !crowded && !recoverBlock)return;
             var reach=Forecast(.91f,out float dt);
             if(dt<.14f || reach.z*Forward(Receiver/2)>0)return;
             Need=BeachAction.Pass;
@@ -2028,6 +2033,7 @@ namespace ProjectVolley
                     time=QuickTime(b,ref dest,high);
                     quick=time<high;
                 }
+                p.quickSet=quick;
                 if(set && p.action==BeachAction.Set)
                 {
                     // A small wrist correction remains possible. A late change

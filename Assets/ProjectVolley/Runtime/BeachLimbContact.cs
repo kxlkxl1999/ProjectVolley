@@ -567,6 +567,16 @@ namespace ProjectVolley
                         Check(before.left.centres,currentSkin.left.centres,HandSurface.radii,0,HandSurface.radii.Length);
                         Check(before.right.centres,currentSkin.right.centres,HandSurface.radii,1,HandSurface.radii.Length);
                     }
+                    else if(!Impact.controlled && FirstPlatform() && Impact.probe>=HandSurface.Wrist)
+                    {
+                        // A shank off one forearm can enter the opposite hand
+                        // before both arms are clear. Keep the original arm
+                        // latched and resolve only the new passive contact.
+                        if(Impact.hand==1)
+                            Check(before.left.centres,currentSkin.left.centres,HandSurface.radii,0,HandSurface.radii.Length);
+                        else
+                            Check(before.right.centres,currentSkin.right.centres,HandSurface.radii,1,HandSurface.radii.Length);
+                    }
                 }
                 if(hit.id<0 || !BeforeNet(Mathf.Lerp(start,1,hit.time)) || !Ball.BeforeFloor(hit.time))break;
                 var c=new ContactEvent{tick=Tick,player=id,hand=hit.hand,probe=hit.probe,block=block,

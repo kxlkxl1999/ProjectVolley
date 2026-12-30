@@ -346,7 +346,7 @@ namespace ProjectVolley
                 {
                     a=far ? action+"   ·   "+step : "准备"+action;
                     b=attack ? game.Charging ? "起跳准备中" : "观察传球高度和对方拦网" :
-                        set ? "左键高球  /  右键快球，跳传同样操作" :
+                        set ? game.SetPressHint ?? "左键高球  /  右键快球，跳传同样操作" :
                         bump ? "球低或失位，左右键都可垫高球" :
                         dive ? "面向来球，留出扑救空间" :
                         !easy && score.LastTeam!=0 ? "鼠标前推送力，后拉卸力" :

@@ -209,6 +209,7 @@ namespace ProjectVolley
                 var act=ready ? game.HandsHigh ? BeachAction.HighPass : game.Need : p.action;
                 float age=ready ? -Mathf.Max(act==BeachAction.Spike ? .075f : .036f,game.Until) : game.Clock-p.meet;
                 game.Rigs[i].allowCrownSet=game.Easy && !game.Auto && i==0;
+                game.Rigs[i].quickDelivery=!ready && p.quickSet;
                 game.Rigs[i].Tick(p.feet,p.velocity,p.yaw,game.Ball.Position,act,age,
                     ready ? game.Goal : p.target,firstPerson && i==0,p.squat,p.jumpAt-game.Clock,
                     i==0 && !game.Auto ? Quaternion.Euler(game.ViewPitch,game.ViewYaw,0)*Vector3.forward : Vector3.zero,
