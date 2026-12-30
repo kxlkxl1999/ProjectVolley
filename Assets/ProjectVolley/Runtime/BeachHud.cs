@@ -94,7 +94,7 @@ namespace ProjectVolley
             Text(new Rect(84,457,420,30),"左键接、传、扣  ·  右键轻拍  ·  按住左键拦网",17,Paper);
             Text(new Rect(84,486,420,30),start?"左键抛球，再点左键挥臂    /    L  沙排反馈":"",16,Gold);
             Button(Begin,start?"开始比赛      Enter":"继续比赛      Enter",true,true);
-            Button(Home,start?"返回训练场      Esc":"退出本场并返回训练      M");
+            Button(Home,start?"模式选择      Esc":"退出本场并返回模式选择      M");
         }
         private void Scoreboard()
         {
@@ -236,7 +236,7 @@ namespace ProjectVolley
             else if(game.Receiver==0 && game.Need==BeachAction.Dive && game.Until>-.065f &&
                 (game.DiveAir || game.DiveBehind || game.DiveTight))
             {
-                a=game.DiveAir ? "落地后再扑救" : game.DiveTight ? "注意球网" : "来球在身后";
+                a=game.DiveAir ? "落地后再扑救" : game.DiveTight ? "注意球网" : "预计接球点在身后";
                 b=game.DiveAir ? "先稳住脚步" : game.DiveTight ? "离网太近，避免向前扑" : "先转身朝向来球，再按左键";
             }
             else if(game.HomeRescue)

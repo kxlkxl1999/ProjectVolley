@@ -228,8 +228,9 @@ namespace ProjectVolley
                 if(previous>2.6f && speed<=2.6f && previous-speed>.055f)brakeUntil[i]=g.Clock+.104f;
                 bool brake=g.Clock<brakeUntil[i];
                 if(!brake && (!planted || Mathf.Max(speed,previous)<.47f))continue;
-                float clearance=brake && !dive ? .018f : ContactGap;
-                if(rig.Body.SandClearance()>clearance)continue;
+                // A braking foot may already be planted. Otherwise wait for
+                // sole contact within the brake window and replace that step.
+                if(rig.Body.SandClearance()>ContactGap)continue;
                 brakeUntil[i]=-1;
                 int n=++variants[i];
                 Emit(g,i,brake ? 4+n%2 : (n+i)%4,p.feet,brake ? .165f : Mathf.Lerp(.064f,.162f,speed/5.6f),cam);

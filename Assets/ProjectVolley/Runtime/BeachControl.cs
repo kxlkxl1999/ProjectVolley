@@ -40,7 +40,7 @@ namespace ProjectVolley
             releaseLow=lowLook=0;
             lastLookHits=-1;
             platformRead=-1;
-            recoveryHit=-1;turnEnd=-1;
+            recoveryHit=-1;turnEnd=-1;recoveryMouse=Vector2.zero;
             AssistedMove=Intent=Vector3.zero;
         }
         // Anticipate a player moving through a teammate's passing lane.
@@ -269,6 +269,10 @@ namespace ProjectVolley
             Steer=!Easy && (serve && (input.Pass || serveClick) && UntilServe<.39f ||
                 taking && Until<.36f && (input.Pass || input.RightClick || p.turn==Hits) || block);
             bool manual=!Steer && input.Mouse.sqrMagnitude>.001f;
+            // Only movement *after* the hit expresses a new decision to
+            // take the camera back. Don't spend the turn on pre-hit jitter.
+            if(recoveryHit>=0 && Clock<turnEnd && manual)
+                recoveryMouse+=input.Mouse;
             if(manual || move && !walking)
             {
                 // Hand off at the visible bearing. Never unwind the camera
@@ -399,6 +403,7 @@ namespace ProjectVolley
         // Any new movement or mouse input owns the view immediately.
         private int recoveryHit=-1;
         private float trackEnd,turnEnd,turnSide;
+        private Vector2 recoveryMouse;
         private bool RecoverBlock(Runner p,Vector3 eye)
         {
             bool eligible=Rules.Live && !Auto && !ManualView && CameraMode!=2;
@@ -407,18 +412,23 @@ namespace ProjectVolley
                 p.landAt>Clock && GoalTeam==0 && Receiver==1 && Until>.26f && Clock-hitAt<.032f)
             {
                 recoveryHit=Hits;
+                recoveryMouse=Vector2.zero;
                 trackEnd=hitAt+(arrival-hitAt)/3;
                 turnEnd=Mathf.Min(arrival+.11f,p.landAt+.42f);
                 Vector3 lane=Flat(Goal-p.feet);
                 turnSide=Mathf.Sign(Vector3.Dot(Right(p.yaw),lane));
             }
             if(recoveryHit<0 || Clock>=turnEnd)return false;
-            if(!eligible || walking || Clock<suppressLook || Hits!=recoveryHit &&
+            if(!eligible || walking || Mathf.Abs(recoveryMouse.x)>=4 ||
+               Mathf.Abs(recoveryMouse.y)>=12 || Hits!=recoveryHit &&
                (Hits!=recoveryHit+1 || Rules.LastPlayer!=1))
             {
                 turnEnd=-1;
                 return false;
             }
+            // Use the rest of the existing turn window once a deliberate
+            // pre-hit look ends. New intentional input above cancels it.
+            if(suppressLook<=hitAt+.116f && Clock<suppressLook)return false;
             var ball=Ball.Position-eye;
             var mate=Players[1].feet+Vector3.up*1.48f-eye;
             bool landing=Clock>=trackEnd;

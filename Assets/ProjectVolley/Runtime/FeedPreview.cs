@@ -22,11 +22,50 @@ namespace ProjectVolley
         private TrainingHud hud;
         private Font font;
         private SkillMenu menu;
+        private ModeSelect modes;
+        internal bool Selecting {get;private set;}
+        internal bool Browsing => browsing;
+        internal bool InBeach => sand?.Visible==true;
+
+        internal void ShowModes(bool beach=false)
+        {
+            if(InBeach)
+            {
+                sand.Close();
+                Present(0,true);
+            }
+            browsing=false;
+            pending=default;
+            sounds.Silence();
+            Guide.Hide();
+            modes??=new ModeSelect(font);
+            modes.Open(beach);
+            Selecting=true;
+            Capture(false);
+        }
+
+        internal void TickModes()
+        {
+            switch(modes.Tick())
+            {
+                case ModeSelect.Choice.Training:
+                    OpenMenu(Progress.LastIndex);
+                    menu.FromModes=true;
+                    break;
+                case ModeSelect.Choice.Beach:
+                    OpenBeach();
+                    break;
+                case ModeSelect.Choice.Quit:
+                    if(!Application.isEditor && !Testing)Application.Quit();
+                    break;
+            }
+        }
         private PlayerShowcase showcase;
         private BeachCourt sand;
         internal FlightGuide Guide {get; private set;}
         internal BeachCourt OpenBeach()
         {
+            Selecting=false;
             pending=default;
             Guide.Hide();
             browsing=false;
@@ -88,7 +127,7 @@ namespace ProjectVolley
             obj.GetComponent<Renderer>().sharedMaterial = skin;
             Replay = new ReplayPlayer(Trial.Body,ball,view,font,NetView);
             view.nearClipPlane = 0.035f;
-            if (!Testing) OpenMenu(Progress.LastIndex);
+            if (!Testing) ShowModes();
             Trial.Report.round = Progress.Round;
             Present(0, true);
         }
@@ -105,6 +144,7 @@ namespace ProjectVolley
         {
             pending = default;
             if (Trial == null || Testing) return;
+            if (Selecting){modes.Cancel();Capture(false);return;}
             if (sand?.Visible==true) {sand.Refocus(focused);return;}
             Capture(focused && !Dialog.IsOpen && !browsing && !Archive.Visible && Replay?.Active != true && showcase?.Visible!=true);
         }
@@ -126,6 +166,8 @@ namespace ProjectVolley
 
         internal void OpenMenu(int index)
         {
+            Selecting=false;
+            menu.FromModes=false;
             browsing = true;
             Progress.Reload();
             menu.Open(index);
@@ -137,6 +179,7 @@ namespace ProjectVolley
 
         internal void MenuChoice(int command)
         {
+            if (command==SkillMenu.Home) {ShowModes();return;}
             if (command==SkillMenu.Sand) {OpenBeach();return;}
             if (command == SkillMenu.Inspect)
             {
@@ -302,15 +345,11 @@ namespace ProjectVolley
                 return;
             }
             if (!Application.isFocused) return;
+            if(Selecting){TickModes();return;}
             if(sand?.Visible==true)
             {
                 if(Archive.Visible && !sand.InArchive){Archive.Tick(this);return;}
-                if(sand.Update())
-                {
-                    sand.Close();
-                    Present(0,true);
-                    OpenMenu(SkillCatalog.Index(Trial.Drill));
-                }
+                if(sand.Update())ShowModes(true);
                 return;
             }
             if (showcase?.Visible==true)
@@ -350,6 +389,7 @@ namespace ProjectVolley
                 return;
             }
             if (browsing) { TickMenu(); return; }
+            if (k?.homeKey.wasPressedThisFrame==true) {ShowModes();return;}
             if (k?.f2Key.wasPressedThisFrame==true){OpenBeach();return;}
             if (k?.iKey.wasPressedThisFrame==true) { MenuChoice(SkillMenu.Inspect); return; }
             if (resumeFromModal)
@@ -654,6 +694,7 @@ namespace ProjectVolley
         private void OnGUI()
         {
             if (Trial == null) return;
+            if (Selecting){modes.Draw();return;}
             if (sand?.Visible==true)
             {
                 if(Dialog.IsOpen) Dialog.Draw(font);
@@ -695,6 +736,7 @@ namespace ProjectVolley
         private void OnDestroy()
         {
             if (!Testing) Capture(false);
+            modes?.Dispose();
             Guide?.Dispose();
             sand?.Dispose();
             Dialog?.Dispose();

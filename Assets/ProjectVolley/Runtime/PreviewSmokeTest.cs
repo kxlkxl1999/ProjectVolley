@@ -21,11 +21,79 @@ namespace ProjectVolley
             if (lab == null) { Application.Quit(1); return; }
             var args=Environment.GetCommandLineArgs();
             int guide=Array.IndexOf(args,"-guideCheck");
-            if (guide>=0 && guide+1<args.Length)
+            int modes=Array.IndexOf(args,"-modeCheck");
+            if(modes>=0 && modes+1<args.Length)
+                lab.StartCoroutine(CheckModes(lab,args[modes+1]));
+            else if (guide>=0 && guide+1<args.Length)
                 lab.StartCoroutine(CheckGuide(lab,args[guide+1]));
             else if (Array.IndexOf(args,"-beachCheck")>=0)
                 lab.StartCoroutine(BeachCourt.Check(lab));
             else lab.StartCoroutine(Check(lab));
+        }
+
+        private static IEnumerator CheckModes(FeedPreview lab,string folder)
+        {
+            Directory.CreateDirectory(folder);
+            var keyboard=InputSystem.AddDevice<Keyboard>();
+            var mouse=InputSystem.AddDevice<Mouse>();
+            mouse.MakeCurrent();
+            keyboard.MakeCurrent();
+            IEnumerator Snapshot(string label)
+            {
+                yield return new WaitForEndOfFrame();
+                var image=new Texture2D(Screen.width,Screen.height,TextureFormat.RGB24,false);
+                image.ReadPixels(new Rect(0,0,image.width,image.height),0,0);
+                image.Apply();
+                File.WriteAllBytes(Path.Combine(folder,label+".png"),image.EncodeToPNG());
+                UnityEngine.Object.Destroy(image);
+            }
+            IEnumerator Pointer(float x,bool pressed)
+            {
+                var state=new MouseState{position=new Vector2(x*Screen.width,Screen.height*.5f)};
+                if(pressed)state=state.WithButton(MouseButton.Left);
+                InputSystem.QueueStateEvent(mouse,state);
+                yield return null;
+                lab.TickModes();
+            }
+            IEnumerator Press(Key key)
+            {
+                InputSystem.QueueStateEvent(keyboard,new KeyboardState(key));
+                yield return null;
+                if(lab.Selecting)lab.TickModes();else lab.TickMenu();
+                InputSystem.QueueStateEvent(keyboard,new KeyboardState());
+                yield return null;
+            }
+            lab.ShowModes();
+            yield return null;
+            yield return Snapshot("menu");
+            yield return Pointer(.25f,true);
+            yield return Pointer(.75f,false);
+            bool ok=lab.Selecting;
+            yield return Pointer(.25f,true);
+            yield return Pointer(.25f,false);
+            ok&=lab.Browsing && !lab.Selecting;
+            yield return Snapshot("training");
+            yield return Press(Key.Escape);
+            ok&=lab.Selecting;
+            yield return Press(Key.RightArrow);
+            for(int i=0;i<30;i++){yield return null;lab.TickModes();}
+            yield return Snapshot("right");
+            yield return Press(Key.Enter);
+            ok&=lab.InBeach && !lab.Selecting;
+            yield return Snapshot("beach");
+            lab.ShowModes(true);
+            yield return Pointer(.75f,true);
+            yield return Pointer(.75f,false);
+            ok&=lab.InBeach;
+            lab.ShowModes();
+            yield return Press(Key.F1);
+            ok&=lab.Browsing;
+            yield return Press(Key.Home);
+            ok&=lab.Selecting;
+            yield return Press(Key.F2);
+            ok&=lab.InBeach;
+            Debug.Log("Mode selection "+(ok ? "PASS" : "FAIL"));
+            Application.Quit(ok ? 0 : 1);
         }
 
         // Opt-in render check. Uses a private preference and leaves the

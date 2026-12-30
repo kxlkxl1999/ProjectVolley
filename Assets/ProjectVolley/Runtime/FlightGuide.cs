@@ -12,9 +12,11 @@ namespace ProjectVolley
         const float Dt = TrainingTrial.Dt;
         readonly VolleyBall ghost = new VolleyBall();
         readonly Vector3[] path = new Vector3[Steps+1];
-        readonly Vector3[] points = new Vector3[2*(Steps+1)], tangents = new Vector3[2*(Steps+1)];
-        readonly Vector2[] coords = new Vector2[2*(Steps+1)];
-        readonly int[] indices = new int[Steps*6];
+        // Reserve one extra quad for the disc on the playing surface.
+        const int Vertices=2*(Steps+1)+4;
+        readonly Vector3[] points = new Vector3[Vertices], tangents = new Vector3[Vertices];
+        readonly Vector2[] coords = new Vector2[Vertices];
+        readonly int[] indices = new int[(Steps+1)*6];
         readonly GameObject obj;
         readonly MeshRenderer line;
         readonly Mesh mesh;
@@ -94,11 +96,31 @@ namespace ProjectVolley
                 coords[k]=new Vector2(-1,i*Dt);
                 coords[k+1]=new Vector2(1,i*Dt);
             }
+            int vertices=2*count, triangles=6*(count-1);
+            if(ghost.Landed)
+            {
+                var centre=ghost.FirstLanding;
+                centre.y=.014f;
+                for(int i=0;i<4;i++)
+                {
+                    float x=(i&1)*2-1, z=(i>>1)*2-1;
+                    points[vertices+i]=centre+new Vector3(x,0,z)*.36f;
+                    tangents[vertices+i]=Vector3.up;
+                    coords[vertices+i]=new Vector2(x,z-3);
+                }
+                // The last strip segment would connect to the disc. Leave
+                // that segment out, restoring its indices on the next frame.
+                Array.Copy(indices,triangles+6,indices,triangles,6);
+                vertices+=4;
+            }
             mesh.Clear();
-            mesh.SetVertices(points,0,2*count);
-            mesh.SetNormals(tangents,0,2*count);
-            mesh.SetUVs(0,coords,0,2*count);
-            mesh.SetTriangles(indices,0,6*(count-1),0);
+            mesh.SetVertices(points,0,vertices);
+            mesh.SetNormals(tangents,0,vertices);
+            mesh.SetUVs(0,coords,0,vertices);
+            mesh.SetTriangles(indices,0,triangles+(ghost.Landed ? 6 : 0),0);
+            if(ghost.Landed)for(int i=0;i<6;i++)indices[triangles+i]-=2;
+            var ball=source.Position;
+            material.SetVector("_GuideBall",new Vector4(ball.x,ball.y,ball.z,VolleyBall.Radius));
             jump=ready && (gym==null ? press : gym.PressForAttack);
             material.SetFloat("_Ready",jump ? 2 : ready ? 1 : 0);
             line.enabled=true;

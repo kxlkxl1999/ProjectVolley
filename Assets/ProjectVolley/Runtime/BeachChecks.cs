@@ -52,6 +52,20 @@ namespace ProjectVolley
                 if(frontRead!=Hits || HandsHigh!=high || Until>.19f || p.turn==Hits)
                     throw new InvalidOperationException("Shoulder-height pass read or uncommanded touch");
             }
+            ArrangePlayer(BeachAction.Pass,true,0,.26f);
+            frontRead=Hits;
+            aboveShoulders=true;
+            Goal=Players[0].feet+new Vector3(0,2.12f,.32f);
+            ReachOverhead(Players[0]);
+            if(Players[0].jumpAt<=Clock || Players[0].landAt<=arrival || Players[0].jumpHeight>.15f)
+                throw new InvalidOperationException("High pass hop must load first and stay small");
+            ArrangePlayer(BeachAction.Pass,true,0,.08f);
+            frontRead=Hits;
+            aboveShoulders=true;
+            Goal=Players[0].feet+new Vector3(0,2.12f,.32f);
+            ReachOverhead(Players[0]);
+            if(Players[0].landAt>Clock)throw new InvalidOperationException("Late high pass hop");
+
             ArrangePlayer(BeachAction.Spike,true,0,.71f);
             GoalTeam=1;
             Receiver=2;

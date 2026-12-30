@@ -23,7 +23,8 @@ namespace ProjectVolley
         private static readonly Rect Advance = new Rect(1066, 647, 166, 40);
         private static readonly Rect Outfit = new Rect(898,647,151,40);
         internal const int Inspect = -4;
-        internal const int Sand = -5;
+        internal const int Sand = -5, Home = -6;
+        internal bool FromModes;
         private static readonly Rect Beach = new Rect(850, 41, 247, 46);
         private static readonly Rect Prev = new Rect(576, 577, 90, 38);
         private static readonly Rect Next = new Rect(676, 577, 90, 38);
@@ -137,7 +138,8 @@ namespace ProjectVolley
                 }
                 return None;
             }
-            if (back || Click(Back)) return Close;
+            if(key?.homeKey.wasPressedThisFrame==true)return Home;
+            if (back || Click(Back)) return FromModes ? Home : Close;
             if (Click(Beach) || key?.f2Key.wasPressedThisFrame==true) return Sand;
             if (Click(Outfit) || key?.iKey.wasPressedThisFrame==true) return Inspect;
             if (Click(Advance)) { confirming = true; return None; }
@@ -248,7 +250,7 @@ namespace ProjectVolley
             Label(new Rect(747, 44, 92, 40), progress.WriteFailed ? "保存失败" :
                 $"反馈 {comments}", 14, progress.WriteFailed ? Gold : Slate, TextAnchor.MiddleRight);
             Button(Beach, "沙滩排球    2 v 2     F2", Gold, Panel);
-            Button(Back, "返回训练", Tile, White);
+            Button(Back, FromModes ? "模式选择" : "返回训练", Tile, White);
         }
 
         private void DrawList(SkillProgress progress)

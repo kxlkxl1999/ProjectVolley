@@ -115,7 +115,7 @@ namespace ProjectVolley
             // rally to be reconstructed without replaying earlier points.
             OpeningDraw=draws;
             Tick=Hits=0;
-            frontRead=-1;
+            frontRead=queuedSave=-1;
             releasedHit=clearedReception=-1;
             impactNetHits=0;
             Pitch=Trim=PassDrive=AppliedTrim=AppliedDrive=Strength=0;
@@ -520,6 +520,7 @@ namespace ProjectVolley
             else if(Lifting)Lift(Players[server]);
             else Ball.Step(Dt);
             PoseStep?.Invoke();
+            ContinueStrikeRecoil();
             if(!tossing)FindPlayingContact();
             if(!tossing && Ball.SplitFlight && TryLimbBounce(from,nets,true))return;
             if(pendingNet!=null && Ball.SplitFlight && !BeforeNet(Ball.SplitTime) && CallNetFault())return;
@@ -571,6 +572,7 @@ namespace ProjectVolley
             if(Tossed) Ball.Step(Dt);
             else Hold(Players[Rules.Server]);
             PoseStep?.Invoke();
+            ContinueStrikeRecoil();
             if(Tossed && Rigs!=null)
             {
                 SupportDiver();
@@ -711,6 +713,8 @@ namespace ProjectVolley
                 // A human has already loaded the legs by holding Space.
                 // Do not reset that crouch to the AI preparation curve.
                 if(Bot(p.id))p.squat=1-Mathf.Clamp01((p.jumpAt-Clock)/.16f);
+                else if(p.action==BeachAction.HighPass)
+                    p.squat=.34f*Mathf.Clamp01((p.jumpAt-Clock)/.09f);
             }
             else
             {
@@ -1008,12 +1012,18 @@ namespace ProjectVolley
             bool setter=p.action==BeachAction.Set || p.id==Receiver && Need==BeachAction.Set;
             float margin=hitter ? 1.04f : setter ? .76f : .66f;
             bool approaching=away>=0 && Mathf.Abs(p.feet.x)<5.34f;
-            if(p.landAt>Clock && Clock>=p.jumpAt-.105f)
+            // An Easy player can release Space just before letting go of
+            // forward. Start the plant while both feet can still brake,
+            // without moving the target or steering in the air.
+            bool gather=Easy && !Auto && p.id==0 && Receiver==0 && GoalTeam==0 &&
+                High(Need) && p.landAt>Clock && Clock>=p.jumpAt-.215f &&
+                (HittingBase(p)-Flat(p.feet)).sqrMagnitude<.68f*.68f;
+            if(p.landAt>Clock && (gather || Clock>=p.jumpAt-.105f))
             {
                 // No single-frame loss of horizontal momentum at liftoff.
                 float remaining=Mathf.Max(0,p.jumpAt-Clock);
                 bool bot=Bot(p.id);
-                bool plant=!bot && !walking && Rules.Live && GoalTeam==0 &&
+                bool plant=!bot && (!walking || gather) && Rules.Live && GoalTeam==0 &&
                     Flat(HittingBase(p)-p.feet).sqrMagnitude<=StepRange*StepRange;
                 if((bot || plant) && p.id==Receiver && High(Need) && Until>.18f)
                 {
@@ -1288,7 +1298,8 @@ namespace ProjectVolley
             var velocity=Flat(p.velocity);
             var inverse=Quaternion.Euler(0,-p.yaw,0);
             var low=inverse*Flat(Goal-p.feet-velocity*Mathf.Min(Until,.14f));
-            if(Need==BeachAction.Pass && low.z>.24f && Mathf.Abs(low.x)<.47f)return;
+            if(Need==BeachAction.Pass && low.z>.24f && Mathf.Abs(low.x)<.47f &&
+                (Until<.22f || Flat(p.velocity).sqrMagnitude<5))return;
 
             float best=float.PositiveInfinity,lead=0;
             Vector3 pick=default;
@@ -1299,18 +1310,21 @@ namespace ProjectVolley
                 preview.Step(2*Dt);
                 var b=preview.Position;
                 if(preview.Landed || b.y<1.10f || preview.NetHits!=0)break;
-                if(b.y>2.23f || b.z*Forward(0)>0 || dt>Until)continue;
+                if(b.y>2.235f || b.z*Forward(0)>0 || dt>Until)continue;
                 var local=inverse*(b-p.feet-velocity*Mathf.Min(.18f,dt));
                 bool high=local.y>=1.63f;
                 float z=high ? .33f : .64f;
                 if(local.z<(high ? .04f : .26f) || local.z>z+.32f ||
-                   Mathf.Abs(local.x)>(high ? .45f : .56f))continue;
+                   Mathf.Abs(local.x)>(high ? Easy ? .69f : .47f : .56f))continue;
+                // Don't commit to a waist-high pass at the fringe of the
+                // estimate while the receiver is still backpedalling.
+                if(!high && dt>.135f && Vector3.Dot(velocity,Face(p.yaw))<-.45f)continue;
                 float cost=Mathf.Abs(local.z-z)+.54f*Mathf.Abs(local.x)+
                     .30f*Mathf.Abs(local.y-(high ? 2.04f : 1.22f));
                 if(cost>=best)continue;
                 best=cost;lead=dt;pick=b;
             }
-            if(lead<=0 || best>.45f)return;
+            if(lead<=0 || best>(Easy && pick.y>=1.63f ? .56f : .45f))return;
             frontRead=platformRead=Hits;
             aboveShoulders=pick.y>=1.63f;
             Goal=pick;
@@ -1327,6 +1341,34 @@ namespace ProjectVolley
             return line.sqrMagnitude>.76f*.76f && Vector3.Dot(line.normalized,Intent.normalized)>.54f;
         }
         private float holdingRelease;
+        private int queuedSave=-1;
+
+        // A running approach and a dive can start with the same click.
+        // Reserve the final reach for the low ball. Decide from the remaining
+        // step and actual approach velocity, not the current feet alone.
+        private bool CanRunThrough(Runner p)
+        {
+            if(Need!=BeachAction.Pass || Until<-.05f)return false;
+            float t=Mathf.Clamp(Until,0,.34f);
+            var v=Flat(p.velocity);
+            var axis=Face(p.yaw);
+            var d=Flat(Goal-p.feet)-v*t;
+            float margin=.5f*14.8f*t*t;
+            return Vector3.Dot(d,axis)>.05f-margin &&
+                Vector3.Dot(d,axis)<.94f+margin &&
+                Mathf.Abs(Vector3.Dot(d,Right(p.yaw)))<.53f+margin;
+        }
+
+        // A small active hop is possible only while there is still time
+        // to load and extend the legs. Do not move a player already airborne.
+        private void ReachOverhead(Runner p)
+        {
+            if(!HandsHigh || p.landAt>Clock-.13f || charging || Until<.178f ||
+               Goal.y<2.04f || Flat(p.velocity).sqrMagnitude>10)return;
+            float rise=Mathf.Clamp(Goal.y-1.98f,.055f,.145f);
+            float load=Mathf.Max(.065f,Until-Mathf.Sqrt(2*rise/9.81f));
+            Jump(p,Clock+load,rise);
+        }
         private void Human(Runner p,MotionInput input)
         {
             float s=Forward(0);
@@ -1336,6 +1378,15 @@ namespace ProjectVolley
             ReadJump(p,ref input);
             var intent=Movement(p,input);
             if(p.recover>Clock && p.meet<=Clock) intent=Vector3.zero;
+            if(Easy && Receiver==0 && Need==BeachAction.Pass &&
+               (input.Pass || p.turn==Hits) && Until>0 && Until<=.35f)
+            {
+                // A committed receiver can brake a retreat or a sprint.
+                // Keep the requested direction and normal sand acceleration.
+                var run=Flat(p.velocity);
+                if((run.sqrMagnitude>4 || input.Sprint) && Vector3.Dot(Spot-p.feet-run*Mathf.Min(.16f,Until),intent)<0)
+                    intent=Vector3.zero;
+            }
             Drive(p,intent);
             if(!Rules.Live) return;
             bool byNet=Mathf.Abs(p.feet.z)<1.18f;
@@ -1354,16 +1405,22 @@ namespace ProjectVolley
             }
             if(charging && byNet && Rules.LastTeam==1 && !Rules.LastServe && input.Held)return;
             if(p.action==BeachAction.Block && !input.Held && Clock-holdingRelease>.02f) p.turn=-1;
-            if((!input.Pass && !input.RightClick) || p.turn==Hits || p.recover>Clock || (Rules.LastPlayer==0 && Clock-hitAt<.28f)) return;
+            bool queued=queuedSave==Hits && GoalTeam==0 && Receiver==0;
+            if((!input.Pass && !input.RightClick && !queued) || p.turn==Hits || p.recover>Clock || (Rules.LastPlayer==0 && Clock-hitAt<.28f)) return;
             if (input.RightClick && p.landAt<=Clock) return;
             BeachAction act=GoalTeam==0 ? Need : BeachAction.Pass;
             if(p.landAt>Clock && (Rules.LastTeam==0 && Rules.Touches>=2 || input.RightClick))
                 act=input.RightClick ? BeachAction.Tip : BeachAction.Spike;
             else if(High(act)) act=BeachAction.Pass;
-            else if (act==BeachAction.Dive || frontRead!=Hits && input.Sprint && input.Move.sqrMagnitude>.1f &&
-                ((Spot-p.feet).magnitude>1.25f || RunningRescue(p))) act=BeachAction.Dive;
-            if(act==BeachAction.Dive && (DiveAir || DiveBehind || DiveTight))return;
-            if(act==BeachAction.Dive)charging=false;
+            else if (act==BeachAction.Dive || frontRead!=Hits &&
+                (queued || input.Sprint && input.Move.sqrMagnitude>.1f) &&
+                ((Spot-p.feet).magnitude>1.25f || RunningRescue(p)) && !CanRunThrough(p))
+                act=BeachAction.Dive;
+            if(act==BeachAction.Dive && (DiveAir || DiveBehind || DiveTight))
+            {
+                queuedSave=-1;
+                return;
+            }
             float at=arrival;
             Vector3 target=Goal;
             if(GoalTeam!=0 || (act!=Need && !(High(act)&&High(Need))))
@@ -1375,7 +1432,19 @@ namespace ProjectVolley
             // Don't consume this entire possession with a click before
             // the player has even started the run-up. A later click can
             // still initiate the intended shot.
+            if(GoalTeam==0 && Receiver==0 && !High(act))
+            {
+                float left=at-Clock;
+                if(left>PlayLead(act))return;
+                if(act==BeachAction.Dive && left>.34f)
+                {
+                    queuedSave=Hits;
+                    return;
+                }
+            }
             if(local && Until>PlayLead(act))return;
+            queuedSave=-1;
+            if(act==BeachAction.Dive)charging=false;
             if(local && High(act) && p.landAt>arrival && p.jumpAt<arrival)
             {
                 // Re-read the descending set at this jump's actual hand
@@ -1398,7 +1467,11 @@ namespace ProjectVolley
             float when=Mathf.Clamp(at,Clock+windup,Clock+PlayLead(act));
             if(act==BeachAction.Pass && local && frontRead==Hits)
             {
-                if(HandsHigh)act=BeachAction.HighPass;
+                if(HandsHigh)
+                {
+                    ReachOverhead(p);
+                    act=BeachAction.HighPass;
+                }
                 // A prepared player is already in the receiving pose.
                 when=Mathf.Max(Clock,at);
             }
@@ -1460,7 +1533,10 @@ namespace ProjectVolley
             float wing=basePos.x+Mathf.Clamp(.13f*v.x,-.38f,.38f);
             float x=set ? Mathf.Clamp(wing,-3.52f,3.52f) :
                 Mathf.Clamp(.51f*wing+.08f*Players[passer].feet.x,-1.65f,1.65f);
-            float ideal=set ? 1.14f : Mathf.Clamp(1.68f+.073f*(depth-2),1.56f,2.14f);
+            // The shoulder alignment constraint on an overhand attack
+            // does not require a teammate's set to travel parallel to the net.
+            bool advance=set && !Auto && passer==1;
+            float ideal=set ? (advance ? .965f : 1.14f) : Mathf.Clamp(1.68f+.073f*(depth-2),1.56f,2.14f);
             var offset=f*Flat(Offset(set ? BeachAction.Spike : BeachAction.Set));
             var wanted=new Vector3(x,0,-ideal*f)-offset;
             var d=wanted-basePos;
@@ -1477,7 +1553,8 @@ namespace ProjectVolley
             if(set) time=(toPlayer ? 1.55f : 1.225f)+.23f*travel+.145f*run;
             else if(high)time=1.78f+.166f*travel+.112f*run;
             else time=(dig ? 1.415f : 1.295f)+.152f*travel+.114f*run;
-            float maxTime=toPlayer ? 1.96f : set ? 1.72f : high ? 2.105f : dig ? 1.82f : 1.74f;
+            if(advance)time+=.065f*run;
+            float maxTime=toPlayer ? 2.06f : set ? 1.72f : high ? 2.105f : dig ? 1.82f : 1.74f;
             float range=RangeToStop(time-wait-prep,along,maxSpeed);
             float required=d.magnitude+.19f;
             if(range<required)
@@ -1679,7 +1756,7 @@ namespace ProjectVolley
             if(serve || p.action==BeachAction.Spike)
                 Rigs[id].TransferPower(contact.surfaceVelocity,v-contact.incoming,p.shotYaw);
             Release(contact,v,spin);
-            if(FirstPlatform() || SoftHand() || FollowFingers())ResolveGlance(id,b,contact.fraction,priorNet,false);
+            if(FirstPlatform() || SoftHand())ResolveGlance(id,b,contact.fraction,priorNet,false);
             p.target=b;
             Announce(p,description,impact);
             if(Rules.RallyOver || CallNetFault())return;

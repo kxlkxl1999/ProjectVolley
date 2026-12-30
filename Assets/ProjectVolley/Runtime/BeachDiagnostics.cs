@@ -164,7 +164,7 @@ namespace ProjectVolley
                             var hit=g.Impact;
                             float gap=Vector3.Distance(hit.point,Vector3.Lerp(hit.surfaceFrom,hit.surfaceTo,hit.fraction))-hit.radius-VolleyBall.Radius;
                             float approach=Vector3.Dot(hit.incoming-hit.surfaceVelocity,hit.normal);
-                            float exit=Vector3.Dot(hit.outgoing-hit.surfaceVelocity,hit.normal);
+                            float exit=Vector3.Dot(hit.outgoing-hit.releaseSurfaceVelocity,hit.normal);
                             var raw=(hit.surfaceTo-hit.surfaceFrom)/BeachMatch.Dt;
                             float trueExit=Vector3.Dot(hit.outgoing-raw,hit.normal);
                             if(gap>.0002f || approach>=0 || hit.player!=id)

@@ -27,7 +27,7 @@ namespace ProjectVolley
         private Vector3 balance;
         private float slowLift,settingSide,sideVelocity;
         private float approach,tossTime,strokeStamp,loadAt,strokeLoad,arcRate;
-        private float driveClock,plantSpan,plantDepth;
+        private float driveClock,plantSpan,plantDepth,swingAdvance,swingAdjustedAt;
         private float driveSpan,startCentre,startRate,previousCentre,previousRate;
         private BeachAction last;
         private float previousAge,previousYaw,pivot,entryTime,entryDuration;
@@ -61,7 +61,7 @@ namespace ProjectVolley
             airborne=blockJump=plantedDive=carryingSwing=false;
             approach=0;
             driveClock=-.12f;
-            plantSpan=plantDepth=0;
+            plantSpan=plantDepth=swingAdvance=0;
             driveSpan=previousRate=0;
             tossTime=2;
             last=BeachAction.Ready;
@@ -132,7 +132,26 @@ namespace ProjectVolley
             else if (age<-.038f || block && age<=.001f)
                 aimPoint=Vector3.MoveTowards(aimPoint,target,Dt*3.2f);
             target=aimPoint;
-            bool retimed=!start && previousAge<0 && age-previousAge>.025f;
+            // A prepared spike already has a moving backswing when the
+            // button commits the actual contact time. Absorb a small change
+            // of schedule over the draw, leaving the strike clock intact.
+            float actionAge=age;
+            float advance=age-previousAge-Dt;
+            bool adjust=spike && !start && age<-.085f && previousAge<0 &&
+                advance>.003f && advance<=.041f;
+            if(start || !spike) swingAdvance=0;
+            if(adjust)
+            {
+                swingAdjustedAt=age;
+                swingAdvance=advance;
+            }
+            if(swingAdvance>0)
+            {
+                float end=Mathf.Min(-.052f,swingAdjustedAt+.093f);
+                age-=swingAdvance*Fade(age,end,swingAdjustedAt);
+                if(actionAge>=end)swingAdvance=0;
+            }
+            bool retimed=!start && !adjust && previousAge<0 && actionAge-previousAge>.025f;
             if ((start || retimed) && step>0)
             {
                 // A late click, block or cancelled preparation must start at
@@ -368,7 +387,14 @@ namespace ProjectVolley
             // backswing into the first few airborne ticks.
             bool anticipate=winding && grounded && (planted || crouch>.32f);
             if(anticipate)phase=Mathf.Max(phase,Mathf.Min(.108f,.287f-attackIn));
-            driveClock=grounded && !planted && !anticipate ? -.12f :
+            // Braking near the net can postpone toe-off by another step.
+            // Let the arms swing through that extra support, then ease them
+            // back onto the flight clock without a reverse swing.
+            if(planted && winding && launchIn<=Dt*1.01f && phase<=driveClock+.0001f)
+                driveClock+=Mathf.Max(0,Mathf.Min(Dt,.032f-driveClock));
+            else if(!grounded && driveClock+Dt>phase && carryingSwing)
+                driveClock=Mathf.MoveTowards(driveClock+Dt,phase,Dt*.28f);
+            else driveClock=grounded && !planted && !anticipate ? -.12f :
                 Mathf.MoveTowards(driveClock,phase,Dt*1.18f);
             if(grounded)carryingSwing=preSwing>.01f;
             if(preSwing>0)
@@ -385,17 +411,22 @@ namespace ProjectVolley
                 action==BeachAction.Serve ? Fade(age,-.105f,-.158f) :
                 action==BeachAction.Ready ? Fade(tossTime,1.16f,.80f) : 0;
             if(tossing>0) Body.BeachTossFollow(tossTime,tossing);
+            // A late service can start after the scheduled weight transfer.
+            // Bring the toes and centre of mass in with the actual posture.
+            float serviceEntry=action==BeachAction.Serve && entryTime<entryDuration ?
+                Mathf.Lerp(1,Fade(entryTime+Dt,0,.098f),Fade(age-entryTime,-.25f,-.173f)) : 1;
             if (dig)
             {
                 Body.StretchForSave(SaveMotion.Dive,diveLine,saving,recover,Fade(recover,.735f,1.188f),
                     0,0,1,1.5f-recover,beach:true);
+                if(saving>0) Body.CarryBeachShoulders(recover);
             }
             else if (block || setting)
                 Body.BeachOverhead(local,age,net,block,slowLift,settingSide);
             else if (hit)
             {
                 if (action==BeachAction.Serve && grounded)
-                    Body.BeachToeRoll(Fade(age,-.16f,.01f)*Fade(age,.23f,.035f)*(1-moving));
+                    Body.BeachToeRoll(Fade(age,-.16f,.01f)*Fade(age,.23f,.035f)*(1-moving)*serviceEntry);
                 // Let a late approach change the shoulder arc while the
                 // feet are still planted. Switching arcs at toe-off
                 // would advance both wrists by a whole backswing.
@@ -428,12 +459,16 @@ namespace ProjectVolley
                 spike ? .023f*Fade(age,-.186f,-.041f)*Fade(age,.208f,.083f) : 0;
             if(setting && !block)Body.RaisePastChin(age);
             Body.MakeRoomForArm(earRoom,setting || block);
-            if(diving) Body.BalanceBeachDive(recover);
+            if(diving)
+            {
+                Body.BalanceBeachDive(recover);
+                Body.SettleBeachDiveArms(recover);
+            }
             if(!grounded)balance=Body.BalanceBeachFlight(airTime,toLand,block || blockJump);
             else if(driveSpan>0)
                 Body.FinishBeachDrive(startCentre,startRate,driveSpan,launchIn,(toLand-launchIn)*4.905f);
             if(grounded && action==BeachAction.Serve && !planted)
-                Body.StandingService(age,Fade(speed,1.3f,.05f));
+                Body.StandingService(age,Fade(speed,1.3f,.05f)*serviceEntry);
             if(setting)
             {
                 // Keep tracking elevation. Near the forehead the incoming
@@ -450,7 +485,23 @@ namespace ProjectVolley
                 float yawOffset=Mathf.Atan2(localEye.x,localEye.z)*Mathf.Rad2Deg;
                 Body.LookAround(yawOffset,pitch,1);
             }
-            else Body.LookAtBall(ball,saving>.48f);
+            else
+            {
+                Body.LookAtBall(ball,saving>.48f);
+                // The neutral gaze fades when the ball passes the shoulder.
+                // During a turn, keep following a lateral ball to the neck
+                // limit. A ball directly behind offers no clear turning side.
+                if(!dig)
+                {
+                    var rel=Body.Root.InverseTransformDirection(ball-Head);
+                    float follow=Fade(rel.z,.12f,-.24f)*Fade(Mathf.Abs(rel.x),.078f,.42f);
+                    if(follow>0)
+                    {
+                        float pitch=-Mathf.Atan2(rel.y,BeachMatch.Flat(rel).magnitude)*Mathf.Rad2Deg;
+                        Body.LookAround(54*Mathf.Sign(rel.x),.73f*pitch,follow);
+                    }
+                }
+            }
             // The server starts with the ball already in the palm. There
             // is no transition from a previous rally's ready hand.
             Body.FinishArticulation(step==0 && holding ? 0 : step+1,beach:true);
@@ -465,7 +516,7 @@ namespace ProjectVolley
             if(!stroke.Active && (spike && age>=-.0001f || action==BeachAction.Serve && age>=.027f))
                 BeginFollow(spike,age,shotYaw,velocity);
             last=action;
-            previousAge=age;
+            previousAge=actionAge;
         }
 
         private void BeginFollow(bool spike,float age,float shotYaw,Vector3 velocity)
@@ -666,6 +717,7 @@ namespace ProjectVolley
             correctionRotation=Quaternion.identity;
         }
 
+        private readonly Vector3[] diveShoulders=new Vector3[2],diveShoulderStep=new Vector3[2];
         internal void PlantBeachDive(Vector3 line,Vector3 velocity,float lead)
         {
             float push=.115f+Mathf.Max(0,lead-.29f);
@@ -682,6 +734,8 @@ namespace ProjectVolley
                 Ramp(Mathf.Max(saveFeet[0].height,saveFeet[1].height),.036f,.006f);
             for(int i=0;i<2;i++)
             {
+                diveShoulders[i]=nextFrame.shoulders[i];
+                diveShoulderStep[i]=Vector3.ClampMagnitude(diveShoulders[i]-lastFrame.shoulders[i],.004f);
                 var foot=saveFeet[i];
                 // Unload a trailing foot before the knee locks. Carry
                 // the trunk through the whole push on the other leg.
@@ -709,6 +763,71 @@ namespace ProjectVolley
             }
 
             PlanBeachSupport(line,lead);
+        }
+
+        internal void CarryBeachShoulders(float time)
+        {
+            // StretchForSave builds its sockets from a neutral chest. Carry
+            // the moving clavicles out of the last stride in that same frame.
+            float elapsed=time+meetTime;
+            if(elapsed>=.125f)return;
+            float coast=.032f*(1-Mathf.Exp(-elapsed/.032f))/TrainingTrial.Dt;
+            for(int i=0;i<2;i++)
+            {
+                var arm=limbs[i];
+                var socket=Quaternion.Inverse(trunk.localRotation)*(arm.upper.localPosition-trunk.localPosition);
+                var start=diveShoulders[i]+coast*diveShoulderStep[i];
+                var local=Vector3.Lerp(start,socket,Ramp(elapsed,0,.125f));
+                var shoulder=MoveShoulder(arm,2*i-1,local.y-.483f,local.z,.201f-Mathf.Abs(local.x));
+                var shift=shoulder-arm.upper.localPosition;
+                arm.upper.localPosition=shoulder;
+                arm.fore.localPosition+=shift;
+                arm.hand.localPosition+=shift;
+            }
+        }
+
+        internal void SettleBeachDiveArms(float time)
+        {
+            if(time<-.084f)
+            {
+                // During a sharp turn the trailing elbow has to pass the
+                // ribs before it can cross in front. Rotate the whole chain
+                // at the socket, preserving elbow flexion and wrist roll.
+                for(int i=0;i<2;i++)
+                {
+                    var arm=limbs[i];
+                    var shoulder=arm.upper.localPosition;
+                    var elbow=arm.fore.localPosition;
+                    var wrist=arm.hand.localPosition;
+                    var outside=trunk.localRotation*Vector3.right*(2*i-1);
+                    float Relief(Vector3 point)
+                    {
+                        var p=Quaternion.Inverse(trunk.localRotation)*(point-trunk.localPosition);
+                        return GaitMotion.Margin(.214f-(2*i-1)*p.x,.031f)*
+                            Ramp(Mathf.Abs(p.z),.219f,.092f)*Ramp(p.y,.59f,.46f);
+                    }
+                    float room=Mathf.Max(Relief(elbow),Relief(Vector3.Lerp(elbow,wrist,.25f)));
+                    float push=Mathf.Min(.155f,room)*Ramp(time,-.084f,-.158f);
+                    if(push<=0)continue;
+                    var turn=Quaternion.FromToRotation(elbow-shoulder,elbow-shoulder+outside*push);
+                    elbow=shoulder+turn*(elbow-shoulder);
+                    wrist=shoulder+turn*(wrist-shoulder);
+                    PlaceArm(arm,shoulder,elbow,wrist);
+                    arm.hand.SetLocalPositionAndRotation(wrist,turn*arm.hand.localRotation);
+                    palmOffset[i]=root.TransformDirection(turn*root.InverseTransformDirection(palmOffset[i]));
+                }
+            }
+            // A split reach need not close into the two-hand clasp. Begin
+            // opening before the floor catch, accounting for the finger
+            // blend already applied by StretchForSave. Keep a tight grip
+            // when the two wrists actually meet.
+            if(time<=-.065f || time>=.049f)return;
+            float gap=Vector3.Distance(limbs[0].hand.localPosition,limbs[1].hand.localPosition);
+            float existing=Ramp(time,.003f,.049f);
+            float open=Ramp(time,-.065f,.049f);
+            float release=Ramp(gap,.078f,.101f)*(open-existing)/Mathf.Max(.0001f,1-existing);
+            if(release>0)
+                for(int i=0;i<2;i++)limbs[i].grip.Pose(HandShape.Floor,release);
         }
 
         // The gym draw tucks the heel and rotates the sole separately.

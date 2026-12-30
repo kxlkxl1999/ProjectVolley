@@ -215,7 +215,7 @@ namespace ProjectVolley
             // A forearm-to-head deflection can cross a short air gap.
             bool ongoing=Rules.LastBlock ? releasedHit!=Hits : Impact!=null &&
                 (FirstPlatform() || Impact.hand<0 && !Impact.controlled ||
-                 (SoftHand() || FollowFingers()) && releasedHit!=Hits) &&
+                 SoftHand() && releasedHit!=Hits) &&
                 Players[Rules.LastPlayer].turn!=Hits;
             float span=!Ball.SplitFlight && !serving && ongoing && Clock-Dt-hitAt<.29f ? ContactSpan(from) : 0;
             if(span>0 && Clock-Dt-hitAt<span &&
@@ -245,7 +245,16 @@ namespace ProjectVolley
                 // The hands and adjacent sleeves may still be on the ball
                 // just after release. Require a physical gap before allowing
                 // a distinct second touch from this player.
+                // The striking hand has already unloaded against the ball.
+                // Let a real gap re-arm the ordinary (scored) sweep promptly.
+                bool strike=returning && strikeContact!=null && Impact==strikeContact;
+                float clearance=strike ? .001f : .018f;
                 bool latched=returning && releasedHit!=Hits;
+                if(latched && strike && ClearStrike(before,from,clearance))
+                {
+                    releasedHit=Hits;
+                    latched=false;
+                }
                 bool clear=true;
                 bool atNet=p.action==BeachAction.Block && p.Air && Mathf.Abs(p.feet.z)<1.18f;
                 bool sameBlock=returning && Rules.LastBlock && atNet &&
@@ -271,7 +280,7 @@ namespace ProjectVolley
                         float radius=radii[j]+VolleyBall.Radius;
                         if(latched)
                         {
-                            if((end-b[j]).sqrMagnitude<(radius+.018f)*(radius+.018f))clear=false;
+                            if((end-b[j]).sqrMagnitude<(radius+clearance)*(radius+clearance))clear=false;
                             continue;
                         }
                         if(i/2!=sideOfBall || !retrieval && end.z*forward>0)continue;
@@ -471,17 +480,6 @@ namespace ProjectVolley
             }
         }
 
-        // When the heel of a hitting hand arrives before the fingers,
-        // the same stroke can sweep through the outgoing ball. End this
-        // immediately on a physical gap or a change of play.
-        private bool FollowFingers()
-        {
-            return !Rules.LastServe && !Rules.LastBlock && Impact!=null &&
-                Impact.controlled && Impact.hand>=0 && Impact.probe==HandSurface.Wrist &&
-                releasedHit!=Hits && Clock-Dt-hitAt<.030f &&
-                Players[Impact.player].action==BeachAction.Spike;
-        }
-
         private bool SoftHand()
         {
             if(Rules.LastServe || Impact==null || Impact.hand<0 || Impact.probe>=HandSurface.Wrist)return false;
@@ -559,7 +557,7 @@ namespace ProjectVolley
                 else
                 {
                     Check(before.body.position,currentSkin.body.position,BodySurface.Radii,-1,BodySurface.Radii.Length);
-                    if(Impact.hand<0 || SoftHand() || FollowFingers())
+                    if(Impact.hand<0 || SoftHand())
                     {
                         Check(before.left.centres,currentSkin.left.centres,HandSurface.radii,0,HandSurface.radii.Length);
                         Check(before.right.centres,currentSkin.right.centres,HandSurface.radii,1,HandSurface.radii.Length);
@@ -581,7 +579,7 @@ namespace ProjectVolley
                     // unbroken hand contact is one physical patch. For
                     // other surfaces, test separation at this exact time.
                     bool adjacent=c.hand>=0 && c.hand==Impact.hand &&
-                        c.probe<HandSurface.Wrist && (Impact.probe<HandSurface.Wrist || FollowFingers()) &&
+                        c.probe<HandSurface.Wrist && Impact.probe<HandSurface.Wrist &&
                         releasedHit!=Hits;
                     int k=Impact.probe;
                     Vector3 Centre(LimbFrame frame) => Impact.hand<0 ? frame.body.position[k] :
@@ -639,6 +637,9 @@ namespace ProjectVolley
             public float startFraction,fraction,radius;
             public float Time => (tick-1+fraction)*Dt;
             public Vector3 from,to,point,surfaceFrom,surfaceTo,normal,surfaceVelocity;
+            // surfaceVelocity is the incoming sweep. A finite-mass arm
+            // changes velocity at impact, just as the ball does.
+            public Vector3 releaseSurfaceVelocity;
             public Vector3 incoming,spinIn,outgoing,spinOut;
         }
         internal ContactEvent Impact {get;private set;}
@@ -904,14 +905,136 @@ namespace ProjectVolley
             return VolleyBall.PatchTurn(initial,relative,normal,wrist,impulse,overhead,forearm,shear,roll);
         }
 
+        private ContactEvent strikeContact;
+        private Vector3 strikeTurn,strikeBall;
+
+        private static bool ClearStrike(LimbFrame skin,Vector3 ball,float margin)
+        {
+            bool Clear(Vector3[] centres,float[] radii)
+            {
+                for(int j=0;j<centres.Length;j++)
+                {
+                    float r=VolleyBall.Radius+radii[j]+margin;
+                    if((centres[j]-ball).sqrMagnitude<r*r)return false;
+                }
+                return true;
+            }
+            return Clear(skin.right.centres,HandSurface.radii) && Clear(skin.left.centres,HandSurface.radii)
+                && Clear(skin.body.position,BodySurface.Radii);
+        }
+
+        // Find the plane tangent to the expanded pad that best separates
+        // the whole relative sweep. The plane must contain the start on its
+        // outside, too. Testing just the end misses a finger crossing the
+        // ball and leaving on its far side within one step.
+        private static Vector3 SweepPlane(Vector3 start,Vector3 end,float radius)
+        {
+            var axis=start.normalized;
+            var normal=end.normalized;
+            if(Vector3.Dot(normal,start)>=radius)return normal;
+            float cosine=Mathf.Clamp01(radius/Mathf.Max(.00001f,start.magnitude));
+            var tangent=Vector3.ProjectOnPlane(end,axis).normalized;
+            if(tangent.sqrMagnitude<.5f)return axis;
+            return axis*cosine+tangent*Mathf.Sqrt(Mathf.Max(0,1-cosine*cosine));
+        }
+
+        // A roll shot can release more slowly than the unloaded palm.
+        // The normal impulse paid by the ball already includes the reduced
+        // swing mass. Apply its reaction to the *arm*, including the part
+        // of this tick after first contact. Solve all fingers as constraints
+        // on that same rigid rotation, never as additional ball impulses.
+        private static Vector3 FitStrike(Vector3[] before,Vector3[] after,Vector3 shoulder,
+            Vector3 from,Vector3 to,Vector3 turn,ContactEvent first)
+        {
+            float start=first?.fraction ?? 0;
+            float duration=(1-start)*Dt;
+            if(duration<.000001f)return turn;
+            float exit=0;
+            if(first!=null)
+            {
+                var reaction=(first.outgoing-first.incoming)*(BeachPose.BallMass/BeachPose.SwingMass);
+                exit=Mathf.Max(.12f,Vector3.Dot(first.outgoing-first.surfaceVelocity+reaction,first.normal));
+            }
+            for(int pass=0;pass<7;pass++)
+            {
+                var rotation=Quaternion.AngleAxis(turn.magnitude*Mathf.Rad2Deg,turn);
+                Vector3 correction=Vector3.zero;
+                float worst=.00001f;
+                for(int j=0;j<=HandSurface.Wrist+1;j++)
+                {
+                    var initial=Vector3.Lerp(before[j],after[j],start);
+                    var lever=rotation*(after[j]-shoulder);
+                    var end=to-(shoulder+lever);
+                    float r=VolleyBall.Radius+HandSurface.radii[j];
+                    bool primary=first!=null && j==first.probe;
+                    var n=primary ? first.normal : SweepPlane(from-initial,end,r);
+                    float margin=primary ? exit*duration : .08f*duration;
+                    float depth=r+margin-Vector3.Dot(end,n);
+                    if(depth<=worst)continue;
+                    var axis=Vector3.Cross(n,lever);
+                    if(axis.sqrMagnitude<.0001f)continue;
+                    correction=axis*(depth/axis.sqrMagnitude);
+                    worst=depth;
+                }
+                if(worst<=.00001f)break;
+                // Leave an exceptional jam to the ordinary contact sweep.
+                turn=Vector3.ClampMagnitude(turn+correction,.21f);
+            }
+            return turn;
+        }
+
+        private void UnloadStrike(ContactEvent c)
+        {
+            var body=Rigs[c.player].Body;
+            currentSkin.Read(body);
+            var a=previousSkin[c.player].right.centres;
+            var b=currentSkin.right.centres;
+            strikeContact=c;
+            strikeBall=Ball.SplitFlight ? Ball.IncomingEnd : Ball.SweepEnd;
+            strikeTurn=FitStrike(a,b,body.StrikeShoulder,c.point,strikeBall,Vector3.zero,c);
+            body.TurnStrikeArm(strikeTurn);
+            float duration=(1-c.fraction)*Dt;
+            if(duration>.000001f)
+            {
+                body.ContactSkin(currentSkin.left,currentSkin.right);
+                var at=Vector3.Lerp(c.surfaceFrom,c.surfaceTo,c.fraction);
+                c.releaseSurfaceVelocity=(b[c.probe]-at)/duration;
+            }
+            else c.releaseSurfaceVelocity-=(c.outgoing-c.incoming)*(BeachPose.BallMass/BeachPose.SwingMass);
+        }
+
+        // The pose clock already slows the remaining follow-through.
+        // Carry the shoulder lag into that arc, easing it out after the
+        // fingertips pass. Never track a rebound, block or subsequent hit.
+        private void ContinueStrikeRecoil()
+        {
+            var c=strikeContact;
+            if(c==null)return;
+            float age=Clock-c.Time;
+            if(Impact==null || age<=0 || age>=.128f || Rigs==null){strikeContact=null;return;}
+            var body=Rigs[c.player].Body;
+            if(c==Impact && age<.036f && (nearBall&(1<<c.player))!=0 && Rules.Live &&
+                !Ball.SplitFlight && Ball.NetHits==impactNetHits && !Ball.Landed)
+            {
+                currentSkin.Read(body);
+                strikeTurn=FitStrike(previousSkin[c.player].right.centres,currentSkin.right.centres,
+                    body.StrikeShoulder,strikeBall,Ball.SweepEnd,strikeTurn,null);
+                strikeBall=Ball.SweepEnd;
+            }
+            body.TurnStrikeArm(strikeTurn*Mathf.SmoothStep(1,0,Mathf.InverseLerp(.036f,.128f,age)));
+        }
+
         private void Release(ContactEvent c,Vector3 velocity,Vector3 spin,bool extra=false)
         {
             c.outgoing=velocity;c.spinOut=spin;
+            c.releaseSurfaceVelocity=c.surfaceVelocity;
             Rigs[c.player].Body.BeachRecoil((c.incoming-velocity)*(BeachPose.BallMass/77f),
                 c.point,(1-c.fraction)*Dt);
             if(extra)brushes.Add(c);else Impact=c;
             Ball.Strike(c.point,velocity,spin);
             Ball.ContinueStrike((1-c.fraction)*Dt);
+            if(!extra && c.controlled && c.hand==1 && Players[c.player].action==BeachAction.Spike)
+                UnloadStrike(c);
         }
 
         private static void VerifyShotLimits()
@@ -953,9 +1076,45 @@ namespace ProjectVolley
                 throw new InvalidOperationException("Beach contact moment");
         }
 
+        private static void VerifyStrikeRecoil()
+        {
+            // The ball departs below the unloaded wrist speed. The fingers
+            // would catch up again on the next step without yielding.
+            const int wrist=HandSurface.Wrist, finger=23;
+            var before=new HandSurface().centres;
+            var after=new HandSurface().centres;
+            var at=Vector3.up*.60f;
+            var c=new ContactEvent { fraction=.5f,probe=wrist,normal=Vector3.forward,
+                point=at+Vector3.forward*(VolleyBall.Radius+HandSurface.radii[wrist]),
+                incoming=Vector3.back*2,outgoing=Vector3.forward*9,surfaceVelocity=Vector3.forward*10 };
+            before[wrist]=at-c.surfaceVelocity*(Dt*.5f);
+            after[wrist]=at+c.surfaceVelocity*(Dt*.5f);
+            before[finger]=new Vector3(0,.66f,-.04f);
+            after[finger]=new Vector3(0,.66f,.08f);
+            var end=c.point+c.outgoing*(Dt*.5f);
+            var turn=FitStrike(before,after,Vector3.zero,c.point,end,Vector3.zero,c);
+            var rotation=Quaternion.AngleAxis(turn.magnitude*Mathf.Rad2Deg,turn);
+            var release=(rotation*after[wrist]-at)/(Dt*.5f);
+            if(Vector3.Dot(c.outgoing-release,c.normal)<1.9f)
+                throw new InvalidOperationException("Beach wrist recoil");
+            before[finger]=rotation*after[finger];
+            before[wrist]=rotation*after[wrist];
+            after[finger]=new Vector3(0,.62f,.20f);
+            float r=VolleyBall.Radius+HandSurface.radii[finger];
+            var travel=Dt*c.outgoing;
+            var gap=end-before[finger];
+            if(!SkinTime(gap,travel+before[finger]-after[finger],r,out _))
+                throw new InvalidOperationException("Beach follow-through fixture");
+            turn=FitStrike(before,after,Vector3.zero,end,end+travel,turn,null);
+            rotation=Quaternion.AngleAxis(turn.magnitude*Mathf.Rad2Deg,turn);
+            if(SkinTime(gap,travel+before[finger]-rotation*after[finger],r,out _))
+                throw new InvalidOperationException("Beach follow-through clearance");
+        }
+
         internal static void VerifyLimbContact()
         {
             VerifyShotLimits();
+            VerifyStrikeRecoil();
             // Both endpoints clear, yet the fingertip crosses mid-step.
             if(!SkinTime(new Vector3(.14f,0,0),new Vector3(-.28f,0,0),.114f,out var t) ||
                 Mathf.Abs(t-.026f/.28f)>.0001f ||
@@ -985,6 +1144,24 @@ namespace ProjectVolley
             var rebound=VolleyBall.Rebound((b-a)/(2*Dt),speed,normal,.43f,.29f,ref spin);
             if(Vector3.Dot(rebound-speed,normal)<=0)
                 throw new InvalidOperationException("Beach elbow separation");
+        }
+    }
+
+    public sealed partial class AthleteView
+    {
+        internal Vector3 StrikeShoulder => limbs[1].upper.position;
+        internal void TurnStrikeArm(Vector3 radians)
+        {
+            if(radians.sqrMagnitude<1e-12f)return;
+            var arm=limbs[1];
+            var pivot=arm.upper.position;
+            var rotation=Quaternion.AngleAxis(radians.magnitude*Mathf.Rad2Deg,radians);
+            // The three transforms are siblings. Rotate them together to
+            // retain segment lengths, elbow flexion and the wrist pose.
+            arm.upper.rotation=rotation*arm.upper.rotation;
+            arm.fore.SetPositionAndRotation(pivot+rotation*(arm.fore.position-pivot),rotation*arm.fore.rotation);
+            arm.hand.SetPositionAndRotation(pivot+rotation*(arm.hand.position-pivot),rotation*arm.hand.rotation);
+            palmOffset[1]=rotation*palmOffset[1];
         }
     }
 }
