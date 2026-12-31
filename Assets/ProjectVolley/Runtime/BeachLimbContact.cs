@@ -523,15 +523,17 @@ namespace ProjectVolley
                 SkinTime(offset,(first.incoming-other.surfaceVelocity)*elapsed,reach,out _);
         }
 
-        private static bool SameBodyPatch(int a,int b)
+        private static bool SameBodyPatch(int a,int b,bool firstReception)
         {
-            // Adjacent spheres describe one anatomical surface. A ball can
-            // clear the nose yet remain close to the opposite upper arm.
+            // Keep adjacent pads of a shoe latched together. During a first
+            // reception the ball can leave the toes and hit the same shin
+            // before the receiving action ends. Sweep that surface separately.
             int Group(int i)
             {
                 if(i<BodySurface.SideStart(0)) return i<3 || i==12 ? 0 : 1;
                 int side=i<BodySurface.SideStart(1) ? 0 : 1;
-                return 2+side*2+(i-BodySurface.SideStart(side)<5 ? 0 : 1);
+                int local=i-BodySurface.SideStart(side);
+                return 2+side*3+(local<5 ? 0 : firstReception && local>=19 ? 2 : 1);
             }
             return Group(a)==Group(b);
         }
@@ -554,6 +556,7 @@ namespace ProjectVolley
         {
             if(Ball.NetHits!=nets || start>=.99999f)return false;
             bool diveArm=PassiveDiveArm();
+            bool firstReception=FirstPlatform();
             var before=previousSkin[id];
             currentSkin.Read(Rigs[id].Body);
             for(int iteration=0;iteration<4 && start<.99999f && Ball.NetHits==nets;iteration++)
@@ -566,7 +569,7 @@ namespace ProjectVolley
                     {
                         // The original contact patch stays latched. Other
                         // body parts still have independent collision surfaces.
-                        if(hand<0 && Impact.hand<0 && SameBodyPatch(i,Impact.probe))continue;
+                        if(hand<0 && Impact.hand<0 && SameBodyPatch(i,Impact.probe,firstReception))continue;
                         var a=prev[i];var b=now[i];
                         var delta=b-a;
                         var gap=from-Vector3.Lerp(a,b,start);
@@ -601,7 +604,7 @@ namespace ProjectVolley
                         Check(before.left.centres,currentSkin.left.centres,HandSurface.radii,0,HandSurface.radii.Length);
                         Check(before.right.centres,currentSkin.right.centres,HandSurface.radii,1,HandSurface.radii.Length);
                     }
-                    else if(diveArm || !Impact.controlled && FirstPlatform() && Impact.probe>=HandSurface.Wrist)
+                    else if(diveArm || !Impact.controlled && firstReception && Impact.probe>=HandSurface.Wrist)
                     {
                         // A shank off one forearm can enter the opposite hand
                         // before both arms are clear. Keep the original arm
@@ -622,7 +625,7 @@ namespace ProjectVolley
                 Release(c,speed,spin,true);
                 // A second and distinct contact still rebounds for the
                 // post-whistle tail. Counting and collision are independent.
-                if(!block && (Rules.Touches>1 || !FirstPlatform()))
+                if(!block && (Rules.Touches>1 || !firstReception))
                 {
                     // A ball rolling between adjacent fingers on an
                     // unbroken hand contact is one physical patch. For
@@ -1209,6 +1212,19 @@ namespace ProjectVolley
         {
             VerifyShotLimits();
             VerifyStrikeRecoil();
+            // A rising ball crosses the shin after leaving the forefoot.
+            // The two legs are mirrored and later team hits keep their latch.
+            for(int side=0;side<2;side++)
+            {
+                int start=BodySurface.SideStart(side),toe=start+25,shin=start+13;
+                if(SameBodyPatch(shin,toe,true) || !SameBodyPatch(toe+1,toe,true) ||
+                    !SameBodyPatch(shin+1,shin,true) || !SameBodyPatch(shin,toe,false) ||
+                    SameBodyPatch(BodySurface.SideStart(side^1)+25,toe,true) ||
+                    !SkinTime(new Vector3(.005228f,-.138415f,.150885f),new Vector3(.009141f,.071776f,.008312f),
+                        VolleyBall.Radius+BodySurface.Radii[shin],out float at) || Mathf.Abs(at-.86627f)>.0001f)
+                    throw new InvalidOperationException("Beach foot to shin reception");
+            }
+
             // Even across a tick boundary the incoming ball can load both
             // forearms. A later reach or a deflection-only hit must not merge.
             const int forearm=HandSurface.Wrist+3;

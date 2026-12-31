@@ -161,7 +161,13 @@ namespace ProjectVolley
                 age-=swingAdvance*Fade(age,end,swingAdjustedAt);
                 if(actionAge>=end)swingAdvance=0;
             }
-            bool retimed=!start && !adjust && previousAge<0 && actionAge-previousAge>.025f;
+            // Committing a prepared pass can move the meeting point
+            // lower and later without changing the action. Carry the
+            // closing forearms into that new reach instead of replaying
+            // the open stance at the beginning of the pass.
+            bool laterPass=!start && action==BeachAction.Pass && previousAge<0 &&
+                previousAge-actionAge>.015f;
+            bool retimed=laterPass || !start && !adjust && previousAge<0 && actionAge-previousAge>.025f;
             if ((start || retimed) && step>0)
             {
                 // A late click, block or cancelled preparation must start at
@@ -173,9 +179,10 @@ namespace ProjectVolley
                         last==BeachAction.Dive ? 1.44f : last==BeachAction.Set ? .53f : .40f);
                 if ((lead>0 && age>-lead) || leave)
                 {
-                    Body.StartBeachEntry(last==BeachAction.Block && setting,airborne && !grounded,airTime);
+                    Body.StartBeachEntry(laterPass || last==BeachAction.Block && setting,airborne && !grounded,airTime);
                     entryTime=0;
-                    entryDuration=retimed ? .064f : action==BeachAction.Ready ? .185f :
+                    entryDuration=laterPass ? Mathf.Clamp(-actionAge-.038f,.064f,.116f) :
+                        retimed ? .064f : action==BeachAction.Ready ? .185f :
                         tip && !grounded && age>-.155f ? .142f : hit ? .116f : setting || block ? .124f : dig ? .145f : .091f;
                 }
             }

@@ -18,6 +18,33 @@ def heading(q):
 
 
 
+def shared_dive_support(first, other, state, hz):
+    """Reconstruct a paired load from the *incoming* flight before either rebound."""
+    if (state["touches"] not in (2, 3) or first["controlled"] or first["hand"] < 0
+            or other["hand"] != 1 - first["hand"] or min(first["probe"], other["probe"]) < 32
+            or first["player"] != other["player"] or state["actors"][first["player"]]["action"] != "Dive"):
+        return False
+    seconds = (other["tick"] - first["tick"] + other["fraction"] - first["fraction"]) / hz
+    if not 0 < seconds <= .004001:
+        return False
+    # Use recorded endpoints rather than trusting the stored velocity.
+    def rate(hit):
+        return [(hit["surfaceTo"][k] - hit["surfaceFrom"][k]) * hz for k in "xyz"]
+    velocity = rate(other)
+    if math.dist(rate(first), velocity) > 1.0002:
+        return False
+    centre = [other["surfaceFrom"][k] + v * (other["fraction"] / hz - seconds)
+              for k, v in zip("xyz", velocity)]
+    start = [first["point"][k] - v for k, v in zip("xyz", centre)]
+    relative = [first["incoming"][k] - v for k, v in zip("xyz", velocity)]
+    approach = -sum(x * v for x, v in zip(start, relative))
+    radius = .105 + other["radius"]
+    if approach <= 0 or math.hypot(*start) > radius + .01801:
+        return False
+    at = min(seconds, approach / sum(v * v for v in relative))
+    return math.hypot(*(x + at * v for x, v in zip(start, relative))) <= radius + .00001
+
+
 def measure_impact(hit, tick):
     """Check a ball segment and a complete limb step independently."""
     def vec(k):
@@ -92,6 +119,16 @@ def inspect(path):
         if j in header["marks"]:
             hit = s["impact"]
             assert hit["player"] == s["actor"]
+            if hit["hand"] < 0 and hit["controlled"]:
+                # Easy can direct a requested first dig off the body. Check
+                # the command on this flight, not just the assist flag.
+                assert (hit.get("easyReceive") and not hit["block"] and not report["auto"]
+                        and report["mode"] == "Easy" and hit["player"] == 0 and s["touches"] == 1
+                        and s["action"] != "发球" and primary and primary["player"] >= 2)
+                since = max(primary["tick"], s["tick"] - int(.64 * report["physicsHz"]))
+                assert any(cmd["Pass"]
+                           for sample in samples[max(0, j - s["tick"] + since):j + 1]
+                           for cmd in sample.get("inputs") or ())
             measured.append(measure_impact(hit, s["tick"]))
             primary = hit
             last = hit["fraction"]
@@ -125,14 +162,13 @@ def inspect(path):
                 # A second-team touch after separation must be a fault.
                 assert not primary["block"] and s["touches"] in (1, 2, 3)
                 assert s["action"] != "发球"
-                if primary["hand"] < 0:
-                    assert not primary["controlled"]
                 # A wrist-first spike may roll straight onto the palm and
                 # fingertips. Check the time at the beginning of this tick,
                 # just as the contact solver does before sweeping the skin.
                 follow = (primary["controlled"] and primary["hand"] >= 0 and primary["probe"] == 32
                           and s["actors"][primary["player"]]["action"] == "Spike"
                           and s["tick"] - primary["tick"] - primary["fraction"] < .030 * report["physicsHz"] + .001)
+                paired = shared_dive_support(primary, stroke, s, report["physicsHz"])
                 if stroke["hand"] >= 0 and primary["hand"] >= 0 and not follow:
                     action = s["actors"][s["last"]]["action"]
                     soft_hand = primary["probe"] < 32 and (action in ("Dive", "Pass") or
@@ -141,7 +177,7 @@ def inspect(path):
                     forearm_glance = (not primary["controlled"] and s["touches"] == 1
                                       and primary["probe"] >= 32
                                       and stroke["hand"] == 1 - primary["hand"])
-                    assert soft_hand or forearm_glance
+                    assert soft_hand or forearm_glance or paired
                 if s["touches"] > 1:
                     adjacent = (primary["hand"] == stroke["hand"] >= 0
                                 and (primary["probe"] < 32 or follow) and stroke["probe"] < 32)
@@ -149,7 +185,7 @@ def inspect(path):
                         t = stroke["fraction"]
                         centre = tuple(primary["surfaceFrom"][k] * (1 - t) + primary["surfaceTo"][k] * t for k in "xyz")
                         gap = math.dist(centre, [stroke["point"][k] for k in "xyz"]) - .105 - primary["radius"]
-                        if gap > .00501:
+                        if gap > (.01801 if paired else .00501):
                             assert s["tick"] == decision and report["reason"] == "连击"
                 dt = s["tick"] + stroke["fraction"] - primary["tick"] - primary["fraction"]
                 first = s["touches"] == 1 and s["actors"][s["last"]]["action"] in ("Dive", "Pass")

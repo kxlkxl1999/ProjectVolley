@@ -227,6 +227,19 @@ namespace ProjectVolley
                 if(game.NetTouch!=null)return Names[game.NetTouch.player]+"  ·  "+score.Reason;
                 if(score.LastPlayer<0)return score.Reason;
                 string reason=score.Reason;
+                // A rejected touch does not replace the last legal player.
+                // Keep its identity after the trailing two seconds of play.
+                if(reason=="四次击球" || reason=="连击")
+                {
+                    if(tape.history.Count>0)
+                    {
+                        var rally=tape.Current;
+                        foreach(var hit in rally.secondary)
+                            if(hit.fault && hit.tick==rally.decision)
+                                return Names[hit.player]+"  "+TouchArea(hit)+"碰球  ·  "+reason;
+                    }
+                    return reason;
+                }
                 if(reason=="界内落地")
                     reason=score.Winner==1 ? "落在我方场内" : "落在对方场内";
                 else if(reason=="最后触球出界")reason="出界";
