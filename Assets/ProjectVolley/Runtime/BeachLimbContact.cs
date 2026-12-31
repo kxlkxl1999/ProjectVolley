@@ -225,7 +225,7 @@ namespace ProjectVolley
             }
             bool ongoing=Rules.LastBlock ? releasedHit!=Hits || sameJump : Impact!=null &&
                 (FirstPlatform() || Impact.hand<0 && !Impact.controlled ||
-                 SoftHand() && releasedHit!=Hits) &&
+                 (SoftHand() || PassiveDiveArm()) && releasedHit!=Hits) &&
                 Players[Rules.LastPlayer].turn!=Hits;
             float span=!Ball.SplitFlight && !serving && ongoing && Clock-Dt-hitAt<.29f ? ContactSpan(from) : 0;
             if(span>0 && Clock-Dt-hitAt<span &&
@@ -473,7 +473,7 @@ namespace ProjectVolley
             var outgoing=VolleyBall.Rebound(c.incoming,c.surfaceVelocity,c.normal,
                 c.block ? .58f : .43f,.29f,ref spin);
             Release(c,outgoing,spin);
-            if(c.block || FirstPlatform() || c.hand<0 || SoftHand())
+            if(c.block || FirstPlatform() || c.hand<0 || SoftHand() || PassiveDiveArm())
                 ResolveGlance(c.player,c.point,c.fraction,previousNetHits,c.block);
             Announce(Players[c.player],c.block ? "拦网" : "身体触球",c.block ? 1.3f : .32f);
             FinishBounce(c.player,c.block,c.point,previousNetHits);
@@ -501,6 +501,26 @@ namespace ProjectVolley
             var action=Players[Impact.player].action;
             return action==BeachAction.Dive || action==BeachAction.Pass ||
                 action==BeachAction.Set && !Impact.controlled;
+        }
+
+        // A dive after a block is already the team's second hit. Keep the
+        // opposite arm in the sweep without granting a first-pass exemption.
+        private bool PassiveDiveArm() => Rules.Touches>1 && Impact!=null && !Impact.controlled &&
+            Impact.hand>=0 && Impact.probe>=HandSurface.Wrist && Players[Impact.player].action==BeachAction.Dive;
+
+        private const float SupportDepth=.018f;
+        private static bool SharedDivePlatform(ContactEvent first,ContactEvent other)
+        {
+            if(other.hand<0 || other.hand==first.hand || other.probe<HandSurface.Wrist)return false;
+            float elapsed=(other.tick-first.tick+other.fraction-first.fraction)*Dt;
+            if(elapsed>.004f || (other.surfaceVelocity-first.surfaceVelocity).sqrMagnitude>1f)return false;
+            // Both arms must already support the incoming path. A rebound
+            // redirected onto a separate arm is still a distinct contact.
+            var centre=Vector3.Lerp(other.surfaceFrom,other.surfaceTo,other.fraction);
+            var offset=first.point-(centre-other.surfaceVelocity*elapsed);
+            float reach=VolleyBall.Radius+other.radius;
+            return offset.sqrMagnitude<=(reach+SupportDepth)*(reach+SupportDepth) &&
+                SkinTime(offset,(first.incoming-other.surfaceVelocity)*elapsed,reach,out _);
         }
 
         private static bool SameBodyPatch(int a,int b)
@@ -533,6 +553,7 @@ namespace ProjectVolley
         private bool ResolveGlance(int id,Vector3 from,float start,int nets,bool block,float span=.06f)
         {
             if(Ball.NetHits!=nets || start>=.99999f)return false;
+            bool diveArm=PassiveDiveArm();
             var before=previousSkin[id];
             currentSkin.Read(Rigs[id].Body);
             for(int iteration=0;iteration<4 && start<.99999f && Ball.NetHits==nets;iteration++)
@@ -574,13 +595,13 @@ namespace ProjectVolley
                 }
                 else
                 {
-                    Check(before.body.position,currentSkin.body.position,BodySurface.Radii,-1,BodySurface.Radii.Length);
+                    if(!diveArm)Check(before.body.position,currentSkin.body.position,BodySurface.Radii,-1,BodySurface.Radii.Length);
                     if(Impact.hand<0 || SoftHand())
                     {
                         Check(before.left.centres,currentSkin.left.centres,HandSurface.radii,0,HandSurface.radii.Length);
                         Check(before.right.centres,currentSkin.right.centres,HandSurface.radii,1,HandSurface.radii.Length);
                     }
-                    else if(!Impact.controlled && FirstPlatform() && Impact.probe>=HandSurface.Wrist)
+                    else if(diveArm || !Impact.controlled && FirstPlatform() && Impact.probe>=HandSurface.Wrist)
                     {
                         // A shank off one forearm can enter the opposite hand
                         // before both arms are clear. Keep the original arm
@@ -614,7 +635,8 @@ namespace ProjectVolley
                         (Impact.hand==0 ? frame.left : frame.right).centres[k];
                     float gap=Vector3.Distance(c.point,Vector3.Lerp(Centre(before),Centre(currentSkin),c.fraction))-
                         VolleyBall.Radius-Impact.radius;
-                    if(!adjacent && gap>.005f)
+                    bool shared=diveArm && gap<=SupportDepth && SharedDivePlatform(Impact,c);
+                    if(!adjacent && !shared && gap>.005f)
                     {
                         c.fault=true;
                         // Use the same fourth-hit / consecutive-hit
@@ -691,7 +713,7 @@ namespace ProjectVolley
                     var offset=c.point-Vector3.Lerp(a[i],b[i],c.fraction);
                     float r=VolleyBall.Radius+HandSurface.radii[i];
                     if(i>=HandSurface.Wrist && offset.sqrMagnitude<(r+.035f)*(r+.035f))platform=true;
-                    if(offset.sqrMagnitude>(r+.018f)*(r+.018f) ||
+                    if(offset.sqrMagnitude>(r+SupportDepth)*(r+SupportDepth) ||
                         Vector3.Dot(offset,b[i]-a[i]-Dt*c.incoming)<=0) continue;
                     patch[count++]=offset.normalized;
                 }
@@ -1187,6 +1209,19 @@ namespace ProjectVolley
         {
             VerifyShotLimits();
             VerifyStrikeRecoil();
+            // Even across a tick boundary the incoming ball can load both
+            // forearms. A later reach or a deflection-only hit must not merge.
+            const int forearm=HandSurface.Wrist+3;
+            var support=new ContactEvent{tick=2,fraction=.3f,hand=0,probe=forearm,radius=HandSurface.radii[forearm]};
+            var dive=new ContactEvent{tick=1,fraction=.9f,hand=1,probe=forearm,incoming=Vector3.down*6,
+                point=Vector3.up*(VolleyBall.Radius+support.radius+.012f)};
+            if(!SharedDivePlatform(dive,support))throw new InvalidOperationException("Beach paired forearms");
+            support.fraction=.5f;
+            if(SharedDivePlatform(dive,support))throw new InvalidOperationException("Beach late forearm");
+            support.fraction=.3f;
+            dive.incoming=Vector3.left*6;
+            if(SharedDivePlatform(dive,support))throw new InvalidOperationException("Beach redirected forearm");
+
             // Both endpoints clear, yet the fingertip crosses mid-step.
             if(!SkinTime(new Vector3(.14f,0,0),new Vector3(-.28f,0,0),.114f,out var t) ||
                 Mathf.Abs(t-.026f/.28f)>.0001f ||

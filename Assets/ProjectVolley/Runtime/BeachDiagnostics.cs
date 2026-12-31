@@ -33,6 +33,7 @@ namespace ProjectVolley
                     game.ProbeOverpass(folder);
                     game.ProbeNetApproach(folder);
                     game.ProbePartner(folder);
+                    game.ProbeSecondEffort(folder);
                 }
                 if(Environment.GetEnvironmentVariable("VOLLEY_POSITION_GRID")=="1")game.ProbeEasySetAndSpike(folder);
                 if(int.TryParse(Environment.GetEnvironmentVariable("VOLLEY_BLOCK_SAMPLE"),out int blocks))
@@ -73,7 +74,7 @@ namespace ProjectVolley
             using var log=new StreamWriter(Path.Combine(output,"attempts.csv"));
             log.WriteLine("file,tick,kind,receiver,green,action,hand,probe,controlled,help,x,y,z,vx,vy,vz,px,py,pz,yaw,net,goalX,goalZ,reason");
             using var turns=new StreamWriter(Path.Combine(output,"turns.csv"));
-            turns.WriteLine("file,tick,action,view,move,body,dx,sx,sz,assist,receiver,hits,landing,air,until");
+            turns.WriteLine("file,tick,action,view,move,body,dx,sx,sz,assist,receiver,hits,landing,air,until,px,pz,mx,mz,mateAction,gx,gz");
             g.Auto=false;
             g.CameraMode=0;
             g.PoseStep=()=>PoseRigs(g,true);
@@ -100,7 +101,7 @@ namespace ProjectVolley
                     g.UpdatePlayerEye(g.Rigs[0].Head+BeachMatch.Face(p.yaw)*.085f+Vector3.up*.065f);
                     var input=g.Tick<data.inputs.Length ? data.inputs[g.Tick] : default;
                     if(g.Tick%4==0)
-                        turns.WriteLine(FormattableString.Invariant($"{Path.GetFileNameWithoutExtension(file)},{g.Tick},{p.action},{g.ViewYaw:F2},{p.controlYaw:F2},{p.yaw:F2},{input.Mouse.x:F1},{input.Move.x:F1},{input.Move.y:F1},{g.LookAssist:F3},{g.Receiver},{g.Hits},{p.landAt-g.Clock:F3},{p.Air},{g.Until:F3}"));
+                        turns.WriteLine(FormattableString.Invariant($"{Path.GetFileNameWithoutExtension(file)},{g.Tick},{p.action},{g.ViewYaw:F2},{p.controlYaw:F2},{p.yaw:F2},{input.Mouse.x:F1},{input.Move.x:F1},{input.Move.y:F1},{g.LookAssist:F3},{g.Receiver},{g.Hits},{p.landAt-g.Clock:F3},{p.Air},{g.Until:F3},{p.feet.x:F3},{p.feet.z:F3},{g.Players[1].feet.x:F3},{g.Players[1].feet.z:F3},{g.Players[1].action},{g.Goal.x:F3},{g.Goal.z:F3}"));
                     int state=g.StandardPosition ? 1 : 0;
                     if(input.JumpDown || input.Pass || input.RightClick || input.JumpUp || seen!=state)
                         Log(input.JumpDown ? "down" : input.JumpUp ? "up" : input.Pass ? "click" : input.RightClick ? "right" : "guide");

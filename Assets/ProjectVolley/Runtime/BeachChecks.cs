@@ -1043,6 +1043,73 @@ namespace ProjectVolley
             }
         }
 
+        // Re-start at the deflection. No bot input is scripted after the
+        // rebound. Test both sorts of block, late landings and mirrored ends.
+        internal void ProbeSecondEffort(string folder)
+        {
+            using var log=new System.IO.StreamWriter(System.IO.Path.Combine(folder,"recovery.csv"));
+            log.WriteLine("side,easy,own,case,initial,plan,landing,hitter,after,hand,probe,control,action,touches,y,vy,reason");
+            Auto=false;
+            PoseStep=()=>BeachCourt.PoseRigs(this,true);
+            using var runs=new System.IO.StreamWriter(System.IO.Path.Combine(folder,"recoverySteps.csv"));
+            runs.WriteLine("own,case,age,receive,plan,action,ready,x,z,yaw,gx,gz,targetY,leftY,rightY,bx,by,bz,net,lx,lz,rx,rz,phase");
+            foreach(int side in new[]{1,-1})
+            foreach(bool easy in new[]{true,false})
+            foreach(bool own in new[]{true,false})
+            foreach(string scene in new[]{"front","step","short","tooFast","player","opposite","roll"})
+            {
+                int serve=own?0:2;
+                int first=own?3:1;
+                Begin(true,easy,serve,449,side<0);
+                if(!Rules.Serve(serve) || !Rules.Touch(first) || !Rules.Touch(first^1) ||
+                    !Rules.Touch(first) || !Rules.Touch(own?1:3,true))
+                    throw new InvalidOperationException("Rebound setup");
+                Hits=5;Tick=300;hitAt=Clock;
+                // This fixture begins after separation from the block.
+                // No earlier skin contact is stored for a continuous brush.
+                releasedHit=Hits;
+                sideOfBall=0;
+                Crossed=fullyAcross=!own;
+                int yaw=side>0 ? 0 : 180;
+                var mate=Players[1];
+                bool claim=scene=="player";
+                Players[0].Reset((claim ? new Vector3(.47f,0,-1.23f) : new Vector3(-2.4f,0,-4.92f))*side,yaw);
+                Players[2].Reset(new Vector3(-1.7f,0,4.1f)*side,180-yaw);
+                Players[3].Reset(new Vector3(2.3f,0,2.9f)*side,180-yaw);
+                mate.Reset(new Vector3(claim ? -1.1f:0,0,own?-.71f:-1.13f)*side,yaw);
+                mate.jumpHeight=own ? .64f : .71f;
+                float fall=scene=="tooFast" ? .38f:own?.31f:.25f;
+                mate.landAt=Clock+fall;
+                mate.jumpAt=mate.landAt-2*Mathf.Sqrt(2*mate.jumpHeight/9.81f);
+                mate.feet.y=fall*(Mathf.Sqrt(19.62f*mate.jumpHeight)-4.905f*fall);
+                mate.takenOff=true;
+                mate.turn=Hits-(own?1:2);
+                Wind(mate,own ? BeachAction.Block : BeachAction.Spike,Clock-(own?0:.11f),new Vector3(0,2.67f,-side*.23f));
+                float lateral=scene=="step" ? .91f : scene=="short" ? -.49f :
+                    scene=="opposite" ? -.83f : scene=="roll" ? .34f : claim?.49f:.26f;
+                var from=new Vector3(lateral*side,2.72f,-.17f*side);
+                var target=new Vector3(lateral*side,.92f,(scene=="short"?-.21f:-.72f)*side);
+                float time=scene=="tooFast" ? .16f:scene=="short"?.53f:.72f;
+                if(scene=="roll")
+                    Ball.Launch(new Vector3(lateral*side,2.61f,-.14f*side),
+                        new Vector3(0,-.97f,.96f*side),Vector3.zero,true);
+                else Ball.Launch(from,VolleyBall.Aim(from,target,time,true),Vector3.zero,true);
+                ResetControl();Plan(0);
+                for(int i=0;i<4;i++)Rigs[i].Reset(Players[i].feet,Players[i].yaw);
+                PoseStep();
+                int initial=Receiver;
+                var planned=Need;
+                while(Tick<467 && Rules.Live && Impact==null)
+                {
+                    Step(new MotionInput{Pass=claim && Tick==366});
+                    if(side>0 && easy)
+                        runs.WriteLine(FormattableString.Invariant($"{own},{scene},{Tick-300},{Receiver},{Need},{mate.action},{mate.turn==Hits},{mate.feet.x:F3},{mate.feet.z:F3},{mate.yaw:F1},{Spot.x:F3},{Spot.z:F3},{mate.target.y:F3},{Rigs[1].LeftHand.y:F3},{Rigs[1].RightHand.y:F3},{Ball.Position.x:F3},{Ball.Position.y:F3},{Ball.Position.z:F3},{Ball.NetHits},{Rigs[1].LeftHand.x:F3},{Rigs[1].LeftHand.z:F3},{Rigs[1].RightHand.x:F3},{Rigs[1].RightHand.z:F3},{Clock-mate.meet:F3}"));
+                }
+                var c=Impact;
+                log.WriteLine(FormattableString.Invariant($"{side},{easy},{own},{scene},{initial},{planned},{fall:F2},{c?.player},{Tick-300},{c?.hand},{c?.probe},{c?.controlled},{LastAction},{Rules.Touches},{Ball.Position.y:F3},{Ball.Velocity.y:F3},{Rules.Reason}"));
+            }
+        }
+
         internal void ProbePartner(string folder)
         {
             using var log=new System.IO.StreamWriter(System.IO.Path.Combine(folder,"partner.csv"));

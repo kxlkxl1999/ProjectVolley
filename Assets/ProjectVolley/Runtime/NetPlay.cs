@@ -463,14 +463,17 @@ namespace ProjectVolley
                     // folds and the striking elbow opens together. Both
                     // curves return to the same stroke and speed at 62 ms.
                     float u = Mathf.InverseLerp(0,.062f,Clock-Report.clickTime);
-                    float late = stretch || isRightAction ? 0 : Ease(catchup,.024f,.056f);
+                    float delayed=Ease(catchup,.024f,.056f);
+                    float late = stretch || isRightAction ? 0 : delayed;
                     float lag = (1-u)*(1-u)*(1+(2-late)*u);
                     age -= catchup*lag;
                     // Only the hitting hand has to make up the entire
                     // delay before contact. The opposite elbow can keep
                     // folding into the first part of the follow-through.
                     float remaining=1-Ease(Clock-Report.clickTime,0,.202f);
-                    guideLag=late*catchup*(remaining-lag);
+                    // The free arm needs the same recovery time on a tip
+                    // or a long reach, even with a slower striking hand.
+                    guideLag=delayed*catchup*(remaining-lag);
                 }
                 ApproachPose(swingStart < 0 ? -1 : age,guideLag);
             }

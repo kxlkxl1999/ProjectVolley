@@ -121,6 +121,7 @@ namespace ProjectVolley
             bool start=action!=last || previousAge-age>.12f;
             if (start) {stroke=default;strokeLoad=0;}
             bool dig=action==BeachAction.Dive;
+            Body.releasingPlatform=action==BeachAction.Pass && age>.015f;
             bool spike=action==BeachAction.Spike;
             bool tip=action==BeachAction.Tip;
             bool hit=spike || tip || action==BeachAction.Serve;
@@ -400,7 +401,14 @@ namespace ProjectVolley
                 cushion:cushion,loadForward:reach*net-.08f*pass,blockFlight:block || blockJump ? airTime : -1,
                 sideReach:flank,receiveReady:true);
             if (legs>0 || grounded && gait.SandBrake && saving<=0)
-                Body.ApplyGait(gait,arms,legs,0,0,0,0);
+            {
+                // On the first chase after a jump the arms may still be
+                // settling when the next running step leaves the sand.
+                // Let the stride carry the mass even during that overlap.
+                float coast=grounded && action==BeachAction.Ready && !planted && impactLoad>0 ?
+                    moving*Fade(landing,.207f,.265f) : 0;
+                Body.ApplyGait(gait,arms,legs,0,coast,0,0);
+            }
             if(pass>0) Body.SteerPlatform(platformTurn*3.14f*pass);
             Body.ResetStrikeSocket();
             float preSwing=(draw ? Fade(age,-.114f,-.155f) :
@@ -481,6 +489,7 @@ namespace ProjectVolley
             if(grounded && action==BeachAction.Ready)
             {
                 Body.StepOverToes(null);
+                if(legs>0 && !planted && landing>=.695f)Body.FollowBeachShins(false);
                 Body.ClearRunningHand(arms);
             }
             float earRoom=tip ? .042f*Fade(age,-.089f,.061f)*Fade(age,.269f,.143f) :
@@ -490,7 +499,7 @@ namespace ProjectVolley
             if(diving)
             {
                 Body.BalanceBeachDive(recover);
-                Body.FollowDiveShins();
+                Body.FollowBeachShins(true);
                 Body.SettleBeachDiveArms(recover);
             }
             if(!grounded)balance=Body.BalanceBeachFlight(airTime,toLand,block || blockJump);
@@ -898,10 +907,10 @@ namespace ProjectVolley
             }
         }
 
-        // During the dive the knee can turn past the original shoe
-        // heading. Rotate the unloaded foot about the solved ankle and
-        // keep the sole clear of the sand without moving either leg.
-        internal void FollowDiveShins()
+        // During a chase or dive the knee can turn past the original
+        // shoe heading. Rotate the unloaded foot about the solved ankle
+        // and keep the sole clear of the sand without moving either leg.
+        internal void FollowBeachShins(bool diving)
         {
             for(int i=0;i<2;i++)
             {
@@ -913,7 +922,10 @@ namespace ProjectVolley
                 var ankle=shoe.localPosition+turn*Vector3.up*.097f;
                 var shin=Quaternion.Inverse(turn)*(leg.calf.localPosition-ankle).normalized;
                 float pitch=Mathf.Atan2(shin.z,Mathf.Max(.07f,shin.y))*Mathf.Rad2Deg;
-                float side=Mathf.Clamp(shin.x,-.41f,.41f);
+                // The running shoe already follows the shin sideways.
+                // Only relieve dorsiflexion as the knee comes forward.
+                if(!diving && pitch<=32)continue;
+                float side=diving ? Mathf.Clamp(shin.x,-.41f,.41f) : Mathf.Clamp(shin.x,-1,1);
                 if(shin.y>0 && pitch>=-53 && pitch<=32 && side==shin.x)continue;
                 float desired=Mathf.Clamp(pitch,-53,32)*Mathf.Deg2Rad;
                 float length=Mathf.Sqrt(1-side*side);

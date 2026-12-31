@@ -327,6 +327,8 @@ namespace ProjectVolley
                 bool dive=game.Need==BeachAction.Dive;
                 bool bump=score.LastTeam==0 && score.Touches==1 && game.Need==BeachAction.Pass;
                 float tolerance=set ? .19f : attack ? .30f : .27f;
+                bool late=!p.Air && game.Until<=.14f && gap.sqrMagnitude>.87f*.87f &&
+                    !(easy && game.StandardPosition);
                 bool far=!p.Air && game.Until>.14f && gap.sqrMagnitude>tolerance*tolerance && !(easy && game.StandardPosition);
                 float axis=Mathf.Max(.095f,.42f*Mathf.Max(Mathf.Abs(gap.x),Mathf.Abs(gap.z)));
                 // A long run-up used to hide the final lateral step.
@@ -341,6 +343,11 @@ namespace ProjectVolley
                     a=p.action==BeachAction.Tip ? "轻拍中" : p.action==BeachAction.Spike ? "扣球中" : action+"中";
                     b=far && !attack ? step : attack ? "落地后准备回位" :
                         set ? "盯住来球，在额前迎球" : bump ? "并拢前臂，垫高给队友" : "盯住来球，在身前迎球";
+                }
+                else if(late)
+                {
+                    a=action+"   ·   球偏远";
+                    b=move.Length>0 ? "向"+move+"补救，留意队友" : "准备补救";
                 }
                 else if(attack && p.Air)
                 {

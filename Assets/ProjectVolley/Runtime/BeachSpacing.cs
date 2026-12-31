@@ -41,7 +41,7 @@ namespace ProjectVolley
                 for(int i=0;i<2;i++)heelRoll[i]=heelRate[i]=0;
             if(!near || action!=BeachAction.Ready || root.position.y>0)
                 for(int i=2;i<4;i++)heelRoll[i]=heelRate[i]=0;
-            if(!near || action!=BeachAction.Pass)yielding[0]=yielding[1]=0;
+            if(!near || action!=BeachAction.Pass)yielding[0]=yielding[1]=Vector3.zero;
         }
 
         // During a crossover bring the moving heel over the planted
@@ -126,7 +126,8 @@ namespace ProjectVolley
         {
             rollInside=blockLane=0;
             for(int i=0;i<4;i++)heelRate[i]=heelRoll[i]=0;
-            yielding[0]=yielding[1]=0;
+            yielding[0]=yielding[1]=Vector3.zero;
+            releasingPlatform=false;
         }
         private float rollInside;
         internal void NarrowGuard(bool block)
@@ -165,7 +166,8 @@ namespace ProjectVolley
             palmOffset[index]=root.TransformDirection(carry*root.InverseTransformDirection(palmOffset[index]));
         }
 
-        private readonly float[] yielding={0,0};
+        internal bool releasingPlatform;
+        private readonly Vector3[] yielding=new Vector3[2];
 
         private void GiveRoom(TeamSpace other,Vector3 away,BeachAction action)
         {
@@ -177,26 +179,40 @@ namespace ProjectVolley
             var right=limbs[1];
             var tangent=left.upper.position-right.upper.position;
             var reach=(left.hand.position+right.hand.position-left.upper.position-right.upper.position)*.5f;
-            bool together=action==BeachAction.Pass && (left.hand.position-right.hand.position).sqrMagnitude<.245f*.245f;
-            float prior=Mathf.Max(yielding[0],yielding[1]);
+            float gap=Vector3.Distance(left.hand.position,right.hand.position);
+            float joined=action!=BeachAction.Pass ? 0 : releasingPlatform ?
+                Ramp(gap,.396f,.139f) : gap<.245f ? 1 : 0;
+            float prior=Mathf.Max(yielding[0].magnitude,yielding[1].magnitude);
+            Vector3 Yield(Vector3 span,Vector3 axis,float depth,float before)
+            {
+                if(axis.sqrMagnitude<1e-6f)return Vector3.zero;
+                var direction=axis.normalized;
+                float lever=Mathf.Max(.27f,Vector3.Dot(Vector3.Cross(direction,span),away));
+                float angle=Mathf.Min(19,depth*Mathf.Rad2Deg/lever);
+                return direction*Mathf.Max(angle,before-1.36f);
+            }
+            var common=joined>0 ? Yield(reach,Vector3.Project(Vector3.Cross(reach,away),tangent),
+                Mathf.Max(a,b),prior) : Vector3.zero;
             for(int i=0;i<2;i++)
             {
-                float depth=together ? Mathf.Max(a,b) : i==0 ? a : b;
-                if(depth<=0 && prior<=0)continue;
+                float depth=i==0 ? a : b;
+                if(depth<=0 && prior<=0 && common==Vector3.zero)continue;
                 var limb=limbs[i];
                 var pivot=limb.upper.position;
-                var span=together ? reach : limb.hand.position-pivot;
-                var axis=together ? Vector3.Project(Vector3.Cross(span,away),tangent) : Vector3.Cross(span,away);
-                if(axis.sqrMagnitude<1e-6f)continue;
-                float lever=Mathf.Max(.27f,Vector3.Dot(Vector3.Cross(axis.normalized,span),away));
-                float theta=Mathf.Min(19,depth*Mathf.Rad2Deg/lever);
+                var span=limb.hand.position-pivot;
+                // The platform pivots about the shoulder line. Once the
+                // hands separate, each shoulder can turn independently.
+                // Carry the axis as well as the angle through that change.
+                var turnAway=joined>=1 ? common : Vector3.Lerp(
+                    Yield(span,Vector3.Cross(span,away),depth,yielding[i].magnitude),common,joined);
                 if(action==BeachAction.Pass)
                 {
-                    theta=Mathf.Max(theta,(together ? prior : yielding[i])-1.36f);
-                    yielding[i]=theta;
+                    if(releasingPlatform)
+                        turnAway=Vector3.MoveTowards(yielding[i],turnAway,540*TrainingTrial.Dt);
+                    yielding[i]=turnAway;
                 }
-                else yielding[i]=0;
-                var q=Quaternion.AngleAxis(theta,axis);
+                if(turnAway.sqrMagnitude<1e-8f)continue;
+                var q=Quaternion.AngleAxis(turnAway.magnitude,turnAway);
                 limb.upper.rotation=q*limb.upper.rotation;
                 limb.fore.SetPositionAndRotation(pivot+q*(limb.fore.position-pivot),q*limb.fore.rotation);
                 limb.hand.SetPositionAndRotation(pivot+q*(limb.hand.position-pivot),q*limb.hand.rotation);

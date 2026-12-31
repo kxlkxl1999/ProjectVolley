@@ -124,6 +124,8 @@ namespace ProjectVolley
             hitAt=-5;
             returning=-1;
             setterCover=null;
+            partnerRead=reboundPlay=-1;
+            playerLane=false;
             Receiver=Blocker=LastActor=front=-1;
             holdingRelease=0;
             jumpClaim=-1;queuedStroke=0;
@@ -225,7 +227,8 @@ namespace ProjectVolley
         {
             setterCover=null;
             anticipateChase=false;
-            partnerRead=-1;
+            partnerRead=reboundPlay=-1;
+            playerLane=false;
             // A mesh rebound has no assigned side yet. An accidental third
             // contact can also fall short or carry over to the opposition.
             // In either case read the flight before assigning a new chase.
@@ -267,6 +270,8 @@ namespace ProjectVolley
             int a=team*2;
             Receiver=Rules.LastTeam==team && !Rules.LastBlock ? Rules.LastPlayer^1 :
                 Cost(a,Spot)<=Cost(a+1,Spot) ? a : a+1;
+            if(partnerRead==Hits && !PartnerLeavesOut && DirectLane(Spot,Players[0]))
+                GivePlayerPass(Spot);
             if(Need==BeachAction.Set) SetStance();
             float behind=Cost(Receiver,Spot)-Mathf.Max(0,eta-.19f)*4.55f;
             if ((behind>.62f || eta<.18f) && Need!=BeachAction.Pass)
@@ -302,11 +307,12 @@ namespace ProjectVolley
                 runner.diveYaw=line.sqrMagnitude<.01f ? runner.yaw : Mathf.Atan2(line.x,line.z)*Mathf.Rad2Deg;
                 if(Bot(Receiver)) Spot=Flat(Goal)-Face(runner.diveYaw)*Offset(Need).z;
             }
+            arrival=Clock+eta;
+            ReadBlockCover();
             // Read the shank while it is still on our side. Its projected
             // second contact can be below the tape beyond the post. Only
             // the actual crossing grants the right to retrieve it there.
             anticipateChase=count==1 && outsideForecast && Goal.z*Forward(team)>0;
-            arrival=Clock+eta;
             // Assign the front defender on transition, not on every change
             // of ball direction. A recent attacker is normally already there.
             int other=2-2*team;
@@ -326,6 +332,7 @@ namespace ProjectVolley
                 float width=Mathf.Clamp(Mathf.Abs(pos.x)+.61f,1.73f,3.28f);
                 float depth=Mathf.Clamp(3.18f+.19f*(Mathf.Abs(pos.z)-3),3.08f,3.93f);
                 attackBase=new Vector3(width*wing,0,-depth*Forward(team));
+                if(SetterLane)attackBase=OpenSetterLane(attackBase);
                 if(!Auto && team==1 && !anticipateChase)
                 {
                     // Allow a front player to read the set before asking
@@ -1278,6 +1285,16 @@ namespace ProjectVolley
             bool leave=id==1 && PartnerLeavesOut;
             bool take=!leave && id==Receiver && (anticipateChase || OutsideLane!=0 || Goal.z*s<=0 || Goal.y>=2.43f);
             bool block=id==Blocker;
+            bool yieldingPass=id==1 && SetterLane;
+            bool saving=id==1 && PartnerSaving;
+            if(!Auto && id==1 && !take && p.turn==Hits && p.action==BeachAction.Pass &&
+                Receiver==0 && GoalTeam==0 && Rules.LastTeam==1)
+            {
+                // A late call must withdraw the other platform as well as
+                // changing the name on the HUD. Passive contacts stay live.
+                p.turn=-1;
+                Wind(p,BeachAction.Ready,-10,p.feet);
+            }
             // Read a loose ball on the run. Only a bot can abandon its
             // attempt. Keep the user's request, even on an impossible ball.
             // A deflection can change the receiver while the diver is
@@ -1302,7 +1319,8 @@ namespace ProjectVolley
                 // A late crossing outside the antenna can turn a chase
                 // into a new pass request with almost no flight left.
                 // Allow a leaning reach beyond the last possible step.
-                if(!committed && p.turn!=Hits && (!block || Auto || id!=1 || p.landAt>Clock) &&
+                if(!committed && p.turn!=Hits && (!saving || p.landAt<=Clock) &&
+                    (!block || Auto || id!=1 || p.landAt>Clock) &&
                     (act!=BeachAction.Pass || gap<1.05f) &&
                     left<(block ? .497f : act==BeachAction.Dive ? .419f : .34f) && left>-.035f && (p.recover<Clock || p.meet>Clock))
                 {
@@ -1346,6 +1364,7 @@ namespace ProjectVolley
                 (Rules.Touches==2 || Rules.Touches==3 && Clock-hitAt<.22f))
                 goal=new Vector3(returnWing*4.91f,0,-s*1.92f);
             else if(leave) goal=leaveSpot;
+            else if(yieldingPass)goal=LeaveSetterLane(p);
             else if(id==1 && !Auto && GoalTeam==1 && Rules.LastTeam==1 && Rules.Touches==1 &&
                 !anticipateChase && OutsideLane==0 && s*Goal.z< -VolleyBall.Radius)
                 // An overpass is visible before it crosses the plane. Track
@@ -1386,7 +1405,11 @@ namespace ProjectVolley
             // Keep the upper-body follow-through. A grounded setter can
             // already load the first side step after releasing the ball.
             bool yielding=id==1 && setterCover.HasValue;
-            if ((Clock<hitAt+.09f || Clock<p.setHold && !yielding) && !block) goal=p.feet;
+            if ((Clock<hitAt+.09f && !yieldingPass || Clock<p.setHold && !yielding) && !block) goal=p.feet;
+            // Hold the pre-read blocking lane until the set has actually
+            // been seen, preserving existing momentum rather than snapping.
+            if(!Auto && id==1 && block && Rules.Touches==2 && Clock-hitAt<.15f)
+                goal=p.feet+Flat(p.velocity)*.18f;
             if(Need==BeachAction.Hold && Rules.Touches>=3 && team==Rules.LastTeam)goal=p.feet;
             if(pursuing && gap>1.94f)
             {
@@ -1424,7 +1447,7 @@ namespace ProjectVolley
             {
                 if(OutsideLane!=0)
                     p.controlYaw=gap>1.94f ? BallBearing(p) : s>0 ? 180 : 0;
-                else if(Need==BeachAction.Pass || Until>=.96f)
+                else if(!saving && (Need==BeachAction.Pass || Until>=.96f))
                     p.controlYaw=CoverBearing(p,s);
             }
         }

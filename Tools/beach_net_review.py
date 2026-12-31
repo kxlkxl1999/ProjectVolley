@@ -45,6 +45,21 @@ def review(folder):
             errors.append(f"coverage {key} wrong receiver or line read")
         if case in ("inside", "call", "return") and row["controlled"] != "True":
             errors.append(f"coverage {key} failed to lift")
+    recovery = read(folder, "recovery", ("side", "easy", "own", "case"),
+                    (*modes, ("True", "False"), ("front", "step", "short", "tooFast", "player", "opposite", "roll")))
+    for key, row in recovery.items():
+        own, case = key[-2:]
+        if case == "player":
+            if row["initial"] != "0" or row["hitter"] == "1":
+                errors.append(f"rebound {key} took the player's ball")
+        elif case == "tooFast":
+            if row["control"] == "True":
+                errors.append(f"rebound {key} recovered before landing")
+        elif (row["initial"] != "1" or row["hitter"] != "1" or row["control"] != "True"
+              or float(row["vy"]) <= 0 or int(row["after"]) < 120 * float(row["landing"])
+              or (row["action"], row["touches"]) != (("二传", "2") if own == "True" else ("一传", "1"))):
+            errors.append(f"rebound {key} failed to save or counted wrong touch")
+    print(f"rebound and controls={len(recovery)}")
     print(f"plants={len(plants)} overpasses and controls={len(shots)} partner={len(cover)}")
     for choice in ("1", "2"):
         group = [r for k, r in shots.items() if k[-1] == choice]

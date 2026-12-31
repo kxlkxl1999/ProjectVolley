@@ -114,6 +114,7 @@ namespace ProjectVolley
             return amount*Mathf.Sqrt(Ease(clear));
         }
         private float flight, absorb, release;
+        private float launchReach,launchDrop;
         private float catchStep;
         private bool brakeLanding;
         private Vector3 catchOffset,catchVelocity,catchGoal;
@@ -753,6 +754,13 @@ namespace ProjectVolley
                     if (span>.06f && span<(sand ? .272f : .21f))
                     {
                         launch = previousCentre;
+                        // A quick return stride can begin while the previous
+                        // step still holds the hips behind the motor. Keep
+                        // that existing travel at toe-off. Clipping it to
+                        // the normal stride allowance moves the pelvis in
+                        // one tick, before the new support foot can load.
+                        launchReach=sand ? Vector3.ProjectOnPlane(shift,Vector3.up).magnitude : 0;
+                        launchDrop=sand ? Mathf.Abs(shift.y) : 0;
                         // Account for the push into the next step and the
                         // remaining lean from the last one. Freeze this
                         // heading at toe-off, including on a sharp turn.
@@ -789,11 +797,12 @@ namespace ProjectVolley
                     // torso unfolds. The approach and the collision use
                     // the original platform target right through contact.
                     float give = redirect ? 1 : followSet;
-                    float span = Mathf.Lerp(.115f,.245f,give);
+                    float span = Mathf.Max(launchReach,Mathf.Lerp(.115f,.245f,give));
                     float reserve = Mathf.Lerp(.035f,.047f,give);
                     if (reach>span) delta *= (span+reserve*(1-Mathf.Exp((span-reach)/reserve)))/reach;
                     float slack = sandReceive ? .082f :
                         up<0 ? (redirect ? .068f : .053f) : (redirect ? .052f : .026f);
+                    slack=Mathf.Max(slack,launchDrop);
                     if (Mathf.Abs(up)>slack)
                         up = Mathf.Sign(up)*(slack+.014f*(1-Mathf.Exp((slack-Mathf.Abs(up))/.014f)));
                     shift = delta+Vector3.up*up;
@@ -910,8 +919,12 @@ namespace ProjectVolley
                 // arm swing would pull it back before the next step lands.
                 float follow=airborne || brakeLanding ? 1 : 1-Ease((absorb-.045f)/.285f);
                 var carried=shift*Mathf.Lerp(strength,1,follow);
-                float weight=sandReceive ? (airborne ? 1 : 1-Ease(absorb/.115f)) : 0;
-                carried.y=shift.y*((airborne ? !sandPlant : brakeLanding) ? 1 : Mathf.Lerp(strength,1,weight));
+                // The final footfall often happens after the arms have
+                // stopped pumping. Let its vertical offset unload through
+                // the support knee instead of vanishing at touchdown.
+                float weight=airborne ? (sandPlant ? 0 : 1) :
+                    brakeLanding ? 1 : 1-Ease(absorb/.115f);
+                carried.y=shift.y*Mathf.Lerp(strength,1,weight);
                 return sandBrakeWeight>=1 ? carried : Vector3.Lerp(shift*strength,carried,Ease(sandBrakeWeight));
             }
             return shift*strength;
