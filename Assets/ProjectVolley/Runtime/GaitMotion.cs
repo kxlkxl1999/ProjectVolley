@@ -756,8 +756,14 @@ namespace ProjectVolley
                         // Account for the push into the next step and the
                         // remaining lean from the last one. Freeze this
                         // heading at toe-off, including on a sharp turn.
-                        var pace = velocity+acceleration*(.5f*span)-.75f*shift/span;
-                        launchSpeed = Vector3.Lerp(pace,centreSpeed,.23f);
+                        // On sand a short braking step can reverse before
+                        // the next footprint loads. Absorb more of the
+                        // requested slowdown at this last toe push, while
+                        // both the lean and the old speed still point ahead.
+                        float braking=sand && freeRun && !sandPlant && !sandReceive ?
+                            Ease((-Vector3.Dot(velocity.normalized,acceleration)-3)/7) : 0;
+                        var pace = velocity+acceleration*((.5f+.17f*braking)*span)-.75f*shift/span;
+                        launchSpeed = Vector3.Lerp(pace,centreSpeed,.23f-.10f*braking);
                         launchSpeed.y = 4.905f*Mathf.Min(span,.21f);
                         push = Vector3.ClampMagnitude(centreSpeed-launchSpeed,1.5f);
                         flight = 0;
@@ -798,7 +804,10 @@ namespace ProjectVolley
                         float recover = Mathf.Clamp(platformDrop-dropLine,-.05f,.05f);
                         shift += world*new Vector3(0,1,.28f)*(.85f*recover);
                     }
-                    if (!clear || load || (!setterChase && !sandReceive && blend<.92f) || flight>(sand ? .272f : .21f))
+                    // Arm swing fades as the motor slows. A running
+                    // stride still needs a foot on the sand to brake.
+                    bool freeSand=sand && redirect && freeRun && !sandPlant;
+                    if (!clear || load || (!setterChase && !sandReceive && !freeSand && blend<.92f) || flight>(sand ? .272f : .21f))
                     {
                         airborne = false;
                         impact = shift;
@@ -811,8 +820,14 @@ namespace ProjectVolley
                         bool lateral=cut<=0 && lateralSpeed>Mathf.Max(1.5f,.86f*launchSpeed.magnitude);
                         bool hardStop=sand && !sandPlant && launchSpeed.magnitude>2.3f &&
                             (shift.x*shift.x+shift.z*shift.z)>.057f*.057f;
-                        brakeLanding = redirect && freeRun && !load && !setterChase && (lateral || hardStop) &&
-                            Vector3.Dot(launchSpeed.normalized,acceleration)<-4;
+                        // A change of direction can leave little position
+                        // error at touchdown but substantial relative speed.
+                        // Include that case in the longer support transfer.
+                        var slip=Vector3.ProjectOnPlane((raw+shift-previousCentre)/dt-velocity,Vector3.up);
+                        bool turning=freeSand && !sandReceive && slip.sqrMagnitude>.68f*.68f &&
+                            Vector3.Dot(slip.normalized,acceleration)<-4;
+                        brakeLanding = redirect && freeRun && !load && !setterChase &&
+                            (turning || (lateral || hardStop) && Vector3.Dot(launchSpeed.normalized,acceleration)<-4);
                         if (brakeLanding)
                         {
                             // A lateral landing has to brake the incoming mass,
@@ -821,6 +836,7 @@ namespace ProjectVolley
                             impactSpeed = Vector3.ClampMagnitude((raw+shift-previousCentre)/dt-velocity,2.1f);
                             float entry=hardStop ? launchSpeed.magnitude : lateralSpeed;
                             release = Mathf.Lerp(.30f,.48f,Ease((entry-1.45f)/1.15f));
+                            if(turning)release=Mathf.Max(release,Mathf.Lerp(.36f,.51f,Ease((slip.magnitude-.68f)/1.1f)));
                         }
                         else if (catchStep>0)
                         {
@@ -895,7 +911,7 @@ namespace ProjectVolley
                 float follow=airborne || brakeLanding ? 1 : 1-Ease((absorb-.045f)/.285f);
                 var carried=shift*Mathf.Lerp(strength,1,follow);
                 float weight=sandReceive ? (airborne ? 1 : 1-Ease(absorb/.115f)) : 0;
-                carried.y=shift.y*(brakeLanding && !airborne ? 1 : Mathf.Lerp(strength,1,weight));
+                carried.y=shift.y*((airborne ? !sandPlant : brakeLanding) ? 1 : Mathf.Lerp(strength,1,weight));
                 return sandBrakeWeight>=1 ? carried : Vector3.Lerp(shift*strength,carried,Ease(sandBrakeWeight));
             }
             return shift*strength;

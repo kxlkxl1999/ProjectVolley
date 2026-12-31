@@ -117,6 +117,7 @@ namespace ProjectVolley
             OpeningDraw=draws;
             Tick=Hits=0;
             frontRead=queuedSave=receiveFlight=-1;
+            partnerRead=-1;
             releasedHit=clearedReception=-1;
             impactNetHits=0;
             Pitch=Trim=PassDrive=AppliedTrim=AppliedDrive=Strength=0;
@@ -224,6 +225,7 @@ namespace ProjectVolley
         {
             setterCover=null;
             anticipateChase=false;
+            partnerRead=-1;
             // A mesh rebound has no assigned side yet. An accidental third
             // contact can also fall short or carry over to the opposition.
             // In either case read the flight before assigning a new chase.
@@ -246,6 +248,8 @@ namespace ProjectVolley
             if(OutsideLane!=0 && count==1){ChaseOutside(team);return;}
             Need=count==1 ? BeachAction.Set : count==2 ? BeachAction.Spike : BeachAction.Pass;
             Goal=Forecast(count==2 ? 2.842f : Offset(Need).y,out float eta);
+            if(!Auto && team==0 && count==0 && Rules.LastTeam==1 && OutsideLane==0)
+                ReadPartnerFlight(eta);
             // On a shallow rebound the "forecast" can be the top of an
             // arc which never reaches the setting window. Drop underneath
             // for a forearm set instead of forcing a high finger pass.
@@ -322,6 +326,15 @@ namespace ProjectVolley
                 float width=Mathf.Clamp(Mathf.Abs(pos.x)+.61f,1.73f,3.28f);
                 float depth=Mathf.Clamp(3.18f+.19f*(Mathf.Abs(pos.z)-3),3.08f,3.93f);
                 attackBase=new Vector3(width*wing,0,-depth*Forward(team));
+                if(!Auto && team==1 && !anticipateChase)
+                {
+                    // Allow a front player to read the set before asking
+                    // the back defender to cross their approach.
+                    var player=Players[0];
+                    bool tracking=Mathf.Abs(player.feet.z)<2.25f && player.recover<=Clock &&
+                        (attackBase.x-player.feet.x)*player.velocity.x>.65f;
+                    front=tracking || PlayerAtNet(attackBase.x) ? 0 : 1;
+                }
             }
             Blocker=-1;
             if (count==2 && High(Need))
@@ -350,6 +363,9 @@ namespace ProjectVolley
                     blockPoint.x=Mathf.Clamp(blockPoint.x+Range(-.36f,.36f),-3.64f,3.64f);
                     blockAt=arrival+.095f+Range(-.09f,.08f);
                 }
+                // Consume the usual defensive draws before overriding the
+                // home assignment. A forced block must not reroll the shot.
+                if(!Auto && team==1)AssignPartnerBlock();
             }
         }
 
@@ -403,8 +419,16 @@ namespace ProjectVolley
 
         // A blocker who missed the ball can cover the short return after
         // landing. Don't steal a ball from a player already making a play.
-        private void ReadShortBall()
+        private void ReadShortBall(MotionInput input=default)
         {
+            if(!Auto && Rules.Live && GoalTeam==1 && Rules.LastTeam==1 && Rules.Touches==2 &&
+                Blocker==0 && High(Need) && Until>.4f && !PlayerAtNet(blockPoint.x))
+                AssignPartnerBlock();
+            if(!Auto && Rules.Live && GoalTeam==0 && Rules.LastTeam==1 && partnerRead==Hits)
+            {
+                CoverFirstBall(input);
+                return;
+            }
             if(Auto || !Rules.Live || Receiver<0 || GoalTeam==Rules.LastTeam ||
                 OutsideLane!=0 || Rules.LastServe || Blocker>=0 || Until<.29f ||
                 (Need!=BeachAction.Pass && Need!=BeachAction.Dive))return;
@@ -513,7 +537,7 @@ namespace ProjectVolley
             }
             if(Need==BeachAction.Set && (Auto || Receiver!=1 || Until>.31f)) SetStance();
             ReadLowCover();
-            ReadShortBall();
+            ReadShortBall(input);
             for (int i=0;i<4;i++)
             {
                 var p=Players[i];
@@ -1091,7 +1115,26 @@ namespace ProjectVolley
             bool gather=Easy && !Auto && p.id==0 && Receiver==0 && GoalTeam==0 &&
                 High(Need) && p.landAt>Clock && Clock>=p.jumpAt-.215f &&
                 (HittingBase(p)-Flat(p.feet)).sqrMagnitude<=StepRange*StepRange;
-            if(p.landAt>Clock && (gather || Clock>=p.jumpAt-.105f))
+            // Brake both horizontal components from the start of a steep
+            // diagonal plant. Braking only in depth deflects the takeoff
+            // parallel to the net. Never steer after leaving the sand.
+            bool diagonal=Easy && !Auto && p.id==0 && Receiver==0 && GoalTeam==0 &&
+                High(Need) && approaching && (charging || p.landAt>Clock) &&
+                Mathf.Abs(p.velocity.x)>1.28f && side*p.velocity.z>.24f &&
+                away<2.9f && Until>.065f && Until<.57f &&
+                Flat(HittingBase(p)-p.feet).sqrMagnitude<1.65f*1.65f;
+            if(diagonal)
+            {
+                float support=p.landAt>Clock ? Mathf.Max(0,p.jumpAt-Clock) :
+                    Mathf.Clamp(.27f-(Clock-holdStart),.105f,.27f);
+                float half=.5f*support;
+                var carry=(Flat(HittingBase(p)-p.feet)-Flat(p.velocity)*half)/Mathf.Max(.1f,Until-half);
+                float cap=Mathf.Max(0,away-margin-half*side*p.velocity.z)/(.76f+half);
+                carry.z=side*Mathf.Min(cap,side*carry.z);
+                intent=Vector3.ClampMagnitude(carry,1.35f);
+                limit=19f;
+            }
+            else if(p.landAt>Clock && (gather || Clock>=p.jumpAt-.105f))
             {
                 // No single-frame loss of horizontal momentum at liftoff.
                 float remaining=Mathf.Max(0,p.jumpAt-Clock);
@@ -1232,7 +1275,8 @@ namespace ProjectVolley
                 Drive(p,Vector3.zero);
                 return;
             }
-            bool take=id==Receiver && (anticipateChase || OutsideLane!=0 || Goal.z*s<=0 || Goal.y>=2.43f);
+            bool leave=id==1 && PartnerLeavesOut;
+            bool take=!leave && id==Receiver && (anticipateChase || OutsideLane!=0 || Goal.z*s<=0 || Goal.y>=2.43f);
             bool block=id==Blocker;
             // Read a loose ball on the run. Only a bot can abandon its
             // attempt. Keep the user's request, even on an impossible ball.
@@ -1258,7 +1302,8 @@ namespace ProjectVolley
                 // A late crossing outside the antenna can turn a chase
                 // into a new pass request with almost no flight left.
                 // Allow a leaning reach beyond the last possible step.
-                if(!committed && p.turn!=Hits && (act!=BeachAction.Pass || gap<1.05f) &&
+                if(!committed && p.turn!=Hits && (!block || Auto || id!=1 || p.landAt>Clock) &&
+                    (act!=BeachAction.Pass || gap<1.05f) &&
                     left<(block ? .497f : act==BeachAction.Dive ? .419f : .34f) && left>-.035f && (p.recover<Clock || p.meet>Clock))
                 {
                     // One draw per attack. A low emergency return cannot
@@ -1267,7 +1312,7 @@ namespace ProjectVolley
                     if(act==BeachAction.Spike)
                     {
                         float choice=Range(0,1);
-                        if(choice<.18f)act=BeachAction.Tip;
+                        if(choice<.18f && (Auto || id!=1 || FacingBlock()))act=BeachAction.Tip;
                         else if(TrainingOpponent(p) && choice>=1-PowerShare &&
                             Goal.y>=2.63f && p.landAt>arrival && !Sliding(p))
                             power=true;
@@ -1300,6 +1345,20 @@ namespace ProjectVolley
             else if(id==returning && Rules.LastTeam==team &&
                 (Rules.Touches==2 || Rules.Touches==3 && Clock-hitAt<.22f))
                 goal=new Vector3(returnWing*4.91f,0,-s*1.92f);
+            else if(leave) goal=leaveSpot;
+            else if(id==1 && !Auto && GoalTeam==1 && Rules.LastTeam==1 && Rules.Touches==1 &&
+                !anticipateChase && OutsideLane==0 && s*Goal.z< -VolleyBall.Radius)
+                // An overpass is visible before it crosses the plane. Track
+                // it from behind without reaching into the setter's court.
+            {
+                goal=Flat(Goal)-Vector3.forward*(1.36f*s);
+                var lane=Flat(Goal)-Vector3.forward*(Offset(BeachAction.Pass).z*s);
+                if(Flat(Players[0].feet-lane).sqrMagnitude<.72f*.72f)
+                    goal=new Vector3(Lane(1)*1.37f,0,-2.35f*s);
+            }
+            else if(id==1 && partnerRead==Hits && Receiver==0 && !Auto && !committed &&
+                GoalTeam==0 && Rules.LastTeam==1 && Need==BeachAction.Pass)
+                goal=CoverFirstLane(p);
             else if (team==GoalTeam && Rules.LastTeam!=team)
                 goal=new Vector3(Lane(id)*1.37f,0,-2.35f*s);
             else if(team==GoalTeam && Rules.Touches==1)
@@ -1492,7 +1551,7 @@ namespace ProjectVolley
 
         private void ReadEasyReception(Runner p,MotionInput input)
         {
-            if(!Easy || Auto || !Rules.Live || Rules.LastTeam!=1 || OutsideLane!=0)return;
+            if(AttackingOverpass || !Easy || Auto || !Rules.Live || Rules.LastTeam!=1 || OutsideLane!=0)return;
             if(input.Pass && !(Mathf.Abs(p.feet.z)<1.18f && p.landAt>Clock && input.Held))
             {
                 receiveFlight=Hits;
@@ -1646,6 +1705,7 @@ namespace ProjectVolley
         private void Human(Runner p,MotionInput input)
         {
             float s=Forward(0);
+            ReadOverpass(p,input);
             ReadBodyPass(p,input);
             ReadEasyReception(p,input);
             ReadPlatform(p);
@@ -1677,7 +1737,7 @@ namespace ProjectVolley
             if(!Rules.Live) return;
             bool byNet=Mathf.Abs(p.feet.z)<1.18f;
             // Crossing the vertical plane does not lower hands already held up.
-            blocking=byNet && p.landAt>Clock && Rules.LastTeam==1 &&
+            blocking=byNet && !AttackingOverpass && p.landAt>Clock && Rules.LastTeam==1 &&
                 (!Crossed || Blocker==0 || blocking && p.action==BeachAction.Block) && input.Held;
             if(blocking)
             {
@@ -1696,7 +1756,7 @@ namespace ProjectVolley
             bool setting=IsSecondBall;
             if(input.RightClick && !setting && p.landAt<=Clock)return;
             BeachAction act=GoalTeam==0 ? Need : BeachAction.Pass;
-            if(!setting && p.landAt>Clock && (Rules.LastTeam==0 && Rules.Touches>=2 || input.RightClick))
+            if(!setting && p.landAt>Clock && (Rules.LastTeam==0 && Rules.Touches>=2 || AttackingOverpass || input.RightClick))
                 act=input.RightClick ? BeachAction.Tip : BeachAction.Spike;
             else if(High(act)) act=BeachAction.Pass;
             else if (act==BeachAction.Dive || frontRead!=Hits &&

@@ -981,8 +981,166 @@ namespace ProjectVolley
                 throw new InvalidOperationException("No beach attack sequence");
         }
 
-        // Replay a cross-shoulder pass at the brow in isolation. Earlier
-        // touches in a full match can diverge when the jump or block changes.
+        // An earlier successful dig changes the rest of a replay. Restart
+        // at the last approach step to isolate these plays from team tactics.
+        internal void ProbeNetApproach(string folder)
+        {
+            using var log=new System.IO.StreamWriter(System.IO.Path.Combine(folder,"plant.csv"));
+            log.WriteLine("scene,shift,launch,at,x,z,vx,vz,arrival,ballX,ballZ,hit,hand,probe,controlled,v,reason");
+            Auto=false;
+            PoseStep=()=>BeachCourt.PoseRigs(this,true);
+            foreach(int scene in new[]{1,2,3})
+            foreach(float shift in new[]{0f,-.1f,.1f})
+            {
+                bool turn=scene==2;
+                Begin(true,true,2,519,!turn);
+                if(!Rules.Serve(2) || !Rules.Touch(0) || !Rules.Touch(1))
+                    throw new InvalidOperationException("Plant setup");
+                Hits=3;Tick=300;
+                sideOfBall=0;
+                var p=Players[0];
+                if(scene==1)
+                {
+                    p.Reset(new Vector3(4.86f+shift,0,2.18f),223.8f);
+                    p.velocity=new Vector3(-3.91f,0,-4.08f);
+                    Ball.Launch(new Vector3(2.68f,5.59f,1.34f),new Vector3(2.02f,-4.08f,-.39f),new Vector3(4.47f,-.07f,-.06f),true);
+                }
+                else if(turn)
+                {
+                    p.Reset(new Vector3(4.48f+shift,0,-2.26f),-42.8f);
+                    p.velocity=new Vector3(-3.29f,0,4.29f);
+                    Ball.Launch(new Vector3(2.84f,5.46f,-1.41f),new Vector3(1.63f,-3.66f,1.08f),new Vector3(-3.25f,-.11f,-2.01f),true);
+                }
+                else
+                {
+                    p.Reset(new Vector3(-3.98f+shift,0,2.16f),159.65f);
+                    p.velocity=new Vector3(1.29f,0,-3.49f);
+                    Ball.Launch(new Vector3(-2.09f,5.94f,1.2f),new Vector3(-2.12f,-2.22f,-.41f),new Vector3(-4.56f,-.54f,-.77f),true);
+                }
+                ResetControl();
+                Players[1].Reset(new Vector3(scene==3?-1.67f:2.07f,0,turn?-2.35f:2.58f),turn?0:180);
+                Plan(0);
+                for(int i=0;i<4;i++)Rigs[i].Reset(Players[i].feet,Players[i].yaw);
+                PoseStep();
+                float eta=Until;
+                var goal=Goal;
+                int at=-1;
+                Vector3 mark=default,carry=default;
+                while(Tick<420 && Rules.Live && Impact==null)
+                {
+                    int age=Tick-300;
+                    int first=scene==1?13:6;
+                    bool swing=age==first || age==(scene==1?34:turn?28:29);
+                    var move=age<(scene==1?34:turn?30:27) ? Vector2.up : Vector2.zero;
+                    if(turn && age>=20 && age<30)move.x=-1;
+                    Step(new MotionInput{JumpDown=age==0,Move=move,Sprint=scene!=3 && age<34,Pass=swing,Held=age>=first});
+                    if(p.Air && at<0){at=Tick-300;mark=p.feet;carry=p.velocity;}
+                }
+                var c=Impact;
+                string shot=LastAction;
+                for(int j=0;j<20 && Rules.Live && Impact==c;j++)Step(default);
+                log.WriteLine(FormattableString.Invariant($"{scene},{shift:F2},{at},{c?.tick-300},{mark.x:F2},{mark.z:F2},{carry.x:F3},{carry.z:F3},{eta:F3},{goal.x:F3},{goal.z:F3},{shot},{c?.hand},{c?.probe},{c?.controlled},{c?.outgoing.magnitude:F2},{Rules.Reason}"));
+            }
+        }
+
+        internal void ProbePartner(string folder)
+        {
+            using var log=new System.IO.StreamWriter(System.IO.Path.Combine(folder,"partner.csv"));
+            log.WriteLine("side,easy,scene,leave,claimed,hitter,tick,action,probe,controlled,x,y,z,reason");
+            Auto=false;
+            PoseStep=()=>BeachCourt.PoseRigs(this,true);
+            foreach(int side in new[]{1,-1})
+            foreach(bool easy in new[]{true,false})
+            foreach(string scenario in new[]{"long","near","inside","return","call","wide"})
+            {
+                bool volunteer=scenario=="call" || scenario=="wide";
+                bool bump=scenario=="return" || volunteer;
+                Begin(true,easy,0,1048,side<0);
+                if(!Rules.Serve(0) || !Rules.Touch(3) || !bump && (!Rules.Touch(2) || !Rules.Touch(3)))
+                    throw new InvalidOperationException("Coverage setup");
+                Hits=bump ? 2 : 4;
+                Tick=300;
+                sideOfBall=1;
+                int yaw=side>0 ? 0 : 180;
+                Players[0].Reset((bump ? new Vector3(1.61f,0,-.85f) : new Vector3(.42f,0,-.66f))*side,yaw);
+                Players[1].Reset((bump ? new Vector3(-.3f,0,-5.11f) : new Vector3(-.54f,0,-4.73f))*side,yaw);
+                Players[2].Reset(new Vector3(2.3f,0,3.4f)*side,yaw+180);
+                Players[3].Reset(new Vector3(-2.5f,0,3.6f)*side,yaw+180);
+                if(bump)
+                {
+                    Ball.Launch(new Vector3(-1.25f*side,1.11f,1.29f*side),new Vector3(.70f*side,9.83f,-1.55f*side),
+                        new Vector3(1.76f*side,-15.48f,17.26f*side),true);
+                }
+                else
+                {
+                    float speed=scenario=="long" ? 9.88f : scenario=="near" ? 9.56f : 8.14f;
+                    Ball.Launch(new Vector3(1.69f*side,2.86f,1.08f*side),new Vector3(.61f*side,2.86f,-speed*side),
+                        new Vector3(-12.05f*side,-.54f,1.57f*side),true);
+                }
+                ResetControl();
+                Plan(bump ? 1 : 0);
+                if(volunteer)Players[0].Reset((scenario=="wide" ? new Vector3(.05f,0,-2.29f) : new Vector3(-.36f,0,-1.55f))*side,yaw);
+                for(int i=0;i<4;i++)Rigs[i].Reset(Players[i].feet,Players[i].yaw);
+                PoseStep();
+                bool leave=false,claimed=false;
+                while(Tick<597 && Rules.Live && Impact==null)
+                {
+                    leave|=PartnerLeavesOut;
+                    bool call=volunteer && !claimed && Crossed && Until<.20f;
+                    Step(new MotionInput{Pass=call});
+                    claimed|=call;
+                }
+                var c=Impact;
+                var at=c?.point ?? Ball.FirstLanding;
+                log.WriteLine(FormattableString.Invariant($"{side},{easy},{scenario},{leave},{claimed},{c?.player},{Tick-300},{LastAction},{c?.probe},{c?.controlled},{at.x:F2},{at.y:F2},{at.z:F2},{Rules.Reason}"));
+            }
+        }
+
+        internal void ProbeOverpass(string folder)
+        {
+            using var log=new System.IO.StreamWriter(System.IO.Path.Combine(folder,"overpass.csv"));
+            log.WriteLine("side,easy,serve,delay,choice,tick,action,shot,hand,control,ballY,velZ,landed,reason");
+            Auto=false;
+            PoseStep=()=>BeachCourt.PoseRigs(this,true);
+            foreach(int side in new[]{1,-1})
+            foreach(bool easy in new[]{true,false})
+            foreach(int delay in new[]{2,15,24,31})
+            foreach(int choice in new[]{0,1,2,3})
+            {
+                Begin(true,easy,2,381,side==1);
+                bool serve=choice==3;
+                if(!Rules.Serve(2) || !serve && (!Rules.Touch(0) || !Rules.Touch(3)))
+                    throw new InvalidOperationException("Overpass setup");
+                Hits=serve ? 1 : 3;
+                Tick=300;
+                sideOfBall=0;
+                Players[0].Reset(new Vector3(.04f,0,.62f)*side,side>0?187:7);
+                Players[1].Reset(new Vector3(-.4f,0,4.25f)*side,side>0?180:0);
+                Ball.Launch(new Vector3(.5f*side,4.72f,.29f*side),
+                    new Vector3(-1.298f*side,-4.28f,.7734f*side),
+                    new Vector3(2.032f*side,1.983f,-2.422f*side),true);
+                Crossed=fullyAcross=true;
+                Plan(0);
+                for(int i=0;i<4;i++)Rigs[i].Reset(Players[i].feet,Players[i].yaw);
+                PoseStep();
+                while(Tick<400 && Rules.Live && Impact==null)
+                {
+                    int age=Tick-300;
+                    bool press=age==delay;
+                    Step(new MotionInput{JumpDown=age==0,JumpUp=age==12,Pass=press && (choice==1 || serve),
+                        RightClick=press && choice==2,Held=(choice==1 || serve) && age>=delay && age<34});
+                    if(serve && AttackingOverpass)throw new InvalidOperationException("Attacked a serve");
+                }
+                string move=Players[0].action.ToString(),shot=LastAction;
+                int at=Tick;
+                var c=Impact;
+                float height=Ball.Position.y,speed=Ball.Velocity.z*side;
+                while(Tick<535 && Rules.Live && Impact==c)Step(default);
+                log.WriteLine(FormattableString.Invariant($"{side},{easy},{serve},{delay},{choice},{at-300},{move},{shot},{c?.hand},{c?.controlled},{height:F3},{speed:F3},{Ball.Landed},{Rules.Reason}"));
+            }
+        }
+
+        // Replay a cross-shoulder pass at the brow in isolation.
         internal void ProbeOverheadWindow(string folder)
         {
             using var log=new System.IO.StreamWriter(System.IO.Path.Combine(folder,"setting.csv"));

@@ -276,7 +276,7 @@ namespace ProjectVolley
             }
         }
 
-        private void ApproachPose(float swingAge)
+        private void ApproachPose(float swingAge,float guideLag)
         {
             if (Player.LandedSpeed > 0)
             {
@@ -326,7 +326,7 @@ namespace ProjectVolley
             }
             float armAge=release*PlantTicks*Dt+air;
             Body.PrepareHit(armAge, air, load, strikingLeft, swingAge, foldAge, drawDistance, AttackLead,
-                stretch || isRightAction,drawStanding,PlantETA+armAge,attackAim.x);
+                stretch || isRightAction,drawStanding,PlantETA+armAge,attackAim.x,guideLag);
         }
 
         private void NetInput(ref MotionInput input)
@@ -454,6 +454,7 @@ namespace ProjectVolley
             float age = Clock - swingStart;
             if (IsAttack)
             {
+                float guideLag=0;
                 float catchup = Mathf.Max(0,Report.clickTime-swingStart-.036f);
                 if (swingStart>=0 && catchup>0)
                 {
@@ -465,8 +466,13 @@ namespace ProjectVolley
                     float late = stretch || isRightAction ? 0 : Ease(catchup,.024f,.056f);
                     float lag = (1-u)*(1-u)*(1+(2-late)*u);
                     age -= catchup*lag;
+                    // Only the hitting hand has to make up the entire
+                    // delay before contact. The opposite elbow can keep
+                    // folding into the first part of the follow-through.
+                    float remaining=1-Ease(Clock-Report.clickTime,0,.202f);
+                    guideLag=late*catchup*(remaining-lag);
                 }
-                ApproachPose(swingStart < 0 ? -1 : age);
+                ApproachPose(swingStart < 0 ? -1 : age,guideLag);
             }
             if (netRole == NetRole.Blocker)
             {
@@ -1519,7 +1525,7 @@ namespace ProjectVolley
         }
 
         internal void PrepareHit(float armAge, float air, float load, bool left, float swingAge, float foldAge,
-            float distance, float attackLead, bool tip, float standing,float eta,float lateral)
+            float distance, float attackLead, bool tip, float standing,float eta,float lateral,float guideLag=0)
         {
             // At the plant keep the actual starting angle and its tangent.
             // The ball guides the backswing, then only the time since the
@@ -1553,7 +1559,8 @@ namespace ProjectVolley
             // Unwind the chest as the guide arm releases, otherwise a later
             // empty jump inherits a 17-degree fold with both hands at rest.
             float fold = Mathf.SmoothStep(0,1,foldAge/.126f)*load*Ramp(foldAge,.335f,.143f);
-            float point = Mathf.SmoothStep(1,0,(swingAge-.045f)/.186f);
+            float guideAge=swingAge-guideLag;
+            float point = Mathf.SmoothStep(1,0,(guideAge-.045f)/.186f);
             float recover = Mathf.SmoothStep(1,0,(swingAge-.157f)/.125f);
             float balance = Mathf.SmoothStep(1,0,(foldAge-.085f)/.25f);
             float shoulderDrive = load*Mathf.SmoothStep(0,1,(swingAge-.07f)/.10f) *
@@ -1644,7 +1651,7 @@ namespace ProjectVolley
                 limb.hand.localRotation = Quaternion.Slerp(limb.hand.localRotation,rotation,w);
                 limb.grip.Pose(hitting ? HandShape.Windup : HandShape.Reach,w);
             }
-            GuideArm(left,swingAge,attackLead,load*balance*Mathf.SmoothStep(0,1,(air-.088f)/.126f));
+            GuideArm(left,guideAge,attackLead,load*balance*Mathf.SmoothStep(0,1,(air-.088f)/.126f));
         }
 
         // Heel recovery and the subsequent forward swing counter the trunk

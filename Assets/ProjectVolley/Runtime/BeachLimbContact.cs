@@ -808,6 +808,21 @@ namespace ProjectVolley
             float reach=action==BeachAction.Dive ? 1.84f : finger && !highPass ? 1.62f : 1.95f;
             float max=reach*Mathf.Max(0,Vector3.Dot(approach,aim));
             v=c.incoming+aim*Mathf.Min(impulse.magnitude,max);
+            // Close to the net, cushion a controlled first platform pass back
+            // toward the setter. Re-angle before separation, never in flight.
+            if(!Auto && Bot(c.player) && action==BeachAction.Pass && platform && Rules.Touches==1 &&
+                OutsideLane==0 && c.controlled && c.point.y<2.43f)
+            {
+                float line=Forward(c.player/2);
+                if(c.point.z*line<0 && v.z*line>0 && (c.point.z+v.z*Mathf.Clamp(v.y*.175f,.6f,1.8f))*line>-.46f)
+                {
+                    var toSetter=Vector3.RotateTowards(aim,impulse.normalized,.128f,0);
+                    var soft=c.incoming+toSetter*Mathf.Min((v-c.incoming).magnitude,
+                        reach*Mathf.Max(0,Vector3.Dot(approach,toSetter)));
+                    if(soft.z*line<v.z*line && Vector3.Dot(soft-c.surfaceVelocity,c.normal)>=.12f*Vector3.Dot(approach,c.normal))
+                        v=soft;
+                }
+            }
             return Vector3.Dot(v-c.surfaceVelocity,c.normal)>=.12f*Vector3.Dot(approach,c.normal);
         }
 
@@ -1065,7 +1080,11 @@ namespace ProjectVolley
             float age=Clock-c.Time;
             if(Impact==null || age<=0 || age>=.128f || Rigs==null){strikeContact=null;return;}
             var body=Rigs[c.player].Body;
-            float release=strikeTurn.sqrMagnitude>.105f*.105f ? .064f : .036f;
+            // A wrist-first shot takes longer to clear the distal fingers
+            // than a palm strike. Keep solving the outgoing sweep during
+            // that follow-through. A net rebound still ends it immediately.
+            float release=c.probe>=HandSurface.Wrist || c.outgoing.sqrMagnitude<9f*9f ? .078f :
+                strikeTurn.sqrMagnitude>.105f*.105f ? .064f : .036f;
             if(c==Impact && age<release && (nearBall&(1<<c.player))!=0 && Rules.Live &&
                 !Ball.SplitFlight && Ball.NetHits==impactNetHits && !Ball.Landed)
             {

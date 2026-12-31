@@ -141,16 +141,22 @@ namespace ProjectVolley
             float actionAge=age;
             float advance=age-previousAge-Dt;
             bool adjust=spike && !start && age<-.085f && previousAge<0 &&
-                advance>.003f && advance<=.041f;
+                (advance>.003f && advance<=.041f || age<previousAge-.002f);
             if(start || !spike) swingAdvance=0;
             if(adjust)
             {
                 swingAdjustedAt=age;
-                swingAdvance=advance;
+                // A later forecast would rewind the guide wrist through
+                // the pose it just left. Keep its previous rate on entry
+                // and use the remaining draw to slow the arms together.
+                // Bound the delay so the eased clock never runs backwards.
+                float span=Mathf.Min(.106f,-.024f-age);
+                swingAdvance=Mathf.Max(advance,-.62f*span);
             }
-            if(swingAdvance>0)
+            if(swingAdvance!=0)
             {
-                float end=Mathf.Min(-.052f,swingAdjustedAt+.093f);
+                float end=swingAdvance>0 ? Mathf.Min(-.052f,swingAdjustedAt+.093f) :
+                    Mathf.Min(-.024f,swingAdjustedAt+.106f);
                 age-=swingAdvance*Fade(age,end,swingAdjustedAt);
                 if(actionAge>=end)swingAdvance=0;
             }
@@ -472,7 +478,11 @@ namespace ProjectVolley
             bool diving=dig && saving>0;
             if(!diving) Body.AlignBeachAnkles(false,0);
             if(grounded && !dig && legs>0) Body.ClearSandKnees(legs);
-            if(grounded && action==BeachAction.Ready)Body.StepOverToes(null);
+            if(grounded && action==BeachAction.Ready)
+            {
+                Body.StepOverToes(null);
+                Body.ClearRunningHand(arms);
+            }
             float earRoom=tip ? .042f*Fade(age,-.089f,.061f)*Fade(age,.269f,.143f) :
                 spike ? .023f*Fade(age,-.186f,-.041f)*Fade(age,.208f,.083f) : 0;
             if(setting && !block)Body.RaisePastChin(age);
@@ -480,6 +490,7 @@ namespace ProjectVolley
             if(diving)
             {
                 Body.BalanceBeachDive(recover);
+                Body.FollowDiveShins();
                 Body.SettleBeachDiveArms(recover);
             }
             if(!grounded)balance=Body.BalanceBeachFlight(airTime,toLand,block || blockJump);
@@ -849,6 +860,76 @@ namespace ProjectVolley
             float release=Ramp(gap,.078f,.101f)*(open-existing)/Mathf.Max(.0001f,1-existing);
             if(release>0)
                 for(int i=0;i<2;i++)limbs[i].grip.Pose(HandShape.Floor,release);
+        }
+
+        // A high knee can sweep under the trailing fingertips even while
+        // the wrist clears it. Curl the free forearm around its elbow
+        // using the posed digits and the last part of the moving thigh.
+        internal void ClearRunningHand(float weight)
+        {
+            if(weight<=0)return;
+            for(int i=0;i<2;i++)
+            {
+                var arm=limbs[i];
+                var knee=arm.calf.position;
+                var thigh=arm.thigh.position-knee;
+                var wrist=arm.hand.position;
+                if(wrist.y-knee.y>.415f || (wrist-knee).sqrMagnitude>.54f*.54f)continue;
+                var elbow=arm.fore.position;
+                var axis=Vector3.Cross(wrist-elbow,Vector3.up);
+                float lever=axis.magnitude;
+                if(lever<.08f)continue;
+                arm.grip.ContactSkin(elbow,sandHand);
+                float rise=0;
+                for(int j=0;j<HandSurface.Wrist;j++)
+                {
+                    var offset=sandHand.centres[j]-knee;
+                    float u=Mathf.Clamp(Vector3.Dot(offset,thigh)/thigh.sqrMagnitude,0,.46f);
+                    float gap=(offset-u*thigh).magnitude-HandSurface.radii[j];
+                    rise=Mathf.Max(rise,.070f*Ramp(gap,.218f,.008f));
+                }
+                if(rise<=0)continue;
+                float angle=Mathf.Rad2Deg*Mathf.Atan2(rise,Mathf.Max(.246f,lever));
+                var turn=Quaternion.AngleAxis(weight*angle,axis);
+                var next=elbow+turn*(wrist-elbow);
+                PlaceArm(arm,arm.upper.localPosition,arm.fore.localPosition,root.InverseTransformPoint(next));
+                arm.hand.SetPositionAndRotation(next,turn*arm.hand.rotation);
+                palmOffset[i]=turn*palmOffset[i];
+            }
+        }
+
+        // During the dive the knee can turn past the original shoe
+        // heading. Rotate the unloaded foot about the solved ankle and
+        // keep the sole clear of the sand without moving either leg.
+        internal void FollowDiveShins()
+        {
+            for(int i=0;i<2;i++)
+            {
+                var leg=limbs[i];
+                var shoe=leg.shoe;
+                var turn=shoe.localRotation;
+                float gap=shoe.position.y-SoleHeight(i,turn);
+                if(gap<=.002f)continue;
+                var ankle=shoe.localPosition+turn*Vector3.up*.097f;
+                var shin=Quaternion.Inverse(turn)*(leg.calf.localPosition-ankle).normalized;
+                float pitch=Mathf.Atan2(shin.z,Mathf.Max(.07f,shin.y))*Mathf.Rad2Deg;
+                float side=Mathf.Clamp(shin.x,-.41f,.41f);
+                if(shin.y>0 && pitch>=-53 && pitch<=32 && side==shin.x)continue;
+                float desired=Mathf.Clamp(pitch,-53,32)*Mathf.Deg2Rad;
+                float length=Mathf.Sqrt(1-side*side);
+                var flex=new Vector3(side,length*Mathf.Cos(desired),length*Mathf.Sin(desired));
+                var goal=turn*Quaternion.FromToRotation(flex,shin);
+                var next=Quaternion.Slerp(turn,goal,Ramp(gap,.002f,.056f));
+                var mark=ankle-next*Vector3.up*.097f;
+                float drop=gap-(root.position.y+mark.y-SoleHeight(i,next));
+                if(drop>gap)
+                {
+                    next=Quaternion.Slerp(turn,next,.94f*gap/drop);
+                    mark=ankle-next*Vector3.up*.097f;
+                    if(root.position.y+mark.y<SoleHeight(i,next))continue;
+                }
+                shoe.SetLocalPositionAndRotation(mark,next);
+            }
         }
 
         // The gym draw tucks the heel and rotates the sole separately.

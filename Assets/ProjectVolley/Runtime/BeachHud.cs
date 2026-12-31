@@ -257,8 +257,10 @@ namespace ProjectVolley
                 if(score.Server==0)
                 {
                     a=!game.Tossed ? "我方发球" : game.Players[0].action==BeachAction.Serve ? "挥臂发球" : "已抛球";
-                    b=cam==0 && game.Tossed && game.ManualView ?
-                        "抬头观察抛球" :
+                    b=game.Players[0].action==BeachAction.Serve ? "观察出球，准备进场" :
+                        game.Tossed && game.UntilServe<-.09f ? "已错过发球点" :
+                        game.Tossed && game.Ball.Velocity.y<=0 ? "看球下落，左键发球" :
+                        cam==0 && game.Tossed && game.ManualView ? "抬头观察抛球" :
                         $"站在端线外    ·    剩余 {Mathf.Max(0,5-game.Clock):0.0} 秒";
                 }
                 else {a=Names[score.Server]+"准备发球";b=score.Server==1?"观察对方接发站位":"调整站位，准备接发";}
@@ -289,6 +291,16 @@ namespace ProjectVolley
                 a=game.Receiver==0 ? "从"+wing+"侧绕杆救球" : "队友正在绕杆救球";
                 b=game.Receiver==0 ? "绕到球后，从同侧杆外救回" : "退到同侧边线，准备第三触";
             }
+            else if(game.AttackingOverpass)
+            {
+                a="探头球";
+                b=game.Players[0].turn==game.Hits ? "挥臂进攻" : "左键扣球  /  右键轻拍";
+            }
+            else if(game.PartnerLeavesOut && game.Players[0].turn!=game.Hits)
+            {
+                a="预计出界";
+                b="队友让球，留意边线";
+            }
             else if(game.CuttingIn)
             {
                 bool active=game.Players[0].turn==game.Hits;
@@ -315,7 +327,7 @@ namespace ProjectVolley
                 bool dive=game.Need==BeachAction.Dive;
                 bool bump=score.LastTeam==0 && score.Touches==1 && game.Need==BeachAction.Pass;
                 float tolerance=set ? .19f : attack ? .30f : .27f;
-                bool far=!p.Air && gap.sqrMagnitude>tolerance*tolerance && !(easy && game.StandardPosition);
+                bool far=!p.Air && game.Until>.14f && gap.sqrMagnitude>tolerance*tolerance && !(easy && game.StandardPosition);
                 float axis=Mathf.Max(.095f,.42f*Mathf.Max(Mathf.Abs(gap.x),Mathf.Abs(gap.z)));
                 // A long run-up used to hide the final lateral step.
                 // Keep it visible while the airborne line can still be set.

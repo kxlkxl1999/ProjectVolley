@@ -45,7 +45,7 @@ namespace ProjectVolley
             walking=keepBearing=Steer=false; lastLook=suppressLook=manualPitch=-10;
             releaseLow=lowLook=0;
             lastLookHits=-1;
-            earlySetHit=-1;
+            earlySetHit=overpassHit=-1;
             platformRead=-1;
             recoveryHit=-1;turnEnd=carryPanUntil=-1;recoveryMouse=Vector2.zero;
             AssistedMove=Intent=Vector3.zero;
@@ -119,6 +119,38 @@ namespace ProjectVolley
             }
         }
         internal bool PressForAttack => !charging && AtLaunchMark && Until<=1.065f;
+        private int overpassHit=-1;
+        internal bool AttackingOverpass => overpassHit==Hits && Rules.Live && High(Need) &&
+            GoalTeam==0 && Receiver==0 && Rules.LastTeam==1 && !Rules.LastServe && Crossed;
+
+        // The receiver can choose to attack a high overpass. Only claim
+        // it after it has cleared the net, on an intentional jump or swing.
+        // An existing block, serve or fast driven approach stays defensive.
+        private void ReadOverpass(Runner p,MotionInput input)
+        {
+            if(AttackingOverpass || !Rules.Live || !Crossed || !fullyAcross || Rules.LastServe ||
+                Rules.LastBlock || Rules.LastTeam!=1 || GoalTeam!=0 || OutsideLane!=0 ||
+                p.action==BeachAction.Block || p.turn==Hits || p.recover>Clock ||
+                !(input.JumpDown || (charging || p.landAt>Clock) && (input.Pass || input.RightClick)) ||
+                Ball.Position.y<2.54f || Mathf.Abs(p.feet.z)>2.25f ||
+                Flat(Ball.Velocity).sqrMagnitude>6.2f*6.2f)return;
+            bool outside=outsideForecast;
+            var mark=Forecast(2.79f,out float t);
+            outsideForecast=outside;
+            if(t<.025f || t>.87f || mark.y<2.54f || mark.z*Forward(0)>-VolleyBall.Radius ||
+                Mathf.Abs(mark.z)>2.08f || Mathf.Abs(mark.x)>4 ||
+                Flat(mark-p.feet).magnitude>1.0f+Mathf.Min(.52f,Flat(p.velocity).magnitude*t))return;
+            Receiver=0;
+            Blocker=-1;
+            overpassHit=Hits;
+            Need=BeachAction.Spike;
+            Goal=mark;
+            Spot=Stance(Goal,Need,0);
+            arrival=Clock+t;
+            queuedStroke=0;
+            queuedSave=frontRead=-1;
+        }
+
         private void ReadJump(Runner p,ref MotionInput input)
         {
             if(jumpClaim!=-1 && !Gathering)
@@ -140,6 +172,22 @@ namespace ProjectVolley
             }
             if(!charging)return;
             float h=Mathf.Clamp01((Clock-holdStart)/.24f);
+            if(AttackingOverpass)
+            {
+                // A quick tap can fall between the plant and toe-off.
+                // Buffer one edge without turning a held block into a swing.
+                if(queuedStroke==0 && (input.Pass || input.RightClick))
+                    queuedStroke=input.RightClick ? 2 : 1;
+                input.Pass=input.RightClick=false;
+                p.squat=.32f+.62f*Mathf.Clamp01((Clock-holdStart)/.085f);
+                if(Clock-holdStart<.024f || Easy && Until>.51f)return;
+                Jump(p,Clock+Mathf.Clamp(Until-.35f,.070f,.15f),.706f);
+                charging=false;
+                input.Pass=queuedStroke==1;
+                input.RightClick=queuedStroke==2;
+                queuedStroke=0;
+                return;
+            }
             if(Gathering)
             {
                 if(queuedStroke==0 && (input.Pass || input.RightClick))
@@ -617,7 +665,8 @@ namespace ProjectVolley
             // Keep the exit in view briefly after a personal touch. A manual
             // look cancels this and must not re-engage when the mouse stops.
             if(Clock<suppressLook || ManualView)lastLook=-10;
-            bool tail=!ManualView && Clock-lastLook<(Rules.LastPlayer==0 ? .24f : .14f) && Clock>=suppressLook &&
+            bool setExit=Rules.LastPlayer==0 && !walking && (LastAction=="二传" || LastAction=="快传");
+            bool tail=!ManualView && Clock-lastLook<(setExit ? .45f : Rules.LastPlayer==0 ? .24f : .14f) && Clock>=suppressLook &&
                 (Hits==lastLookHits || Rules.LastPlayer==0);
             float influence=active || tail || finish ? 1 : 0;
             // Ease into overhead play over a longer portion of the last

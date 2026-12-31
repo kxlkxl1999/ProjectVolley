@@ -27,7 +27,13 @@ namespace ProjectVolley
                 movement.WriteLine("seed,point,tick,id,action,age,speed,headX,headY,headZ,elbowX,elbowY,elbowZ,rightX,rightY,rightZ,leftX,leftY,leftZ,yaw,pelvisX,pelvisY,pelvisZ,shoulderX,shoulderY,shoulderZ,lKneeX,lKneeY,lKneeZ,rKneeX,rKneeY,rKneeZ,lFootX,lFootY,lFootZ,rFootX,rFootY,rFootZ,lQuatX,lQuatY,lQuatZ,lQuatW,rQuatX,rQuatY,rQuatZ,rQuatW");
                 string source=Environment.GetEnvironmentVariable("VOLLEY_PROBE_INPUTS");
                 if(!string.IsNullOrEmpty(source))BeachCourt.ProbeInputs(game,source,folder);
-                if(Environment.GetEnvironmentVariable("VOLLEY_SET_WINDOW")=="1")game.ProbeOverheadWindow(folder);
+                if(Environment.GetEnvironmentVariable("VOLLEY_SET_WINDOW")=="1")
+                {
+                    game.ProbeOverheadWindow(folder);
+                    game.ProbeOverpass(folder);
+                    game.ProbeNetApproach(folder);
+                    game.ProbePartner(folder);
+                }
                 if(Environment.GetEnvironmentVariable("VOLLEY_POSITION_GRID")=="1")game.ProbeEasySetAndSpike(folder);
                 if(int.TryParse(Environment.GetEnvironmentVariable("VOLLEY_BLOCK_SAMPLE"),out int blocks))
                     game.ProbePowerBlocks(folder,blocks);
