@@ -45,6 +45,29 @@ def shared_dive_support(first, other, state, hz):
     return math.hypot(*(x + at * v for x, v in zip(start, relative))) <= radius + .00001
 
 
+def landing_depth(before, end, hz):
+    """Reconstruct a landing that crosses the centre line *after* bouncing."""
+    z = end["ball"]["z"]
+    start = before["ball"]
+    if start["z"] * z > 0 or not (start["y"] >= .105 and end["velocity"]["y"] > 0):
+        return z
+    # The floor sweep uses the chord of a single flight step. Its mark
+    # predates the post-bounce remainder recorded in the end-of-step pose.
+    u = before["velocity"]
+    w = before.get("angular")
+    if not w or u["y"] >= 0 or end["actor"] >= 0 or end.get("brushes"):
+        return z
+    dt = 1.0 / hz
+    travel = -math.expm1(-.22 * dt) / .22
+    weight = (dt - travel) / .22
+    dy = travel * u["y"] + weight * (-9.81 + .004 * (w["z"] * u["x"] - w["x"] * u["z"]))
+    dz = travel * u["z"] + weight * .004 * (w["x"] * u["y"] - w["y"] * u["x"])
+    if dy >= 0 or start["y"] + dy > .10501:
+        return z
+    fraction = (.105 - start["y"]) / dy
+    return start["z"] + dz * fraction
+
+
 def measure_impact(hit, tick):
     """Check a ball segment and a complete limb step independently."""
     def vec(k):
@@ -225,7 +248,9 @@ def inspect(path):
                                          "最后触球出界", "打手出界", "发球出界"):
         b = end["ball"]
         if abs(abs(b["x"])-4) > .12 and abs(abs(b["z"])-8) > .12:
-            side = int((b["z"] > 0) != report["swapped"])
+            previous = next(r["state"] for r in samples if r["state"]["tick"] == decision-1)
+            mark = landing_depth(previous, end, report["physicsHz"])
+            side = int((mark > 0) != report["swapped"]) if mark else end["last"]//2
             loser = side if abs(b["x"]) <= 4 and abs(b["z"]) <= 8 else end["last"]//2
             assert report["winner"] == 1-loser
     control, quick, old, drift, lock, free, peaks = 0, 0, None, 0, 0, 0, []
